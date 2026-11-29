@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/nice-bills/foresight/internal/backtest"
 	"github.com/nice-bills/foresight/internal/report"
 	"github.com/nice-bills/foresight/internal/rpc"
 )
@@ -30,6 +31,8 @@ func main() {
 		err = cmdSnapshot(os.Args[2:])
 	case "note":
 		err = cmdNote(os.Args[2:])
+	case "backtest":
+		err = cmdBacktest(os.Args[2:])
 	default:
 		usage()
 	}
@@ -40,7 +43,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note [flags]")
+	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|backtest [flags]")
 	os.Exit(2)
 }
 
@@ -122,5 +125,24 @@ func cmdNote(args []string) error {
 	}
 	fmt.Print(n.Markdown())
 	fmt.Printf("\n_Report digest: `%s`_\n", n.Digest())
+	return nil
+}
+
+func cmdBacktest(args []string) error {
+	fs := flag.NewFlagSet("backtest", flag.ExitOnError)
+	tf := fs.String("truth", "data/corpus/failed.jsonl", "what mainnet said (JSONL)")
+	pf := fs.String("pred", "", "Foresight's predictions (JSONL: hash, success, error)")
+	fs.Parse(args)
+	truth, err := backtest.ReadJSONL(*tf)
+	if err != nil {
+		return err
+	}
+	var preds []backtest.Result
+	if *pf != "" {
+		if preds, err = backtest.ReadJSONL(*pf); err != nil {
+			return err
+		}
+	}
+	fmt.Print(backtest.Compare(truth, preds).Markdown())
 	return nil
 }
