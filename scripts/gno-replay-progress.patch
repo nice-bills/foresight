@@ -1,3 +1,23 @@
+diff --git i/gno.land/cmd/gnoland/foresight_pprof.go w/gno.land/cmd/gnoland/foresight_pprof.go
+new file mode 100644
+index 0000000..4037d0f
+--- /dev/null
++++ w/gno.land/cmd/gnoland/foresight_pprof.go
+@@ -0,0 +1,14 @@
++package main
++
++import (
++	"net/http"
++	_ "net/http/pprof"
++	"os"
++)
++
++// foresight local patch: FORESIGHT_PPROF=host:port serves pprof during InitChain replay.
++func init() {
++	if a := os.Getenv("FORESIGHT_PPROF"); a != "" {
++		go http.ListenAndServe(a, nil)
++	}
++}
 diff --git i/gno.land/pkg/gnoland/app.go w/gno.land/pkg/gnoland/app.go
 index 8fca66f..7a7a7e4 100644
 --- i/gno.land/pkg/gnoland/app.go
