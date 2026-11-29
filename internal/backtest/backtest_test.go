@@ -7,11 +7,11 @@ import (
 
 func TestClass(t *testing.T) {
 	cases := map[string]string{
-		"out of gas in location: CPUCycles":                 "out-of-gas",
-		"vesting locked coins error":                        "vesting-locked",
+		"out of gas in location: CPUCycles":                  "out-of-gas",
+		"vesting locked coins error":                         "vesting-locked",
 		"storage deposit processing encountered one or more": "storage-deposit",
-		"access restricted: not moderator":                  "panic:access restricted: not moderator",
-		"":                                                  "",
+		"access restricted: not moderator":                   "panic:access restricted: not moderator",
+		"":                                                   "",
 	}
 	for in, want := range cases {
 		if got := Class(in); got != want {

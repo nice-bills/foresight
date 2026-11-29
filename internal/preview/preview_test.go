@@ -1,10 +1,10 @@
 package preview
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"encoding/base64"
 	"strings"
 	"testing"
 

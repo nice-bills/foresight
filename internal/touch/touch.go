@@ -55,8 +55,8 @@ func stripComments(s string) string {
 
 // Plan is what to snapshot.
 type Plan struct {
-	Pages []string // "pkgpath:renderpath"
-	Addrs []string
+	Pages  []string // "pkgpath:renderpath"
+	Addrs  []string
 	Realms []string // realms the tx calls or imports
 }
 

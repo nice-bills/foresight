@@ -8,7 +8,7 @@ import (
 // Sensitive realm prefixes: a change in any of their pages is worth a flag.
 var sensitive = []struct {
 	prefix, what string
-	sev      Severity
+	sev          Severity
 }{
 	{"gno.land/r/gov/dao", "GovDAO (members, tiers or proposals)", High},
 	{"gno.land/r/sys/validators", "the validator set", High},

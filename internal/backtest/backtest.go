@@ -67,12 +67,12 @@ func firstLine(s string) string {
 
 // Score compares predictions with truth, matched by hash.
 type Score struct {
-	Total, Missing                   int
-	TruePass, TrueFail               int // right outcome
-	FalsePass, FalseFail             int // predicted pass but failed, and the reverse
-	SameErrorClass, OtherErrorClass  int // among true fails
-	PerClass                         map[string][2]int // class -> [right, total]
-	Mismatches                       []Mismatch
+	Total, Missing                  int
+	TruePass, TrueFail              int               // right outcome
+	FalsePass, FalseFail            int               // predicted pass but failed, and the reverse
+	SameErrorClass, OtherErrorClass int               // among true fails
+	PerClass                        map[string][2]int // class -> [right, total]
+	Mismatches                      []Mismatch
 }
 
 // Mismatch is one wrong prediction, kept for the report.
