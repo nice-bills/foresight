@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Build gnoland, gnokey, gnogenesis (and gnodev) from .cache/gno into ./bin. Low-memory settings.
+set -euo pipefail
+ROOT=/home/bills/code/foresight
+source $ROOT/scripts/env.sh
+cd $ROOT/.cache/gno
+VERSION=$(git describe --tags --exact-match --match 'v*')
+FLAGS="-trimpath -ldflags -X=github.com/gnolang/gno/tm2/pkg/version.Version=$VERSION"
+export CGO_ENABLED=0
+t0=$(date +%s)
+(cd gno.land && go build $FLAGS -o $ROOT/bin/gnoland ./cmd/gnoland)
+echo "gnoland built $(( $(date +%s)-t0 ))s"
+(cd gno.land && go build $FLAGS -o $ROOT/bin/gnokey ./cmd/gnokey)
+echo "gnokey built $(( $(date +%s)-t0 ))s"
+(cd contribs/gnogenesis && go build $FLAGS -o $ROOT/bin/gnogenesis .)
+echo "gnogenesis built $(( $(date +%s)-t0 ))s"
+(cd contribs/gnodev && go build $FLAGS -o $ROOT/bin/gnodev .) || echo "gnodev build failed (non-fatal)"
+echo "all done $(( $(date +%s)-t0 ))s"

@@ -1,0 +1,14 @@
+diff --git i/gno.land/pkg/gnoland/app.go w/gno.land/pkg/gnoland/app.go
+index 8fca66f..7a7a7e4 100644
+--- i/gno.land/pkg/gnoland/app.go
++++ w/gno.land/pkg/gnoland/app.go
+@@ -752,6 +752,9 @@ func (cfg InitChainerConfig) applyStreamingAppState(ctx sdk.Context, ref *Genesi
+ 		resp, _ := cfg.deliverGenesisTx(ctx, txIdx, tx, pastChainIDs, gasReplayMode, report)
+ 		txResponses = append(txResponses, resp)
+ 		txIdx++
++		if txIdx%1000 == 0 {
++			ctx.Logger().Info("foresight: genesis replay progress", "txs", txIdx, "of", ref.TxCount(), "height", ctx.BlockHeight())
++		}
+ 	}
+ 
+ 	report.emit(ctx.Logger())
