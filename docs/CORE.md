@@ -16,3 +16,9 @@ On-chain parts (after the core works): `p/.../pagediff` (line diff of two page o
 
 ## Progress log
 (agents append dated entries here: what was done, what was measured, what failed)
+
+### 2026-11-29 (main agent)
+- Done and tested: `internal/report` (snapshot diff, fiscal note, red-flag rules, digest), `internal/rpc` (render/balances/height over JSON-RPC, verified live on mainnet), `internal/watch` (new GovDAO proposals from the list page), `cmd/foresight` (`snapshot`, `note`).
+- Done and tested with `gno test` (gno v1.8.0): `gno/p/pagediff` (line diff → fenced markdown, fence-escaped, bounded work), `gno/r/notes` (publish previews pinned to target + sim height + digest; agreement across publishers).
+- Prior art noticed: `gno.land/p/onbloc/diff/v0` exists (generic diff). Ours adds fence-safe markdown output for gnoweb; keep, but mention it.
+- `scripts/test-all.sh` runs everything.
