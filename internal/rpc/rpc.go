@@ -1,0 +1,128 @@
+// Package rpc is a tiny client for a gno.land node's JSON-RPC: page renders,
+// balances and the latest height. It works the same against mainnet and
+// against the local copy Foresight runs transactions on.
+package rpc
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Client talks to one node.
+type Client struct {
+	URL  string
+	HTTP *http.Client
+}
+
+// New returns a client for url, e.g. "https://rpc.gno.land".
+func New(url string) *Client {
+	return &Client{URL: strings.TrimSuffix(url, "/"), HTTP: &http.Client{Timeout: 20 * time.Second}}
+}
+
+type rpcResp struct {
+	Result json.RawMessage `json:"result"`
+	Error  *struct {
+		Message string `json:"message"`
+		Data    string `json:"data"`
+	} `json:"error"`
+}
+
+func (c *Client) call(method string, params any, out any) error {
+	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+	resp, err := c.HTTP.Post(c.URL+"/", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	var r rpcResp
+	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
+		return fmt.Errorf("%s: decode: %w", method, err)
+	}
+	if r.Error != nil {
+		return fmt.Errorf("%s: %s %s", method, r.Error.Message, r.Error.Data)
+	}
+	return json.Unmarshal(r.Result, out)
+}
+
+// Query runs an abci_query and returns the data, or the VM error.
+func (c *Client) Query(path, data string) (string, error) {
+	var r struct {
+		Response struct {
+			ResponseBase struct {
+				Data  []byte          `json:"Data"`
+				Error json.RawMessage `json:"Error"`
+				Log   string          `json:"Log"`
+			} `json:"ResponseBase"`
+		} `json:"response"`
+	}
+	params := map[string]any{"path": path, "data": base64.StdEncoding.EncodeToString([]byte(data))}
+	if err := c.call("abci_query", params, &r); err != nil {
+		return "", err
+	}
+	rb := r.Response.ResponseBase
+	if len(rb.Error) > 0 && string(rb.Error) != "null" {
+		msg := rb.Log
+		if msg == "" {
+			msg = string(rb.Error)
+		}
+		return "", errors.New(firstLine(msg))
+	}
+	return string(rb.Data), nil
+}
+
+// Render returns pkgPath's Render(path) output.
+func (c *Client) Render(pkgPath, path string) (string, error) {
+	return c.Query("vm/qrender", pkgPath+":"+path)
+}
+
+var coinRe = regexp.MustCompile(`(\d+)([a-z][a-z0-9/:._-]*)`)
+
+// Balances returns denom -> amount for addr.
+func (c *Client) Balances(addr string) (map[string]int64, error) {
+	raw, err := c.Query("bank/balances/"+addr, "")
+	if err != nil {
+		return nil, err
+	}
+	var s string
+	if json.Unmarshal([]byte(raw), &s) != nil {
+		s = raw
+	}
+	out := map[string]int64{}
+	for _, m := range coinRe.FindAllStringSubmatch(s, -1) {
+		n, _ := strconv.ParseInt(m[1], 10, 64)
+		out[m[2]] += n
+	}
+	return out, nil
+}
+
+// Height returns the latest block height and the chain id.
+func (c *Client) Height() (int64, string, error) {
+	var r struct {
+		NodeInfo struct {
+			Network string `json:"network"`
+		} `json:"node_info"`
+		SyncInfo struct {
+			Height string `json:"latest_block_height"`
+		} `json:"sync_info"`
+	}
+	if err := c.call("status", map[string]any{}, &r); err != nil {
+		return 0, "", err
+	}
+	h, err := strconv.ParseInt(r.SyncInfo.Height, 10, 64)
+	return h, r.NodeInfo.Network, err
+}
+
+func firstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[:i]
+	}
+	return s
+}

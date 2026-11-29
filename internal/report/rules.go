@@ -1,0 +1,108 @@
+package report
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Sensitive realm prefixes: a change in any of their pages is worth a flag.
+var sensitive = []struct {
+	prefix, what string
+	sev      Severity
+}{
+	{"gno.land/r/gov/dao", "GovDAO (members, tiers or proposals)", High},
+	{"gno.land/r/sys/validators", "the validator set", High},
+	{"gno.land/r/sys/params", "chain parameters", High},
+	{"gno.land/r/sys/users", "the user registry", Medium},
+	{"gno.land/r/sys/names", "namespace ownership", Medium},
+}
+
+// DefaultRules returns the built-in red-flag rules.
+// largeTransfer is in ugnot.
+func DefaultRules(largeTransfer int64) []Rule {
+	return []Rule{
+		ruleFailed,
+		ruleSensitivePages,
+		ruleLargeOutflow(largeTransfer),
+		ruleNewPackages,
+		ruleMemberWords,
+	}
+}
+
+func ruleFailed(n *Note) []Flag {
+	if n.Outcome.Success {
+		return nil
+	}
+	return []Flag{{High, "fails", "The transaction fails: " + firstLine(n.Outcome.Error)}}
+}
+
+func ruleSensitivePages(n *Note) []Flag {
+	var out []Flag
+	seen := map[string]bool{}
+	for _, p := range n.Pages {
+		for _, s := range sensitive {
+			if strings.HasPrefix(p.Key, s.prefix) && !seen[s.prefix] {
+				seen[s.prefix] = true
+				out = append(out, Flag{s.sev, "sensitive-realm", "Changes " + s.what + " (" + p.Key + ")"})
+			}
+		}
+	}
+	return out
+}
+
+func ruleLargeOutflow(limit int64) Rule {
+	return func(n *Note) []Flag {
+		var out []Flag
+		for _, c := range n.Balances {
+			if c.Denom == "ugnot" && -c.Delta >= limit {
+				out = append(out, Flag{High, "large-outflow",
+					fmt.Sprintf("%s loses %s GNOT", c.Address, gnot(-c.Delta))})
+			}
+		}
+		return out
+	}
+}
+
+func ruleNewPackages(n *Note) []Flag {
+	if len(n.NewPkgs) == 0 {
+		return nil
+	}
+	return []Flag{{Info, "new-package", "Deploys " + strings.Join(n.NewPkgs, ", ")}}
+}
+
+// ruleMemberWords catches membership changes whose page diff mentions an
+// address being added next to words like member/tier/admin/owner.
+func ruleMemberWords(n *Note) []Flag {
+	words := []string{"member", "tier", "admin", "owner", "operator"}
+	var out []Flag
+	for _, p := range n.Pages {
+		for _, l := range p.Diff {
+			if l.Op != '+' {
+				continue
+			}
+			low := strings.ToLower(l.Text)
+			if !strings.Contains(low, "g1") {
+				continue
+			}
+			for _, w := range words {
+				if strings.Contains(low, w) {
+					out = append(out, Flag{High, "new-authority",
+						fmt.Sprintf("New %s entry on %s: %q", w, p.Key, strings.TrimSpace(l.Text))})
+					break
+				}
+			}
+		}
+	}
+	return out
+}
+
+func gnot(ugnot int64) string {
+	return fmt.Sprintf("%d.%06d", ugnot/1_000_000, ugnot%1_000_000)
+}
+
+func firstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[:i]
+	}
+	return s
+}
