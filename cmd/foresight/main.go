@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/nice-bills/foresight/internal/backtest"
+	"github.com/nice-bills/foresight/internal/preview"
 	"github.com/nice-bills/foresight/internal/report"
 	"github.com/nice-bills/foresight/internal/rpc"
 )
@@ -47,31 +48,6 @@ func usage() {
 	os.Exit(2)
 }
 
-// Snapshot captures the given pages and balances from a node.
-func Snapshot(c *rpc.Client, pages, addrs []string) (report.Snapshot, error) {
-	h, _, err := c.Height()
-	if err != nil {
-		return report.Snapshot{}, err
-	}
-	s := report.Snapshot{Height: h, Pages: map[string]string{}, Balances: map[string]map[string]int64{}}
-	for _, p := range pages {
-		pkg, path, _ := strings.Cut(p, ":")
-		out, err := c.Render(pkg, path)
-		if err != nil {
-			out = "(render error: " + err.Error() + ")"
-		}
-		s.Pages[pkg+":"+path] = out
-	}
-	for _, a := range addrs {
-		b, err := c.Balances(a)
-		if err != nil {
-			return s, fmt.Errorf("balance %s: %w", a, err)
-		}
-		s.Balances[a] = b
-	}
-	return s, nil
-}
-
 func cmdSnapshot(args []string) error {
 	fs := flag.NewFlagSet("snapshot", flag.ExitOnError)
 	url := fs.String("rpc", "https://rpc.gno.land", "node RPC URL")
@@ -79,7 +55,7 @@ func cmdSnapshot(args []string) error {
 	fs.Var(&pages, "page", "pkgpath:renderpath (repeatable)")
 	fs.Var(&addrs, "addr", "address to record balances of (repeatable)")
 	fs.Parse(args)
-	s, err := Snapshot(rpc.New(*url), pages, addrs)
+	s, err := preview.Snapshot(rpc.New(*url), pages, addrs)
 	if err != nil {
 		return err
 	}
