@@ -44,6 +44,7 @@ func main() {
 	validators := flag.String("validators", "", "file with raw JSON array replacing the genesis validators (optional)")
 	chainID := flag.String("chain-id", "", "override chain_id (optional)")
 	initialHeight := flag.Int64("initial-height", 0, "set genesis initial_height and app_state.initial_height (optional)")
+	topupF := flag.String("topup", "", "file of 'addr=NNNugnot' lines appended to balances only for addresses with no genesis balance")
 	genesisTime := flag.String("genesis-time", "", "override genesis_time, RFC3339 (optional)")
 	gasMode := flag.String("gas-replay-mode", "", "app_state.gas_replay_mode: source|strict (optional)")
 	flag.Parse()
@@ -79,6 +80,7 @@ func main() {
 	seenInit, seenGas := false, false
 	seenTopInit := false
 	kept, total := 0, 0
+	seen := map[string]bool{}
 	for dec.More() {
 		kt, err := dec.Token()
 		must(err)
@@ -145,6 +147,7 @@ func main() {
 					if !allow[addr] {
 						continue
 					}
+					seen[addr] = true
 					if !first {
 						w.WriteString(",")
 					}
@@ -153,6 +156,23 @@ func main() {
 					kept++
 				}
 				expect(dec, ']')
+				if *topupF != "" {
+					tb, err := os.ReadFile(*topupF)
+					must(err)
+					for _, l := range strings.Split(string(tb), "\n") {
+						l = strings.TrimSpace(l)
+						if l == "" || seen[l[:strings.IndexByte(l, '=')]] {
+							continue
+						}
+						if !first {
+							w.WriteString(",")
+						}
+						first = false
+						jb, _ := json.Marshal(l)
+						w.Write(jb)
+						kept++
+					}
+				}
 				if *extraBal != "" {
 					eb, err := os.ReadFile(*extraBal)
 					must(err)

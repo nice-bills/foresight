@@ -32,3 +32,16 @@ index 8fca66f..7a7a7e4 100644
  	}
  
  	report.emit(ctx.Logger())
+diff --git i/gno.land/pkg/gnoland/genesis_state_ref.go w/gno.land/pkg/gnoland/genesis_state_ref.go
+index 5e9eadd..5d039f1 100644
+--- i/gno.land/pkg/gnoland/genesis_state_ref.go
++++ w/gno.land/pkg/gnoland/genesis_state_ref.go
+@@ -485,6 +485,8 @@ func decodeTopLevelField(dec *json.Decoder, key string, doc *types.GenesisDoc, l
+ 		return amino.UnmarshalJSON(raw, &doc.Validators)
+ 	case "app_hash":
+ 		return amino.UnmarshalJSON(raw, &doc.AppHash)
++	case "initial_height": // foresight local patch: v1.8.0's streaming loader drops it
++		return amino.UnmarshalJSON(raw, &doc.InitialHeight)
+ 	default:
+ 		logger.Warn("ignoring unknown top-level genesis field", "field", key)
+ 		return nil
