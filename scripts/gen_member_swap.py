@@ -15,6 +15,7 @@ ap.add_argument("--proposer", required=True, help="a real member holding invitat
 ap.add_argument("--next-id", type=int, required=True, help="next free GovDAO proposal id")
 ap.add_argument("--ts", type=int, required=True, help="first timestamp (unix seconds)")
 ap.add_argument("--height", type=int, default=0, help="block_height to stamp on each tx (>0: runs like a historical tx, no gas metering in source mode)")
+ap.add_argument("--run-submitters", default="", help="current run_submitters addresses to preserve")
 a = ap.parse_args()
 
 keys = a.keys.split(",")
@@ -50,6 +51,13 @@ def add_member(addr):
 def withdraw(addr):
     return prop('impl.NewWithdrawMemberRequest(cross(cur), "%s", "foresight local copy: replace mainnet members with local keys")' % addr, None)
 
+def set_run_submitters(addrs):
+    quoted = ", ".join('"%s"' % x for x in addrs)
+    body = ("package main\n\nimport (\n\t\"gno.land/r/gov/dao\"\n\t\"gno.land/r/sys/params\"\n)\n\n"
+            "func main(cur realm) {\n\treq := params.ProposeSetRunSubmitters(cross(cur), []string{%s})\n"
+            "\tprintln(\"proposal id:\", dao.MustCreateProposal(cross(cur), req))\n}\n" % quoted)
+    return body
+
 def full_proposal(proposer, body, voters):
     global pid
     out = [run(proposer, body)]
@@ -72,5 +80,10 @@ for k in keys[1:]:
 for r in real:
     lines += full_proposal(keys[0], withdraw(r), list(members))
     members.remove(r)
+# This runs after the replayed mainnet proposal history and the membership swap.
+# Keep the proposing member on the list: ProposeSetRunSubmitters enforces this.
+if a.run_submitters:
+    submitters = list(dict.fromkeys(a.run_submitters.split(",") + keys))
+    lines += full_proposal(keys[0], set_run_submitters(submitters), list(members))
 print("\n".join(lines))
 print("final members: %s; next proposal id: %d" % (members, pid), file=sys.stderr)

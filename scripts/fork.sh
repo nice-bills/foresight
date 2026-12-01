@@ -45,10 +45,19 @@ LAST_TS=$(tail -n1 "$F/replay.jsonl" | python3 -I -c 'import sys,json;print(json
 
 # --- 3. GovDAO T1 -> local keys (genesis-mode proposals appended after history) -----------------
 REAL=$(bash scripts/rpcq.sh 'gno.land/r/gov/dao/memberstore/v0:members' | grep -o 'g1[a-z0-9]\{38\}' | sort -u | paste -sd,)
+# MsgRun is gated by the vm param run_submitters; keep mainnet's list and add our keys.
+SUBMITTERS=$(python3 -I - <<'PY'
+import json,base64,urllib.request
+b=json.dumps({"jsonrpc":"2.0","id":1,"method":"abci_query","params":{"path":"params/vm:p:run_submitters","data":""}}).encode()
+r=json.load(urllib.request.urlopen(urllib.request.Request("https://rpc.gno.land/",b,{"Content-Type":"application/json"}),timeout=30))
+print(",".join(json.loads(base64.b64decode(r["result"]["response"]["ResponseBase"]["Data"]))))
+PY
+)
+echo "mainnet run_submitters: $SUBMITTERS"
 NEXT_ID=$(python3 -I -c 'import json;print(sum(1 for l in open("data/corpus/govdao.jsonl") if "create" in json.loads(l)["actions"]))')
 python3 -I scripts/gen_member_swap.py --keys "$K1,$K2,$K3" --real "$REAL" \
   --proposer g1aeddlftlfk27ret5rf750d7w5dume3kcsm8r8m --next-id "$NEXT_ID" \
-  --ts $((LAST_TS + 10)) --height "$LAST_H" > "$F/swap.jsonl"
+  --ts $((LAST_TS + 10)) --height "$LAST_H" --run-submitters "$SUBMITTERS" > "$F/swap.jsonl"
 
 # --- 4. genesis ---------------------------------------------------------------------------------
 printf '%s=1000000000000ugnot\n' "$K1" "$K2" "$K3" > "$F/extra_bal.txt"
