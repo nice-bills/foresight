@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Run the backtest end to end against a fork base: one node up, predict every corpus,
+# print the hit-rate tables, node down. Resumable: re-running continues where it stopped.
+#
+#   scripts/predict-run.sh                       # .cache/fork/base (preview base), all corpora
+#   scripts/predict-run.sh --base .cache/fork/base-allbal \
+#     --genesis .cache/fork/genesis_allbal.json --restart   # the all-balances backtest base
+#
+# --restart deletes the prediction files first: use it whenever the fork base changed,
+# because predictions from different fork heights must not be mixed (docs/backtest.md).
+# Needs: bin/fsnode, bin/foresight, bin/gnokey, data/tx-exports, data/heights.jsonl.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+source "$ROOT/scripts/env.sh"
+cd "$ROOT"
+F=.cache/fork
+BASE="$F/base"; GENESIS="$F/genesis_full.json"; UNIT=foresight-predict; OUT=data/backtest
+RESTART=(); LIMIT=(); TIMEOUT=45s
+while [ $# -gt 0 ]; do case "$1" in
+  --base) BASE="$2"; shift 2;;
+  --genesis) GENESIS="$2"; shift 2;;
+  --unit) UNIT="$2"; shift 2;;
+  --out) OUT="$2"; shift 2;;
+  --timeout) TIMEOUT="$2"; shift 2;;
+  --limit) LIMIT=(-limit "$2"); shift 2;;
+  --restart) RESTART=(-restart); shift;;
+  *) echo "unknown arg $1" >&2; exit 2;;
+esac; done
+[ -d "$BASE" ] || { echo "no base $BASE: run scripts/fork.sh first" >&2; exit 1; }
+[ -f "$GENESIS" ] || { echo "no genesis $GENESIS (must match $BASE)" >&2; exit 1; }
+mkdir -p "$OUT"
+RUN="$F/predict-run"
+LOG="$OUT/node.log"
+NODE=127.0.0.1:26657
+now() { date +%s; }
+
+# 1. a throw-away copy of the base, one node on it (read-only simulation traffic)
+systemctl --user stop "$UNIT" 2>/dev/null || true
+rm -rf "$RUN"; cp -a --reflink=always "$BASE" "$RUN"
+: > "$LOG"
+systemd-run --user --unit="$UNIT" --collect --setenv=GOMAXPROCS=3 --setenv=GNOROOT="$GNOROOT" -p Nice=5 \
+  -p StandardOutput=append:"$ROOT/$LOG" -p StandardError=append:"$ROOT/$LOG" \
+  "$ROOT/bin/fsnode" start -data-dir "$ROOT/$RUN" -genesis "$ROOT/$GENESIS" \
+  -skip-genesis-sig-verification -skip-failing-genesis-txs -log-level warn -log-format console >/dev/null
+t0=$(now)
+until curl -s -m1 "http://$NODE/status" >/dev/null; do
+  systemctl --user is-active --quiet "$UNIT" || { echo "node died, see $LOG" >&2; exit 1; }
+  sleep 0.5
+done
+echo "node up from $BASE in $(( $(now) - t0 ))s; height $(curl -s "http://$NODE/status" | jq -r .result.sync_info.latest_block_height)"
+
+stop() { systemctl --user stop "$UNIT" 2>/dev/null || true; }
+trap stop EXIT
+
+# 2. predict + score each corpus
+for c in failed govdao; do
+  corpus="data/corpus/$c.jsonl"; pred="$OUT/$c.preds.jsonl"
+  t=$(now)
+  foresight predict -corpus "$corpus" -out "$pred" -node "$NODE" -timeout "$TIMEOUT" "${RESTART[@]}" "${LIMIT[@]}"
+  echo "$c: $(($(now) - t))s" | tee -a "$OUT/timings.txt"
+  foresight backtest -truth "$corpus" -pred "$pred" -skipped "$pred.skipped.jsonl" | tee "$OUT/$c.table.md"
+done
+
+echo "total $(($(now) - t0))s (node start included); tables in $OUT/" | tee -a "$OUT/timings.txt"

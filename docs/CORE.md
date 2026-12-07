@@ -64,3 +64,11 @@ On-chain parts (after the core works): `p/.../pagediff` (line diff of two page o
 - Transaction discovery: tx-indexer GraphQL for GovDAO bodies filtered to `CreateProposal`, confirmed against `block_results` `ProposalCreated{id}`; bounded block scan when the indexer lags. `internal/rpc.BlockEvents` added.
 - Verified live read-only: dry pass found #0–#21 and extracted all 22 bodies; #10 and #21 are fixtures in `testdata/watch/`. Details: `docs/watcher.md`.
 
+
+### 2026-12-07 (backtest-results sub-agent)
+- Built the backtest fork base: slim replay plus every corpus signer that mainnet's genesis does not have (`scripts/corpus_signers.py` → `gentrim -extra-balances`; 58 addresses, 1e12 ugnot, the same top-up `make_replay --slim` uses). This removes the `unknown address error` class: all 105 of the first slice are predicted (69/105 before), 775/778 overall.
+- `gentrim -keep-all-balances` (3.26M genesis balances) was built and measured, not used: 321 MB genesis, InitChain 5m20s, node RSS 5.3 GB, RPC stopped answering under memory pressure on this 10 GB box. `gentrim` now also refuses a second balance line for an address: a duplicate undid the top-up and made 98 replayed txs fail with `insufficient funds`.
+- `scripts/fork.sh` takes `--base`, `--genesis`, `--unit`, `--keep-balances`, `--extra-balances`, and writes a per-variant build log; the default `.cache/fork/base` is untouched (preview keeps using it). New `scripts/predict-run.sh`: one node from a chosen base, predict both corpora resumably, print both tables, node down.
+- Full run (base replayed through 1,910,636, head 1,910,654): 775/778 predicted; exactly right 52/775 (6.7%); right outcome 608/775 (78.5%); every "will fail" call right (608/608), 167 said pass but failed, 0 said fail but passed. Skips: `code-bearing` 1, `session` 1, `pre-execution` 1 (vesting account: 5,241 ugnot at genesis vs 72,208 at head, fee 181,470). 49 s failed + 2 s govdao, node up 20 s. Write-up: `docs/backtest-results.md`.
+- `internal/backtest`: `Result.UnmarshalJSON` reads `govdao.jsonl` (`tx_hash` + nested `result`) so both corpora score with one command (govdao: 1/48 exact, 21 `code-bearing` skips — T1 is swapped and proposals 1–30 are already executed at head). Class normalisation strips digits inside words, so the 36 bid txs are one class, not 36.
+- `scripts/test-all.sh` passes.

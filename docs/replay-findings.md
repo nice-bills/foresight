@@ -32,3 +32,28 @@ With heights + `failed` flags: first 2993 txs -> 0 failures, 35 skipped (= mainn
 ### Local patch
 `scripts/gno-replay-progress.patch` (apply in `.cache/gno`): logs replay progress every 1000 txs.
 Without it InitChain is silent for the whole replay.
+
+## 2. Accounts the slim replay never creates (2026-12-07)
+
+The slim replay drops bank sends, so an address funded after genesis has no account at
+head and its transactions stop in the ante handler with `unknown address error`. Measured on
+the slim base: 58 of the 319 corpus callers have no genesis balance, and they cover 161 of
+the 778 failed corpus lines (38 of the first 105).
+
+Fix that works: `scripts/corpus_signers.py` lists those addresses and
+`gentrim -extra-balances` funds them (1e12 ugnot, the same top-up `make_replay --slim`
+already gives replay signers). Result on the backtest base: replay unchanged (1,867 txs,
+5 failures, 8 skipped, 60 s) and 775 of 778 corpus txs predicted; the first 105 (of which 69
+were predicted before) now have no skip at all.
+
+Two fixes that do not work:
+
+- `gentrim -keep-all-balances` (all 3.26M genesis balances, no allowlist). Genesis 321 MB,
+  InitChain 5m20s, node RSS 5.3 GB on a 10 GB box, and the RPC stopped answering while the
+  machine swapped. The base is not usable here.
+- giving the 58 signers their *head* balance (7.99e5 to 2e8 ugnot) instead of a top-up. The
+  first try also duplicated the line `-topup` had already written for the same address, so the
+  genesis array held two lines for one address; the replay then failed 98 extra txs (103 vs 5),
+  mostly `insufficient funds`, because an earlier tx's fee was larger than that head balance.
+  `gentrim` now drops a second balance line for an address, and the base uses the fixed 1e12
+  top-up.

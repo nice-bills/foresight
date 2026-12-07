@@ -1,11 +1,14 @@
 // gentrim: stream-trim a huge gno.land genesis.json (3.26M balances) and append replay txs.
 //
+// Usage:
+//
 //	gentrim -genesis genesis.json[.gz] -addrs allow.txt -txs a.jsonl,b.jsonl -extra-txs x.jsonl -out out.json
 //
-// - app_state.balances is filtered to addresses listed in -addrs (one per line)
-// - every other field is copied verbatim (as raw JSON)
-// - app_state.txs = original genesis txs ++ lines of each -txs file ++ lines of -extra-txs
-// Peak memory ~ size of the genesis txs array (tens of MB), not the balances.
+// app_state.balances is filtered to addresses listed in -addrs (one per line), or
+// copied whole with -keep-all-balances (then -addrs is not needed). Every other
+// field is copied verbatim (as raw JSON), and app_state.txs is the original
+// genesis txs followed by the lines of each -txs file and of -extra-txs. Peak
+// memory is about the size of the genesis txs array (tens of MB), not the balances.
 package main
 
 import (
@@ -37,6 +40,7 @@ func expect(dec *json.Decoder, want json.Delim) {
 func main() {
 	genesis := flag.String("genesis", "", "source genesis (.json or .json.gz)")
 	addrsF := flag.String("addrs", "", "allowlist file, one address per line")
+	keepAll := flag.Bool("keep-all-balances", false, "copy every gen account balance (ignore -addrs)")
 	txsF := flag.String("txs", "", "comma separated jsonl files appended to app_state.txs")
 	extraF := flag.String("extra-txs", "", "jsonl appended last (migration txs)")
 	out := flag.String("out", "", "output genesis")
@@ -50,15 +54,17 @@ func main() {
 	flag.Parse()
 
 	allow := map[string]bool{}
-	af, err := os.Open(*addrsF)
-	must(err)
-	sc := bufio.NewScanner(af)
-	for sc.Scan() {
-		if l := strings.TrimSpace(sc.Text()); l != "" {
-			allow[l] = true
+	if !*keepAll {
+		af, err := os.Open(*addrsF)
+		must(err)
+		sc := bufio.NewScanner(af)
+		for sc.Scan() {
+			if l := strings.TrimSpace(sc.Text()); l != "" {
+				allow[l] = true
+			}
 		}
+		af.Close()
 	}
-	af.Close()
 
 	f, err := os.Open(*genesis)
 	must(err)
@@ -144,7 +150,7 @@ func main() {
 					if i := strings.IndexByte(s, '='); i >= 0 {
 						addr = s[:i]
 					}
-					if !allow[addr] {
+					if !*keepAll && !allow[addr] {
 						continue
 					}
 					seen[addr] = true
@@ -161,9 +167,14 @@ func main() {
 					must(err)
 					for _, l := range strings.Split(string(tb), "\n") {
 						l = strings.TrimSpace(l)
-						if l == "" || seen[l[:strings.IndexByte(l, '=')]] {
+						if l == "" {
 							continue
 						}
+						addr := l[:strings.IndexByte(l, '=')]
+						if seen[addr] {
+							continue
+						}
+						seen[addr] = true
 						if !first {
 							w.WriteString(",")
 						}
@@ -178,6 +189,18 @@ func main() {
 					must(err)
 					for _, l := range strings.Split(string(eb), "\n") {
 						if l = strings.TrimSpace(l); l != "" {
+							// Never add a second balance for the same address: a
+							// duplicate line in the genesis array is how corpus
+							// signers once got their top-up replaced by a smaller
+							// value and 98 replay txs failed for insufficient funds.
+							addr := l
+							if i := strings.IndexByte(l, '='); i >= 0 {
+								addr = l[:i]
+							}
+							if seen[addr] {
+								continue
+							}
+							seen[addr] = true
 							if !first {
 								w.WriteString(",")
 							}

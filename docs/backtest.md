@@ -78,12 +78,16 @@ Prerequisites:
 
 - a fork node is already running and answering on `-node`. **Do not start a
   second node**; simulation is a read-only query and shares the one the other
-  agents use.
-- for the failed corpus, build the **full** fork (`scripts/fork.sh --full`).
-  The slim fork only replays governance transactions, so almost every
-  balance/vesting/storage failure is judged against genesis-era balances and
-  the result says nothing about mainnet. For a GovDAO-only run the slim fork is
-  acceptable.
+  agents use. `scripts/predict-run.sh` starts one from a chosen base, runs both
+  corpora and prints the tables; it is the recommended entry point.
+- a base that can answer the corpus. The default slim base only replays
+  governance transactions, so balance/vesting/storage failures are judged
+  against genesis-era balances and the result says nothing about mainnet. The
+  **backtest base** keeps the slim replay but adds every corpus signer that has no
+  genesis balance (`scripts/corpus_signers.py` → `gentrim -extra-balances`), which
+  stops them failing in the ante handler with `unknown address error`. See
+  `docs/backtest-results.md`. A full fork (`scripts/fork.sh --full`) is closer
+  still, and is the only base where the non-governance realms exist.
 - the node must allow code execution queries: `allow_code_execution = true`
   under `[rpc]` in its `config.toml`. A refusal aborts the run with an
   `unreachable` error; it is never reported as a transaction failure.
@@ -95,9 +99,11 @@ Build once and predict:
 source scripts/env.sh
 go build -o bin/foresight ./cmd/foresight
 
-# the fork must have finished its InitChain replay before this returns a height
-curl -s localhost:26657/status | jq -r .result.sync_info.latest_block_height
+# one command: node up from a base, predict both corpora, score, node down
+scripts/predict-run.sh --base .cache/fork/base-backtest \
+  --genesis .cache/fork/genesis_backtest.json --restart
 
+# the predict call the script runs (the node is started by scripts/predict-run.sh)
 foresight predict \
   -corpus data/corpus/failed.jsonl \
   -out data/backtest/failed.preds.jsonl \
@@ -187,7 +193,7 @@ it saw. Consequences:
 
 - **vesting-locked**: a vesting lock that was active at the transaction's height
   has often expired at head, so the transaction now passes. This is the largest
-  failed class (312 of 778).
+  failed class (345 of 778 in the 2026-12-07 run).
 - **insufficient-coins / insufficient-balance**: balances at head are not the
   balances at the transaction's height.
 - **storage-deposit**: the deposit depends on the current storage size and the
@@ -205,28 +211,41 @@ it saw. Consequences:
 A fork rebuilt to the end of the export (the last row of `data/heights.jsonl`,
 1916411 when this was written; the corpus's newest failed transaction is at
 1908255) is much closer than a slim or older fork, but it is still after every
-transaction in it.
+transaction in it. The backtest base's node also keeps making blocks while it
+runs (one per second, no peers), so a 49 s run judges later transactions ~50
+blocks further from the corpus height; the head at the start of the run is what
+every prediction records as `fork_height`.
 
 ### 5.2 The slim fork is not a fair judge for this corpus
 
 The default `scripts/fork.sh` builds a slim fork: it keeps deploys, enables,
 `MsgRun`s and calls into `r/gov`, `r/sys` and `r/gnops`, and drops bank sends
 and calls into other realms. Balances are genesis-era. Running the failed
-corpus against it measures the replay filter, not Foresight. Use `--full`.
+corpus against it measures the replay filter, not Foresight. Use the backtest
+base (slim + corpus signers) to get every transaction judged, or `--full` for
+real balances and realms.
 
 ### 5.3 Trimmed accounts
 
 `gentrim` keeps balances only for addresses that appear in transactions plus
-the local test keys. An address that mainnet had (a fresh recipient, a realm's
-sub-account) can be absent at head; a simulation then stops in the ante handler
-with `unknown address error`. That is reported as `pre-execution`, not scored.
+the local test keys. An address that mainnet had (a fresh key, a bot, a faucet
+payout) can be absent at head; a simulation then stops in the ante handler with
+`unknown address error`. That is reported as `pre-execution`, not scored.
 
-This is not theoretical: on the full fork at height 1910655, **36 of the first
-105 failed transactions** (all `MsgCall`s, heights 87k–210k) stopped with
-`unknown address error` for their signer. The address is in the transaction
-history, so this is the fork's trimmed account set, not a missing transaction.
-Add those addresses to `gentrim -addrs` (or keep the genesis balances
-untrimmed) to turn these into predictions.
+Measured twice: on the full fork at height 1910655, **36 of the first 105** failed
+transactions stopped with `unknown address error` for their signer. Fixing that:
+`scripts/corpus_signers.py` collects the corpus callers that have no genesis
+balance (58 addresses for `failed.jsonl`) and `gentrim -extra-balances` funds
+them, so the accounts exist. On the backtest base, all 105 are predicted and
+only 1 of 778 skips is `pre-execution` (a vesting account whose genesis balance
+is below its fee).
+
+`gentrim -keep-all-balances` copies all 3.26M genesis balances instead of
+trimming. It builds, but it is not usable on a 10 GB box: the node's RSS reached
+5.3 GB, RPC stopped answering under memory pressure, and the replay took 5m20s
+against 60 s trimmed. The genesis of that attempt is kept at `.cache/fork/genesis_allbal.json`
+(the base was discarded); rebuilding needs `scripts/fork.sh --keep-balances
+--base .cache/fork/base-allbal --genesis .cache/fork/genesis_allbal.json`.
 
 ### 5.4 Code-bearing messages and the GovDAO corpus
 
@@ -241,6 +260,12 @@ transaction. The GovDAO corpus is judged by the preview runner instead, which
 re-runs the proposal body from a local GovDAO member key (`foresight preview`,
 `internal/preview`): that answers "would this proposal body do what its author
 intended on this fork", not "did this exact signed transaction succeed".
+
+It can still be scored with the same command, without a conversion step:
+`backtest.Result` reads the nested `result{success,error}` and `tx_hash` of
+`govdao.jsonl`. On the backtest base that gives 48/69 predicted (21
+`code-bearing` skips), 1/48 exact, because the fork's T1 is swapped and
+proposals 1–30 are already voted on at head. See `docs/backtest-results.md`.
 
 ## 6. Measuring honestly
 
@@ -295,6 +320,14 @@ exactly. All five vesting-locked and all four out-of-gas transactions were from
 heights 58k–87k, 1.82M blocks before the fork, and the report above is exactly
 what the limits predict: locks expired (now pass), and near-limit gas flipped.
 This is the case for the age-bucketed reading, not a score for Foresight.
+
+### The full-corpus run
+
+On 2026-12-07 the whole 778-transaction corpus was predicted on the backtest base
+(775 predicted, 3 skipped, 49 s): exactly right 52/775 (6.7%), right outcome
+608/775 (78.5%), and every "will fail" call was right. Skips by reason,
+per-class rows, the five caught-before-broadcast examples and the unfair-class
+caveats are in `docs/backtest-results.md`.
 
 ## 7. Known gaps
 

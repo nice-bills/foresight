@@ -4,29 +4,48 @@
 #   scripts/fork.sh            build the SLIM base if missing (~3 min): governance-faithful, see below
 #   scripts/fork.sh --full     replay ALL 351k txs (hours; exact balances + every realm)
 #   scripts/fork.sh --refresh  re-fetch heights (new blocks), rebuild replay + genesis, replay again
+#   scripts/fork.sh --base .cache/fork/base-backtest --genesis .cache/fork/genesis_backtest.json \
+#     --unit foresight-fork-backtest --extra-balances .cache/fork/corpus_bal.txt
+#                              backtest base: SLIM replay + a balance for every corpus signer
+#                              that genesis does not have. The default .cache/fork/base is
+#                              left untouched, so previews keep working.
+#   scripts/fork.sh --keep-balances
+#                              keep every genesis balance (3.26M). Builds, but needs >5 GB
+#                              RSS; see docs/backtest.md §5.3.
 # SLIM keeps deploys/enables/runs + calls into r/gov, r/sys, r/gnops and drops bank sends and other
 # realms' calls (games, gnoswap, ...). GovDAO, memberstore, validators, valopers match mainnet exactly;
 # balances and non-governance realms do not.
 #
 # Result: .cache/fork/base/  = pristine node data dir (state right after the last replayed block,
 #                              GovDAO T1 swapped to the local test keys). preview.sh copies it
-#                              (btrfs reflink, instant) for every preview.
+#                              (btrfs reflink, instant) for every preview. --base/--genesis move both
+#                              the data dir and the genesis that matches it, so variants can coexist.
 # Needs: data/tx-exports (git clone of gnolang/tx-exports, mainnet.gno.land), .cache/dl/genesis.json.gz,
 #        bin/{gnoland,gnokey,gentrim}, a gnokey home with the test keys (data/local/keys).
-# Takes HOURS on a loaded 10 GB box (see docs/replay-findings.md); run it once.
+# Takes ~3 min for the slim base; --full replays every tx and takes hours (docs/replay-findings.md).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/env.sh"
 cd "$ROOT"
 F=.cache/fork
 UNIT=foresight-fork
+BASE="$F/base"; GENESIS="$F/genesis_full.json"; KEEP_ALL=0; EXTRA_BAL=()
 mkdir -p "$F"; cp -f bin/gnoland bin/fsnode
 
 REFRESH=0; FULL=0
-for a in "$@"; do case "$a" in --refresh) REFRESH=1;; --full) FULL=1;; esac; done
+while [ $# -gt 0 ]; do case "$1" in
+  --refresh) REFRESH=1; shift;;
+  --full) FULL=1; shift;;
+  --base) BASE="$2"; shift 2;;
+  --genesis) GENESIS="$2"; shift 2;;
+  --unit) UNIT="$2"; shift 2;;
+  --keep-balances) KEEP_ALL=1; shift;;
+  --extra-balances) EXTRA_BAL+=("$2"); shift 2;;
+  *) echo "unknown arg $1" >&2; exit 2;;
+esac; done
 SLIM=(--slim); TOPUP=(-topup "$F/replay.jsonl.topup"); GOGC_V=100
-if [ "$FULL" == 1 ]; then SLIM=(); TOPUP=(); GOGC_V=50; fi
-if [ -d "$F/base" ] && [ "$REFRESH" == 0 ]; then echo "base exists: $F/base (use --refresh to rebuild)"; exit 0; fi
+if [ "$FULL" == 1 ]; then SLIM=(); TOPUP=(); GOGC_V=50; KEEP_ALL=0; fi
+if [ -d "$BASE" ] && [ "$REFRESH" == 0 ]; then echo "base exists: $BASE (use --refresh to rebuild)"; exit 0; fi
 
 # --- 0. test keys (addresses of fs1..fs3 in data/local/keys) -----------------------------------
 KEYHOME="$ROOT/data/local/keys"
@@ -61,33 +80,43 @@ python3 -I scripts/gen_member_swap.py --keys "$K1,$K2,$K3" --real "$REAL" \
 
 # --- 4. genesis ---------------------------------------------------------------------------------
 printf '%s=1000000000000ugnot\n' "$K1" "$K2" "$K3" > "$F/extra_bal.txt"
+EB="$F/extra_bal.txt"
+if [ ${#EXTRA_BAL[@]} -gt 0 ]; then
+  cat "$F/extra_bal.txt" "${EXTRA_BAL[@]}" > "$F/extra_bal_merged.txt"
+  EB="$F/extra_bal_merged.txt"
+fi
 [ -f "$F/validators.json" ] || cat > "$F/validators.json" <<'JSON'
 [{"address":"g1x6gcfcrp4anz3hvjuemk5da0rqa99g0d8y3n83","pub_key":{"@type":"/tm.PubKeyEd25519","value":"Z2ONbQIUqFyTLgNLoY4KLi+UuVgaBD31YeJw/Rg53SE="},"power":"1000000","name":"foresight-local"}]
 JSON
 GT=$(date -u -d "@$((LAST_TS + 3600))" +%Y-%m-%dT%H:%M:%SZ)
-gentrim -genesis .cache/dl/genesis.json.gz -addrs .cache/work/addrs_all.txt \
-  -txs "$F/replay.jsonl" -extra-txs "$F/swap.jsonl" "${TOPUP[@]}" -extra-balances "$F/extra_bal.txt" \
+ADDRS=(-addrs .cache/work/addrs_all.txt)
+[ "$KEEP_ALL" == 1 ] && ADDRS=(-keep-all-balances)
+gentrim -genesis .cache/dl/genesis.json.gz "${ADDRS[@]}" \
+  -txs "$F/replay.jsonl" -extra-txs "$F/swap.jsonl" "${TOPUP[@]}" -extra-balances "$EB" \
   -validators "$F/validators.json" -gas-replay-mode source -initial-height $((LAST_H + 1)) \
-  -genesis-time "$GT" -out "$F/genesis_full.json"
+  -genesis-time "$GT" -out "$GENESIS"
 
 # --- 5. replay: InitChain executes every tx ----------------------------------------------------
-D="$ROOT/$F/node-build"; rm -rf "$D"; mkdir -p "$D"
+D="$ROOT/$F/node-build"; rm -rf "$D"; mkdir -p "$D"; BLOG="$F/build-$(basename "$BASE").log"
 cp -r data/local/node/secrets data/local/node/config "$D/"
 systemctl --user stop "$UNIT" 2>/dev/null || true
 systemd-run --user --unit="$UNIT" --collect --setenv=GOMAXPROCS=3 --setenv=GOGC=$GOGC_V --setenv=GNOROOT="$GNOROOT" -p Nice=5 \
-  -p StandardOutput=append:"$ROOT/$F/build.log" -p StandardError=append:"$ROOT/$F/build.log" \
-  "$ROOT/bin/fsnode" start -data-dir "$D" -genesis "$ROOT/$F/genesis_full.json" \
+  -p StandardOutput=append:"$ROOT/$BLOG" -p StandardError=append:"$ROOT/$BLOG" \
+  "$ROOT/bin/fsnode" start -data-dir "$D" -genesis "$ROOT/$GENESIS" \
   -skip-genesis-sig-verification -skip-failing-genesis-txs -log-level info -log-format console
 t0=$(date +%s)
 until curl -s -m2 localhost:26657/status >/dev/null; do
-  systemctl --user is-active --quiet "$UNIT" || { echo "node died, see $F/build.log"; exit 1; }
+  systemctl --user is-active --quiet "$UNIT" || { echo "node died, see $BLOG"; exit 1; }
   sleep 20
 done
 echo "replay done in $(( $(date +%s) - t0 ))s"
-grep 'Genesis replay report' "$F/build.log" | cut -c1-300
+grep 'Genesis replay report' "$BLOG" | cut -c1-300
 # let it commit a couple of blocks, then stop cleanly and keep the data dir as the pristine base
-until [ "$(curl -s localhost:26657/status | jq -r '.result.sync_info.latest_block_height')" -gt "$LAST_H" ]; do sleep 2; done
+until H=$(curl -s -m5 localhost:26657/status | jq -r '.result.sync_info.latest_block_height' 2>/dev/null) && [ -n "$H" ] && [ "$H" -gt "$LAST_H" ] 2>/dev/null; do
+  systemctl --user is-active --quiet "$UNIT" || { echo "node died before committing, see $BLOG"; exit 1; }
+  sleep 2
+done
 systemctl --user stop "$UNIT"
-rm -rf "$F/base"; mv "$D" "$F/base"
-du -sh "$F/base"
-echo "base ready: $F/base"
+rm -rf "$BASE"; mkdir -p "$(dirname "$BASE")"; mv "$D" "$BASE"
+du -sh "$BASE"
+echo "base ready: $BASE (genesis $GENESIS)"

@@ -24,6 +24,39 @@ type Result struct {
 	GasUsed int64  `json:"gas_used"`
 }
 
+// UnmarshalJSON also accepts a data/corpus/govdao.jsonl line, which records the
+// hash as tx_hash and the outcome under result{success,error} instead of at the
+// top level, so both corpora can be scored by the same command.
+func (r *Result) UnmarshalJSON(b []byte) error {
+	type plain Result
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	var aux struct {
+		TxHash string `json:"tx_hash"`
+		Result *struct {
+			Success bool   `json:"success"`
+			Error   string `json:"error"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(b, &aux); err != nil {
+		return err
+	}
+	if p.Hash == "" {
+		p.Hash = aux.TxHash
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(b, &top); err != nil {
+		return err
+	}
+	if _, ok := top["success"]; !ok && aux.Result != nil {
+		p.Success, p.Error = aux.Result.Success, aux.Result.Error
+	}
+	*r = Result(p)
+	return nil
+}
+
 // Class reduces an error message to a stable kind, so "out of gas in
 // location: CPUCycles" and "out of gas in location: ReadFlat" compare equal.
 func Class(err string) string {
@@ -48,7 +81,10 @@ func Class(err string) string {
 	return "panic:" + normalize(firstLine(err))
 }
 
-var noise = regexp.MustCompile(`g1[0-9a-z]{38}|\b\d+\b`)
+// noise is stripped from panic messages before they become a class. Digits are
+// removed even when glued to a word, so "send at least 661438ugnot" and
+// "GNOSWAP-ROUTER-002" are one class rather than one class per number.
+var noise = regexp.MustCompile(`g1[0-9a-z]{38}|[0-9]+`)
 
 func normalize(s string) string {
 	s = noise.ReplaceAllString(strings.TrimSpace(s), "#")
