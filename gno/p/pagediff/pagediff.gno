@@ -4,13 +4,33 @@
 // to show what a transaction changed is the page before and the page after.
 // This package is pure: it takes two strings and returns the difference, as
 // data or as a markdown "diff" block that gnoweb renders with colors.
+//
+// Inputs are compared as lines. CRLF is treated as LF and one trailing
+// newline is ignored, so a page that differs only in line endings is not
+// reported as changed.
+//
+// We keep this line diff instead of using gno.land/p/onbloc/diff/v0 (which
+// exists on chain): that package is a character-level Myers diff. On pages of
+// tens of kilobytes it produces thousands of tiny edits, has no bound on the
+// work or memory it uses, and has no markdown output. Page diffs want lines,
+// a hard cap, and a fenced block that a page cannot break out of.
 package pagediff
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
 
 // MaxCells bounds the work: above it, Diff reports every line as replaced
-// instead of searching for the smallest change.
+// instead of searching for the smallest change. (n+1)*(m+1) is the size of
+// the LCS table for n and m changed lines.
 const MaxCells = 250000
+
+// MaxLineLen caps how much of one line Markdown prints. A single minified
+// line can be megabytes; the cap keeps a note small enough to post on chain.
+// Diff itself keeps the whole line.
+const MaxLineLen = 2000
 
 // Op says what happened to a line.
 type Op byte
@@ -27,7 +47,8 @@ type Line struct {
 	Text string
 }
 
-// Diff returns the line diff from a to b. Equal inputs give nil.
+// Diff returns the line diff from a to b. Equal inputs, and inputs that
+// differ only in CRLF line endings or one trailing newline, give nil.
 func Diff(a, b string) []Line {
 	if a == b {
 		return nil
@@ -49,14 +70,25 @@ func Diff(a, b string) []Line {
 	for _, l := range x[len(x)-suf:] {
 		out = append(out, Line{Same, l})
 	}
+	if unchanged(out) {
+		return nil
+	}
 	return out
 }
 
+// split turns a page into lines. CRLF and a lone trailing CR are dropped so
+// Windows-encoded pages do not diff against themselves.
 func split(s string) []string {
 	if s == "" {
 		return nil
 	}
-	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.TrimSuffix(s, "\n")
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimSuffix(l, "\r")
+	}
+	return lines
 }
 
 func middle(x, y []string) []Line {
@@ -112,19 +144,33 @@ func middle(x, y []string) []Line {
 // Counts returns how many lines were added and removed.
 func Counts(d []Line) (added, removed int) {
 	for _, l := range d {
-		if l.Op == Added {
+		switch l.Op {
+		case Added:
 			added++
-		} else if l.Op == Removed {
+		case Removed:
 			removed++
 		}
 	}
 	return
 }
 
+// unchanged reports whether d contains only unchanged lines.
+func unchanged(d []Line) bool {
+	add, rem := Counts(d)
+	return add == 0 && rem == 0
+}
+
 // Markdown renders d as a fenced diff block, keeping context lines of
 // unchanged text around each change. Fences inside page text are escaped so
-// a page cannot break out of the block.
+// a page cannot break out of the block. If nothing changed it returns "",
+// because an empty diff block is noise. Negative context counts as 0.
 func Markdown(d []Line, context int) string {
+	if context < 0 {
+		context = 0
+	}
+	if unchanged(d) {
+		return ""
+	}
 	keep := make([]bool, len(d))
 	for i, l := range d {
 		if l.Op == Same {
@@ -152,9 +198,27 @@ func Markdown(d []Line, context int) string {
 		wrote = true
 		b.WriteByte(byte(l.Op))
 		b.WriteByte(' ')
-		b.WriteString(strings.ReplaceAll(l.Text, "```", "` ` `"))
+		b.WriteString(escapeFence(clip(l.Text)))
 		b.WriteByte('\n')
 	}
 	b.WriteString("```\n")
 	return b.String()
+}
+
+// clip shortens one very long line for display and says how long it was.
+// It does not split a UTF-8 sequence.
+func clip(s string) string {
+	if len(s) <= MaxLineLen {
+		return s
+	}
+	cut := MaxLineLen
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + " … (" + strconv.Itoa(len(s)) + " bytes)"
+}
+
+// escapeFence keeps page text from opening or closing the diff block.
+func escapeFence(s string) string {
+	return strings.ReplaceAll(s, "```", "` ` `")
 }
