@@ -1,0 +1,686 @@
+package preview
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/nice-bills/foresight/internal/fork"
+	"github.com/nice-bills/foresight/internal/report"
+	"github.com/nice-bills/foresight/internal/rpc"
+	"github.com/nice-bills/foresight/internal/touch"
+)
+
+// fakeChain is a stateful stand-in for the fork's JSON-RPC: pages, balances,
+// live packages, block height and the consensus validator set.
+type fakeChain struct {
+	mu         sync.Mutex
+	pages      map[string]string // "pkg:path" -> render
+	balances   map[string]string // address -> coins string
+	live       map[string]bool   // package -> importable
+	height     int64
+	validators string
+	// renderErr / balanceErr map a key to a per-query error message.
+	renderErr   map[string]string
+	balanceErr  map[string]string
+	validatorsE bool
+	url         string
+}
+
+func newFakeChain(t *testing.T) *fakeChain {
+	t.Helper()
+	c := &fakeChain{
+		pages:      map[string]string{},
+		balances:   map[string]string{},
+		live:       map[string]bool{},
+		height:     100,
+		validators: "g1old power 60\n",
+		renderErr:  map[string]string{},
+		balanceErr: map[string]string{},
+	}
+	srv := httptest.NewServer(http.HandlerFunc(c.serve))
+	t.Cleanup(srv.Close)
+	c.url = srv.URL
+	return c
+}
+
+func (c *fakeChain) setPage(key, page string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.pages[key] = page
+}
+
+func (c *fakeChain) page(key string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.pages[key]
+}
+
+func (c *fakeChain) serve(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Method string            `json:"method"`
+		Params map[string]string `json:"params"`
+	}
+	json.NewDecoder(r.Body).Decode(&req)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var result any
+	switch req.Method {
+	case "status":
+		result = map[string]any{
+			"node_info": map[string]any{"network": "fork"},
+			"sync_info": map[string]any{"latest_block_height": fmt.Sprint(c.height)},
+		}
+	case "validators":
+		if c.validatorsE {
+			json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": "validators unavailable"}})
+			return
+		}
+		result = map[string]any{"validators": []map[string]any{
+			{"address": strings.Fields(c.validators)[0], "voting_power": strings.Fields(c.validators)[2]},
+		}}
+	case "abci_query":
+		data, _ := base64.StdEncoding.DecodeString(req.Params["data"])
+		base := map[string]any{}
+		switch {
+		case req.Params["path"] == "vm/qrender":
+			pkg, path, _ := strings.Cut(string(data), ":")
+			if msg, ok := c.renderErr[pkg+":"+path]; ok {
+				base["Error"] = msg
+				base["Log"] = msg
+			} else if page, ok := c.pages[pkg+":"+path]; ok {
+				base["Data"] = []byte(page)
+			} else {
+				base["Error"] = "package not found: " + pkg
+				base["Log"] = "package not found: " + pkg
+			}
+		case req.Params["path"] == "vm/qfile":
+			pkg := string(data)
+			if c.live[pkg] {
+				base["Data"] = []byte("package " + pkg)
+			} else {
+				base["Error"] = "package not found: " + pkg
+				base["Log"] = "package not found: " + pkg
+			}
+		case strings.HasPrefix(req.Params["path"], "bank/balances/"):
+			addr := strings.TrimPrefix(req.Params["path"], "bank/balances/")
+			if msg, ok := c.balanceErr[addr]; ok {
+				base["Error"] = msg
+				base["Log"] = msg
+				break
+			}
+			coins, ok := c.balances[addr]
+			if !ok {
+				coins = ""
+			}
+			base["Data"] = []byte(`"` + coins + `"`)
+		}
+		result = map[string]any{"response": map[string]any{"ResponseBase": base}}
+	}
+	json.NewEncoder(w).Encode(map[string]any{"result": result})
+}
+
+func (c *fakeChain) rpc() *rpc.Client { return rpc.New(c.url) }
+
+// fakeRunnerNode is a fork.Node that is always started and serves fakeChain.
+type fakeRunnerNode struct {
+	url          string
+	resets       int
+	starts       int
+	stops        int
+	failReset    error
+	failStart    error
+	failStartMsg string
+}
+
+func (n *fakeRunnerNode) Reset() error {
+	n.resets++
+	return n.failReset
+}
+
+func (n *fakeRunnerNode) Start(time.Duration) error {
+	n.starts++
+	if n.failStart != nil {
+		return n.failStart
+	}
+	if n.failStartMsg != "" {
+		return fmt.Errorf("%s", n.failStartMsg)
+	}
+	return nil
+}
+
+func (n *fakeRunnerNode) Stop()          { n.stops++ }
+func (n *fakeRunnerNode) RPCURL() string { return n.url }
+
+// fakeKeys is scripted gnokey. A nil hook succeeds.
+type fakeKeys struct {
+	chain   *fakeChain
+	addrs   map[string]string
+	addrErr error
+	run     func(key, file string) fork.TxResult
+	call    func(key, pkg, fn string, args ...string) fork.TxResult
+	addPkg  func(key, dir, pkgPath string) fork.TxResult
+	enable  func(key, dir, pkgPath string, height int64) fork.TxResult
+	calls   []string
+}
+
+func (k *fakeKeys) record(s string) {
+	k.calls = append(k.calls, s)
+}
+
+func (k *fakeKeys) Run(key, file string) fork.TxResult {
+	k.record("run " + key)
+	if k.run != nil {
+		return k.run(key, file)
+	}
+	return fork.TxResult{OK: true}
+}
+
+func (k *fakeKeys) Call(key, pkg, fn string, args ...string) fork.TxResult {
+	k.record("call " + key + " " + pkg + "." + fn + " " + strings.Join(args, " "))
+	if k.call != nil {
+		return k.call(key, pkg, fn, args...)
+	}
+	return fork.TxResult{OK: true}
+}
+
+func (k *fakeKeys) AddPkg(key, dir, pkgPath string) fork.TxResult {
+	k.record("addpkg " + pkgPath)
+	if k.addPkg != nil {
+		return k.addPkg(key, dir, pkgPath)
+	}
+	return fork.TxResult{OK: true, Height: 50}
+}
+
+func (k *fakeKeys) EnablePkg(key, dir, pkgPath string, height int64) fork.TxResult {
+	k.record(fmt.Sprintf("enablepkg %s %d", pkgPath, height))
+	if k.enable != nil {
+		return k.enable(key, dir, pkgPath, height)
+	}
+	return fork.TxResult{OK: true}
+}
+
+func (k *fakeKeys) Address(name string) (string, error) {
+	k.record("address " + name)
+	if k.addrErr != nil {
+		return "", k.addrErr
+	}
+	if a, ok := k.addrs[name]; ok {
+		return a, nil
+	}
+	return "g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul", nil
+}
+
+func created(id string) fork.TxResult {
+	return fork.TxResult{OK: true, GasUsed: 5, Height: 1, Events: []fork.Event{{
+		Type: "ProposalCreated",
+		Attrs: []struct {
+			Key   string `json:"key"`
+			Value string `json:"value"`
+		}{{Key: "id", Value: id}},
+	}}}
+}
+
+func bodyFile(t *testing.T) string {
+	t.Helper()
+	f := filepath.Join(t.TempDir(), "proposal.gno")
+	if err := os.WriteFile(f, []byte("package main\n\nfunc main(cur realm) {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// runState wires a runner to a fake chain. The target proposal is #7.
+type runState struct {
+	chain *fakeChain
+	node  *fakeRunnerNode
+	keys  *fakeKeys
+	run   *Runner
+	logs  *[]string
+}
+
+func newRunState(t *testing.T) *runState {
+	t.Helper()
+	chain := newFakeChain(t)
+	chain.setPage("gno.land/r/gov/dao:7",
+		"### Title: Set power\n\n### Stats\n\n- **PROPOSAL HAS BEEN ACCEPTED**\n- YES PERCENT: 100%\n")
+	chain.setPage("gno.land/r/gov/dao/memberstore/v0:members",
+		"## Members\n\n| T1 | g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul |\n")
+	chain.setPage("gno.land/r/gov/dao/treasury/v0:", "### main Banker\n\n| ugnot | 5000 |\n")
+	chain.setPage("gno.land/r/sys/validators/v2:", "## Valset\n- #0: g1old (60)\n")
+	chain.balances[touch.RealmAddress("gno.land/r/gov/dao")] = "5000ugnot"
+	chain.balances[touch.RealmAddress("gno.land/r/gov/dao/treasury/v0")] = "9000ugnot"
+	node := &fakeRunnerNode{url: chain.url}
+	keys := &fakeKeys{chain: chain, addrs: map[string]string{
+		"fs1": "g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul",
+		"fs2": "g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp",
+		"fs3": "g1manfred47kzduec920z88wfr64ylksmdcedlf5",
+	}}
+	keys.run = func(key, file string) fork.TxResult {
+		if _, err := os.Stat(file); err != nil {
+			t.Errorf("run body file: %v", err)
+		}
+		chain.mu.Lock()
+		chain.height++
+		chain.mu.Unlock()
+		return created("7")
+	}
+	keys.call = func(key, pkg, fn string, args ...string) fork.TxResult {
+		if fn != "ExecuteProposal" {
+			return fork.TxResult{OK: true}
+		}
+		// what the proposal does: the validator set and the run realm's page
+		chain.mu.Lock()
+		chain.height += 2
+		chain.validators = "g1old power 1\n"
+		chain.mu.Unlock()
+		chain.setPage("gno.land/r/sys/validators/v2:", "## Valset\n- #0: g1old (1)\n")
+		chain.setPage("gno.land/r/gov/dao/treasury/v0:", "### main Banker\n\n| ugnot | 4000 |\n")
+		chain.balances[touch.RealmAddress("gno.land/r/gov/dao")] = "4000ugnot"
+		return fork.TxResult{OK: true, GasUsed: 9, Height: 1, Events: []fork.Event{
+			{Type: "storage", PkgPath: "gno.land/r/sys/validators/v0"},
+		}}
+	}
+	logs := &[]string{}
+	r := &Runner{
+		Node: node, Keys: keys, Voters: []string{"fs1", "fs2", "fs3"},
+		Rules: report.DefaultRules(1_000_000_000), Settle: time.Millisecond,
+		Log: func(f string, a ...any) { *logs = append(*logs, fmt.Sprintf(f, a...)) },
+	}
+	return &runState{chain: chain, node: node, keys: keys, run: r, logs: logs}
+}
+
+func TestProposalEndToEnd(t *testing.T) {
+	s := newRunState(t)
+	n, tm, err := s.run.Proposal("Set power", bodyFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !n.Outcome.Success {
+		t.Fatalf("outcome: %+v", n.Outcome)
+	}
+	if !strings.Contains(n.Title, "GovDAO #7") {
+		t.Fatalf("title %q", n.Title)
+	}
+	if tm.Total <= 0 || tm.NodeUp < 0 {
+		t.Fatalf("timings %+v", tm)
+	}
+	var sensitive, validatorDiff bool
+	for _, f := range n.Flags {
+		if f.Rule == "sensitive-realm" && strings.Contains(f.Message, "validator") {
+			sensitive = true
+		}
+	}
+	for _, p := range n.Pages {
+		if p.Key == ValidatorsKey && strings.Contains(p.Unified, "power 1") {
+			validatorDiff = true
+		}
+		if p.Key == "gno.land/r/gov/dao:" {
+			t.Fatal("the GovDAO list page must not be watched")
+		}
+	}
+	if !sensitive || !validatorDiff {
+		t.Fatalf("flags %+v pages %+v", n.Flags, n.Pages)
+	}
+	if s.node.resets != 1 || s.node.starts != 1 || s.node.stops != 1 {
+		t.Fatalf("node lifecycle: %+v", s.node)
+	}
+	if !strings.Contains(strings.Join(s.keys.calls, "\n"), "call fs1 gno.land/r/gov/dao.ExecuteProposal 7") {
+		t.Fatalf("calls: %v", s.keys.calls)
+	}
+	if len(n.Balances) != 1 || n.Balances[0].Delta != -1000 {
+		t.Fatalf("balances %+v", n.Balances)
+	}
+	if strings.Contains(n.Markdown(), "Changes the GovDAO treasury") == false {
+		t.Fatalf("treasury page change not flagged:\n%s", n.Markdown())
+	}
+}
+
+// ExecuteProposal returns false without an error when the proposal was never
+// accepted. The page then still says "open for votes"; the note must not call
+// that a success with no changes.
+func TestProposalNotAccepted(t *testing.T) {
+	s := newRunState(t)
+	s.chain.setPage("gno.land/r/gov/dao:7", "### Stats\n\n- **Proposal is open for votes**\n- YES PERCENT: 40%\n")
+	s.keys.call = func(key, pkg, fn string, args ...string) fork.TxResult {
+		if fn == "ExecuteProposal" {
+			s.chain.mu.Lock()
+			s.chain.height += 2
+			s.chain.mu.Unlock()
+			return fork.TxResult{OK: true, Height: 1}
+		}
+		return fork.TxResult{OK: true}
+	}
+	n, _, err := s.run.Proposal("not passed", bodyFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.Outcome.Success {
+		t.Fatal("unexecuted proposal reported as success")
+	}
+	if !strings.Contains(n.Outcome.Error, "still open for votes") {
+		t.Fatalf("error %q", n.Outcome.Error)
+	}
+}
+
+// A denied proposal carries GovDAO's REASON line into the note.
+func TestProposalDeniedReason(t *testing.T) {
+	s := newRunState(t)
+	s.chain.setPage("gno.land/r/gov/dao:7",
+		"### Stats\n\n- **PROPOSAL HAS BEEN DENIED**\nREASON: execution failed: boom\n- YES PERCENT: 100%\n")
+	s.keys.call = func(key, pkg, fn string, args ...string) fork.TxResult {
+		if fn == "ExecuteProposal" {
+			s.chain.mu.Lock()
+			s.chain.height += 2
+			s.chain.mu.Unlock()
+			return fork.TxResult{OK: true, Height: 1}
+		}
+		return fork.TxResult{OK: true}
+	}
+	n, _, err := s.run.Proposal("denied", bodyFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.Outcome.Success || !strings.Contains(n.Outcome.Error, "execution failed: boom") {
+		t.Fatalf("%+v", n.Outcome)
+	}
+}
+
+func TestProposalCreationFails(t *testing.T) {
+	s := newRunState(t)
+	s.keys.run = func(key, file string) fork.TxResult {
+		return fork.TxResult{OK: false, Error: "proposal creation must be done directly by a user", Height: 0}
+	}
+	n, _, err := s.run.Proposal("bad", bodyFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.Outcome.Success || !strings.Contains(n.Outcome.Error, "creating the proposal fails") {
+		t.Fatalf("%+v", n.Outcome)
+	}
+	if !strings.Contains(n.Outcome.Error, "done directly by a user") {
+		t.Fatalf("original error lost: %q", n.Outcome.Error)
+	}
+}
+
+func TestProposalMissingCreatedEvent(t *testing.T) {
+	s := newRunState(t)
+	s.keys.run = func(key, file string) fork.TxResult {
+		return fork.TxResult{OK: true, Raw: "no events here"}
+	}
+	_, _, err := s.run.Proposal("x", bodyFile(t))
+	if err == nil || !strings.Contains(err.Error(), "no ProposalCreated event") {
+		t.Fatalf("%v", err)
+	}
+}
+
+// A vote that fails for a real reason must abort the preview: ignoring it used
+// to produce a note that looked like a clean no-op.
+func TestProposalVoteFails(t *testing.T) {
+	s := newRunState(t)
+	s.keys.call = func(key, pkg, fn string, args ...string) fork.TxResult {
+		if fn == "MustVoteOnProposalSimple" && key == "fs2" {
+			return fork.TxResult{OK: false, Error: "voter is not a GovDAO member"}
+		}
+		return fork.TxResult{OK: true}
+	}
+	_, _, err := s.run.Proposal("x", bodyFile(t))
+	if err == nil || !strings.Contains(err.Error(), "vote fs2 on proposal 7") {
+		t.Fatalf("%v", err)
+	}
+}
+
+// A membership body may vote while creating the proposal; the same key's later
+// YES is "already voted", which is fine.
+func TestProposalAlreadyVoted(t *testing.T) {
+	s := newRunState(t)
+	s.keys.call = func(key, pkg, fn string, args ...string) fork.TxResult {
+		if fn == "MustVoteOnProposalSimple" && key == "fs1" {
+			return fork.TxResult{OK: false, Error: "already voted on proposal"}
+		}
+		if fn == "ExecuteProposal" {
+			s.chain.mu.Lock()
+			s.chain.height += 2
+			s.chain.mu.Unlock()
+			return fork.TxResult{OK: true, Height: 1}
+		}
+		return fork.TxResult{OK: true}
+	}
+	if _, _, err := s.run.Proposal("x", bodyFile(t)); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(*s.logs, "\n"), "already voted") {
+		t.Fatalf("logs %v", s.logs)
+	}
+}
+
+// A deploy parked by the "inert" policy is approved and enabled, once.
+func TestDeployParkedThenSecondUsesSameApprover(t *testing.T) {
+	s := newRunState(t)
+	path := "gno.land/r/g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul/docsfix"
+	s.keys.addPkg = func(key, dir, pkgPath string) fork.TxResult {
+		return fork.TxResult{OK: true, Height: 50}
+	}
+	grants := 0
+	s.keys.run = func(key, file string) fork.TxResult {
+		b, _ := os.ReadFile(file)
+		if strings.Contains(string(b), "pkg_approvers") {
+			grants++
+			return created("5") // the approver proposal
+		}
+		return created("7")
+	}
+	s.keys.call = func(key, pkg, fn string, args ...string) fork.TxResult {
+		if fn == "ExecuteProposal" {
+			s.chain.mu.Lock()
+			s.chain.height += 2
+			s.chain.mu.Unlock()
+		}
+		return fork.TxResult{OK: true, Height: 1}
+	}
+	s.keys.enable = func(key, dir, pkgPath string, height int64) fork.TxResult {
+		s.chain.mu.Lock()
+		s.chain.live[pkgPath] = true
+		s.chain.mu.Unlock()
+		return fork.TxResult{OK: true}
+	}
+	s.run.Setup = []Pkg{{Dir: "/realm", Path: path}, {Dir: "/realm2", Path: "gno.land/r/g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul/other"}}
+	if _, _, err := s.run.Proposal("deploy", bodyFile(t)); err != nil {
+		t.Fatal(err)
+	}
+	if grants != 1 {
+		t.Fatalf("approver grant ran %d times, want 1", grants)
+	}
+	calls := strings.Join(s.keys.calls, "\n")
+	if !strings.Contains(calls, "enablepkg "+path+" 50") {
+		t.Fatalf("enable missing:\n%s", calls)
+	}
+	if strings.Count(calls, "enablepkg") != 2 {
+		t.Fatalf("both parked packages must be enabled:\n%s", calls)
+	}
+}
+
+func (k *fakeKeys) callsString() string { return strings.Join(k.calls, "\n") }
+
+// A chain without the inert policy makes a deploy live at once: no approver
+// proposal, no enable.
+func TestDeployPermissionless(t *testing.T) {
+	s := newRunState(t)
+	path := "gno.land/r/x/y"
+	s.chain.mu.Lock()
+	s.chain.live[path] = true
+	s.chain.mu.Unlock()
+	grants := 0
+	s.keys.run = func(key, file string) fork.TxResult {
+		b, _ := os.ReadFile(file)
+		if strings.Contains(string(b), "pkg_approvers") {
+			grants++
+		}
+		return created("7")
+	}
+	s.run.Setup = []Pkg{{Dir: "/realm", Path: path}}
+	if _, _, err := s.run.Proposal("deploy", bodyFile(t)); err != nil {
+		t.Fatal(err)
+	}
+	calls := strings.Join(s.keys.calls, "\n")
+	if strings.Contains(calls, "enablepkg") || grants != 0 {
+		t.Fatalf("permissionless deploy asked for approval (grants %d):\n%s", grants, calls)
+	}
+	for _, p := range s.run.Setup {
+		if !strings.Contains(calls, "addpkg "+p.Path) {
+			t.Fatalf("addpkg missing:\n%s", calls)
+		}
+	}
+}
+
+func TestDeployFails(t *testing.T) {
+	s := newRunState(t)
+	s.keys.addPkg = func(key, dir, pkgPath string) fork.TxResult {
+		return fork.TxResult{OK: false, Error: "out of gas"}
+	}
+	s.run.Setup = []Pkg{{Dir: "/realm", Path: "gno.land/r/x/y"}}
+	if _, _, err := s.run.Proposal("deploy", bodyFile(t)); err == nil || !strings.Contains(err.Error(), "deploy gno.land/r/x/y") {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestEnableStillNotLive(t *testing.T) {
+	s := newRunState(t)
+	s.keys.run = func(key, file string) fork.TxResult {
+		b, _ := os.ReadFile(file)
+		if strings.Contains(string(b), "pkg_approvers") {
+			return created("5")
+		}
+		return created("7")
+	}
+	s.run.Setup = []Pkg{{Dir: "/realm", Path: "gno.land/r/x/y"}}
+	if _, _, err := s.run.Proposal("deploy", bodyFile(t)); err == nil || !strings.Contains(err.Error(), "still not live") {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestMakeApproverAddressError(t *testing.T) {
+	s := newRunState(t)
+	s.keys.addrErr = fmt.Errorf("gnokey list failed")
+	s.run.Setup = []Pkg{{Dir: "/realm", Path: "gno.land/r/x/y"}}
+	if _, _, err := s.run.Proposal("deploy", bodyFile(t)); err == nil || !strings.Contains(err.Error(), "approve deploys") {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestNodeStartFailure(t *testing.T) {
+	s := newRunState(t)
+	s.node.failStartMsg = "node did not start making blocks"
+	if _, _, err := s.run.Proposal("x", bodyFile(t)); err == nil || !strings.Contains(err.Error(), "did not start") {
+		t.Fatalf("%v", err)
+	}
+	if s.node.stops != 0 {
+		t.Fatal("a node that never started must not be stopped")
+	}
+}
+
+func TestSetupProposalFailure(t *testing.T) {
+	s := newRunState(t)
+	s.keys.run = func(key, file string) fork.TxResult { return created("3") }
+	s.keys.call = func(key, pkg, fn string, args ...string) fork.TxResult {
+		if fn == "ExecuteProposal" && args[0] == "3" {
+			return fork.TxResult{OK: false, Error: "not authorized"}
+		}
+		return fork.TxResult{OK: true}
+	}
+	s.run.SetupProposals = []string{bodyFile(t)}
+	if _, _, err := s.run.Proposal("x", bodyFile(t)); err == nil || !strings.Contains(err.Error(), "setup") {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestProposalStatusParsing(t *testing.T) {
+	cases := []struct{ page, status, reason string }{
+		{"- **PROPOSAL HAS BEEN ACCEPTED**", "ACCEPTED", ""},
+		{"- **PROPOSAL HAS BEEN DENIED**\nREASON: execution failed: boom", "DENIED", ": execution failed: boom"},
+		{"- **Proposal is open for votes**", "OPEN", ""},
+		{"Status: ACCEPTED", "ACCEPTED", ""},
+		{"Status: REJECTED", "DENIED", ""},
+		{"Status: ACTIVE", "OPEN", ""},
+		{"", "", ""},
+		{"(render error: timeout)", "", ""},
+	}
+	for _, c := range cases {
+		st, why := proposalStatus(c.page)
+		if st != c.status || why != c.reason {
+			t.Fatalf("%q: got %q %q, want %q %q", c.page, st, why, c.status, c.reason)
+		}
+	}
+}
+
+func TestHelpers(t *testing.T) {
+	if !alreadyVoted("Already Voted on proposal") || alreadyVoted("not a member") {
+		t.Fatal("alreadyVoted")
+	}
+	if got := withoutKey([]string{"a:", "b:"}, "a:"); len(got) != 1 || got[0] != "b:" {
+		t.Fatalf("%v", got)
+	}
+	if got := dedup([]string{"a", "b", "a"}); len(got) != 2 {
+		t.Fatalf("%v", got)
+	}
+	if got := touched([]fork.Event{{Type: "x"}, {Type: "s", PkgPath: "r/a"}, {Type: "s", PkgPath: "r/a"}}, []string{"fallback"}); len(got) != 1 || got[0] != "r/a" {
+		t.Fatalf("%v", got)
+	}
+	if got := touched([]fork.Event{{Type: "coin_spent"}}, []string{"fallback"}); len(got) != 1 || got[0] != "fallback" {
+		t.Fatalf("%v", got)
+	}
+	file, cleanup, err := shortName([]byte("package main\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(file) != "main.gno" {
+		t.Fatalf("%q", file)
+	}
+	cleanup()
+	if _, err := os.Stat(filepath.Dir(file)); !os.IsNotExist(err) {
+		t.Fatal("shortName did not clean up")
+	}
+}
+
+func TestWithoutOwnKeys(t *testing.T) {
+	s := newRunState(t)
+	got := s.run.withoutOwnKeys([]string{"g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul", "g1other"})
+	if len(got) != 1 || got[0] != "g1other" {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestSetupProposalMissingFile(t *testing.T) {
+	s := newRunState(t)
+	s.run.SetupProposals = []string{filepath.Join(t.TempDir(), "nope.gno")}
+	if _, _, err := s.run.Proposal("x", bodyFile(t)); err == nil || !strings.Contains(err.Error(), "setup") {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestTimingsString(t *testing.T) {
+	got := (Timings{Reset: 0.1, NodeUp: 21.4, Setup: 3, Run: 28.3, Total: 28.3}).String()
+	for _, want := range []string{"reset 0.1s", "node up 21.4s", "create+vote 3.0s", "execute+snapshots 28.3s", "total 28.3s"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("%q missing %q", got, want)
+		}
+	}
+}
+
+// A creation failure inside a setup proposal is an error, not a note.
+func TestSetupProposalCreationFails(t *testing.T) {
+	s := newRunState(t)
+	s.keys.run = func(key, file string) fork.TxResult { return fork.TxResult{OK: false, Error: "nope"} }
+	s.run.SetupProposals = []string{bodyFile(t)}
+	if _, _, err := s.run.Proposal("x", bodyFile(t)); err == nil || !strings.Contains(err.Error(), "creating the proposal fails") {
+		t.Fatalf("%v", err)
+	}
+}

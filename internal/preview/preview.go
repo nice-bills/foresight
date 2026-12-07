@@ -62,7 +62,10 @@ func Snapshot(c *rpc.Client, pages, addrs []string) (report.Snapshot, error) {
 		if key == ValidatorsKey {
 			out, err := c.Validators()
 			if err != nil {
-				out = "(error: " + err.Error() + ")"
+				// Without the validator set the note cannot say whether the
+				// consensus set changed, and an error string diffed against a
+				// real set would invent a HIGH "validator change". Fail loudly.
+				return s, fmt.Errorf("%s: %w", key, err)
 			}
 			s.Pages[key] = out
 			continue
@@ -71,8 +74,8 @@ func Snapshot(c *rpc.Client, pages, addrs []string) (report.Snapshot, error) {
 		out, err := c.Render(pkg, path)
 		if err != nil {
 			// a realm that does not exist yet renders as missing, so a
-			// deploy shows up as "appeared"
-			if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "does not exist") {
+			// deploy shows up as "appeared" rather than as an error page
+			if missingPage(err) {
 				continue
 			}
 			out = "(render error: " + err.Error() + ")"
@@ -87,6 +90,24 @@ func Snapshot(c *rpc.Client, pages, addrs []string) (report.Snapshot, error) {
 		s.Balances[a] = b
 	}
 	return s, nil
+}
+
+// missingPage reports whether a render error means the realm or package does
+// not exist (yet), rather than that rendering it failed.
+func missingPage(err error) bool {
+	m := strings.ToLower(err.Error())
+	for _, s := range []string{
+		"not found",      // package not found: <pkg>
+		"does not exist", // account/realm does not exist
+		"unknown package",
+		"unknown import path",
+		"no such package",
+	} {
+		if strings.Contains(m, s) {
+			return true
+		}
+	}
+	return false
 }
 
 // MsgsFromTx parses one tx-exports line ({"tx":{"msg":[...]}}) or a bare

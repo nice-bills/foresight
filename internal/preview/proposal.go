@@ -15,10 +15,29 @@ import (
 	"github.com/nice-bills/foresight/internal/touch"
 )
 
+// Node is the chain copy a proposal preview runs against. Implementations:
+// *fork.Node; tests provide a fake.
+type Node interface {
+	Reset() error
+	Start(timeout time.Duration) error
+	Stop()
+	RPCURL() string
+}
+
+// Keys sends transactions from the preview's local keys. Implementations:
+// fork.Keys; tests provide a fake.
+type Keys interface {
+	Run(key, file string) fork.TxResult
+	Call(key, pkg, fn string, args ...string) fork.TxResult
+	AddPkg(key, dir, pkgPath string) fork.TxResult
+	EnablePkg(key, dir, pkgPath string, height int64) fork.TxResult
+	Address(name string) (string, error)
+}
+
 // Runner previews transactions and GovDAO proposals on a fresh fork copy.
 type Runner struct {
-	Node   *fork.Node
-	Keys   fork.Keys
+	Node   Node
+	Keys   Keys
 	Voters []string // key names; the first creates proposals
 	Rules  []report.Rule
 	Log    func(format string, a ...any)
@@ -32,6 +51,10 @@ type Runner struct {
 	// attack to be possible (e.g. a realm granted GovDAO authority). Their
 	// effects are inside the "before" snapshot and never in the note.
 	SetupProposals []string
+	// Settle is how long to wait after execution for the end-of-block
+	// consensus update before the "after" snapshot. Zero means 2.5s, which is
+	// what the fork needs in practice; tests set it small.
+	Settle time.Duration
 
 	approver bool // the first voter has been made a pkg approver on this fork
 }
@@ -42,7 +65,16 @@ type Pkg struct{ Dir, Path string }
 // Timings of one preview, in seconds.
 type Timings struct{ Reset, NodeUp, Setup, Run, Total float64 }
 
-var statusRe = regexp.MustCompile(`Status: ([A-Z_]+)`)
+const (
+	daoListKey    = "gno.land/r/gov/dao:"
+	daoPkgPath    = "gno.land/r/gov/dao"
+	memberStorePg = "gno.land/r/gov/dao/memberstore/v0:members"
+)
+
+var (
+	statusRe   = regexp.MustCompile(`Status: ([A-Z_]+)`)
+	reasonLine = regexp.MustCompile(`(?m)^REASON: (.*)$`)
+)
 
 // Proposal previews what EXECUTING a GovDAO proposal does. The proposal is
 // created and voted first (that only adds the proposal itself), then the
@@ -68,7 +100,7 @@ func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error)
 	defer r.Node.Stop()
 	lap(&tm.NodeUp)
 
-	c := rpc.New(r.Node.RPC)
+	c := rpc.New(r.Node.RPCURL())
 	for _, p := range r.Setup {
 		if err := r.deploy(c, p); err != nil {
 			return nil, tm, err
@@ -94,17 +126,23 @@ func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error)
 
 	msgs := []touch.Msg{{Type: "run", Files: []string{string(body)}}}
 	plan := touch.For(msgs)
-	pages := withoutKey(plan.Pages, "gno.land/r/gov/dao:") // list page shifts every time; use the proposal's own page
-	pages = append(pages, "gno.land/r/gov/dao:"+pid, "gno.land/r/gov/dao/memberstore/v0:members", ValidatorsKey)
+	pages := withoutKey(plan.Pages, daoListKey) // list page shifts every time; use the proposal's own page
+	// Also watch every realm deployed as setup: the proposal's executor may
+	// live there, and a change to it is part of what executing the proposal
+	// does.
+	for _, p := range r.Setup {
+		pages = append(pages, p.Path+":")
+	}
+	pages = append(pages, "gno.land/r/gov/dao:"+pid, memberStorePg, ValidatorsKey)
+	pages = dedup(pages)
 	addrs := r.withoutOwnKeys(plan.Addrs)
 
 	before, err := Snapshot(c, pages, addrs)
 	if err != nil {
 		return nil, tm, err
 	}
-	exec := r.Keys.Call(r.Voters[0], "gno.land/r/gov/dao", "ExecuteProposal", pid)
-	// let the end-of-block validator update land
-	time.Sleep(2500 * time.Millisecond)
+	exec := r.Keys.Call(r.Voters[0], daoPkgPath, "ExecuteProposal", pid)
+	r.waitAfter(c, exec)
 	after, err := Snapshot(c, pages, addrs)
 	if err != nil {
 		return nil, tm, err
@@ -113,12 +151,19 @@ func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error)
 
 	out := report.Outcome{Success: exec.OK, Error: exec.Error, GasUsed: exec.GasUsed, Touched: touched(exec.Events, plan.Realms)}
 	if exec.OK {
-		// ExecuteProposal can succeed while the executor fails: the
-		// proposal is then marked rejected and nothing changes.
-		if m := statusRe.FindStringSubmatch(after.Pages["gno.land/r/gov/dao:"+pid]); m != nil &&
-			m[1] != "ACCEPTED" && m[1] != "EXECUTED" {
+		// ExecuteProposal returns false, without error, when GovDAO will not
+		// execute the proposal (not accepted). The transaction succeeds while
+		// nothing happens, so the outcome is read from the proposal page — the
+		// transaction result alone would call this a success with no changes.
+		switch st, why := proposalStatus(after.Pages["gno.land/r/gov/dao:"+pid]); st {
+		case "ACCEPTED", "EXECUTED":
+			// executed (the accepted status stays after execution)
+		case "DENIED":
 			out.Success = false
-			out.Error = "proposal executed with status " + m[1] + reason(after.Pages["gno.land/r/gov/dao:"+pid])
+			out.Error = "the proposal was not executed: GovDAO marked it DENIED" + why
+		case "OPEN":
+			out.Success = false
+			out.Error = "the proposal was not executed: it is still open for votes"
 		}
 	}
 	for _, e := range exec.Events {
@@ -127,6 +172,64 @@ func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error)
 	n := report.Build(title+" (GovDAO #"+pid+" on fork)", before, after, out, r.Rules)
 	lap(&tm.Total)
 	return n, tm, nil
+}
+
+// proposalStatus reads the GovDAO proposal page. The detail page does not print
+// "Status: X"; it renders the state as a sentence (proposalStatus.String in the
+// GovDAO realm), so that is what decides whether anything was executed.
+func proposalStatus(page string) (status, reason string) {
+	switch {
+	case strings.Contains(page, "PROPOSAL HAS BEEN ACCEPTED"):
+		return "ACCEPTED", ""
+	case strings.Contains(page, "PROPOSAL HAS BEEN DENIED"):
+		return "DENIED", deniedReason(page)
+	case strings.Contains(page, "Proposal is open for votes"):
+		return "OPEN", ""
+	}
+	// The list page renders "Status: ..."; keep reading it for pages that use
+	// that shape (older or different GovDAO implementations).
+	if m := statusRe.FindStringSubmatch(page); m != nil {
+		switch m[1] {
+		case "ACCEPTED", "EXECUTED":
+			return m[1], ""
+		case "REJECTED", "DENIED":
+			return "DENIED", deniedReason(page)
+		case "ACTIVE", "OPEN":
+			return "OPEN", ""
+		}
+	}
+	return "", ""
+}
+
+// deniedReason returns the REASON line GovDAO prints under a denied proposal,
+// or "". The line is one line by construction (the realm folds newlines).
+func deniedReason(page string) string {
+	if m := reasonLine.FindStringSubmatch(page); m != nil {
+		if s := strings.TrimSpace(m[1]); s != "" {
+			return ": " + s
+		}
+	}
+	return ""
+}
+
+// waitAfter waits until the chain has committed a block after the execution,
+// then Settle longer. The validator set is updated at the end of the block, so
+// a snapshot taken in the same block as the transaction can miss it.
+func (r *Runner) waitAfter(c *rpc.Client, res fork.TxResult) {
+	if res.Height > 0 {
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			if h, _, err := c.Height(); err == nil && h > res.Height {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	settle := r.Settle
+	if settle <= 0 {
+		settle = 2500 * time.Millisecond
+	}
+	time.Sleep(settle)
 }
 
 // deploy puts one setup package on the fork. Under the chain's "inert" code
@@ -201,7 +304,7 @@ func (r *Runner) createVoteExecuteBody(body []byte) (string, error) {
 	if pid == "" {
 		return "", fmt.Errorf("creating the proposal fails: %s", res.Error)
 	}
-	ex := r.Keys.Call(r.Voters[0], "gno.land/r/gov/dao", "ExecuteProposal", pid)
+	ex := r.Keys.Call(r.Voters[0], daoPkgPath, "ExecuteProposal", pid)
 	if !ex.OK {
 		return "", fmt.Errorf("execute proposal %s: %s", pid, ex.Error)
 	}
@@ -232,21 +335,26 @@ func (r *Runner) createVote(body []byte) (string, fork.TxResult, error) {
 		return "", create, fmt.Errorf("no ProposalCreated event; output: %s", create.Raw)
 	}
 	for _, v := range r.Voters {
-		res := r.Keys.Call(v, "gno.land/r/gov/dao", "MustVoteOnProposalSimple", pid, "YES")
-		if !res.OK && !strings.Contains(res.Error, "already voted") {
-			r.logf("vote %s: %s", v, res.Error)
+		res := r.Keys.Call(v, daoPkgPath, "MustVoteOnProposalSimple", pid, "YES")
+		if res.OK {
+			continue
 		}
+		if alreadyVoted(res.Error) {
+			// A MsgRun may vote while creating the proposal; the same voter
+			// then cannot vote again.
+			r.logf("vote %s: already voted", v)
+			continue
+		}
+		// Ignoring this used to leave the proposal unaccepted, so execution
+		// silently did nothing and the note read as a clean no-op. A vote that
+		// did not land is a harness problem, not a finding.
+		return "", create, fmt.Errorf("vote %s on proposal %s: %s", v, pid, res.Error)
 	}
 	return pid, create, nil
 }
 
-var reasonRe = regexp.MustCompile(`(?i)(denied|reason|error)[^\n]*`)
-
-func reason(page string) string {
-	if m := reasonRe.FindString(page); m != "" {
-		return ": " + strings.TrimSpace(m)
-	}
-	return ""
+func alreadyVoted(msg string) bool {
+	return strings.Contains(strings.ToLower(msg), "already voted")
 }
 
 func touched(evs []fork.Event, fallback []string) []string {
@@ -268,6 +376,18 @@ func withoutKey(s []string, k string) []string {
 	var out []string
 	for _, x := range s {
 		if x != k {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func dedup(s []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(s))
+	for _, x := range s {
+		if !seen[x] {
+			seen[x] = true
 			out = append(out, x)
 		}
 	}
