@@ -317,3 +317,11 @@ func (t Timings) String() string {
 		"s, create+vote " + strconv.FormatFloat(t.Setup, 'f', 1, 64) + "s, execute+snapshots " + strconv.FormatFloat(t.Run, 'f', 1, 64) +
 		"s, total " + strconv.FormatFloat(t.Total, 'f', 1, 64) + "s"
 }
+
+// TxString formats the same timings for an ordinary transaction, where the
+// "setup" lap is signing and the "run" lap is broadcast plus snapshots.
+func (t Timings) TxString() string {
+	return "reset " + strconv.FormatFloat(t.Reset, 'f', 1, 64) + "s, node up " + strconv.FormatFloat(t.NodeUp, 'f', 1, 64) +
+		"s, sign " + strconv.FormatFloat(t.Setup, 'f', 1, 64) + "s, broadcast+snapshots " + strconv.FormatFloat(t.Run, 'f', 1, 64) +
+		"s, total " + strconv.FormatFloat(t.Total, 'f', 1, 64) + "s"
+}

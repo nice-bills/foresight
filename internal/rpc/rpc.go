@@ -111,6 +111,50 @@ func (c *Client) Balances(addr string) (map[string]int64, error) {
 	return out, nil
 }
 
+// Account returns the account number and sequence the chain holds for addr.
+// Both are part of every signature, so gnokey sign needs them; they come from
+// the same auth/accounts query gnokey itself uses.
+func (c *Client) Account(addr string) (number, sequence uint64, err error) {
+	raw, err := c.Query("auth/accounts/"+addr, "")
+	if err != nil {
+		return 0, 0, err
+	}
+	if strings.TrimSpace(raw) == "null" || strings.TrimSpace(raw) == "" {
+		return 0, 0, fmt.Errorf("account %s is not on this chain", addr)
+	}
+	var a struct {
+		BaseAccount *struct {
+			AccountNumber flexUint `json:"account_number"`
+			Sequence      flexUint `json:"sequence"`
+		} `json:"BaseAccount"`
+	}
+	if err := json.Unmarshal([]byte(raw), &a); err != nil {
+		return 0, 0, fmt.Errorf("account %s: %w", addr, err)
+	}
+	if a.BaseAccount == nil {
+		return 0, 0, fmt.Errorf("account %s: no BaseAccount in the reply", addr)
+	}
+	return uint64(a.BaseAccount.AccountNumber), uint64(a.BaseAccount.Sequence), nil
+}
+
+// flexUint reads a number written either bare (1) or as amino JSON writes
+// uint64 ("1"), so the client survives both encodings.
+type flexUint uint64
+
+func (f *flexUint) UnmarshalJSON(b []byte) error {
+	s := strings.TrimSpace(strings.Trim(string(b), `"`))
+	if s == "" || s == "null" {
+		*f = 0
+		return nil
+	}
+	n, err := strconv.ParseUint(s, 10, 64)
+	if err != nil {
+		return fmt.Errorf("number %q: %w", string(b), err)
+	}
+	*f = flexUint(n)
+	return nil
+}
+
 // Height returns the latest block height and the chain id.
 func (c *Client) Height() (int64, string, error) {
 	var r struct {

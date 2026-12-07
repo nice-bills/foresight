@@ -155,3 +155,24 @@ func TestInlineImageBytesAreNotAChange(t *testing.T) {
 		t.Fatalf("inline image bytes reported as a change: %s", n.Pages[0].Unified)
 	}
 }
+
+// A preview that ran as a stand-in key labels that address in the note, so the
+// reader knows whose balance moved, and says why the address is not theirs.
+func TestStandInLabel(t *testing.T) {
+	const you = "g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul"
+	before := Snapshot{Balances: map[string]map[string]int64{you: {"ugnot": 1000}}}
+	after := Snapshot{Balances: map[string]map[string]int64{you: {"ugnot": 458}}}
+	n := Build("tip", before, after, Outcome{Success: true}, DefaultRules(1))
+	n.Labels = map[string]string{you: "you (fs1)"}
+	md := n.Markdown()
+	for _, want := range []string{"you (fs1)", you, "Signed on the fork as a stand-in", "-542"} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("missing %q:\n%s", want, md)
+		}
+	}
+	// Without a label the note renders exactly as before.
+	n.Labels = nil
+	if strings.Contains(n.Markdown(), "stand-in") {
+		t.Fatal("labelled a note with no labels")
+	}
+}
