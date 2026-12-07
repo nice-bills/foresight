@@ -221,6 +221,13 @@ the local test keys. An address that mainnet had (a fresh recipient, a realm's
 sub-account) can be absent at head; a simulation then stops in the ante handler
 with `unknown address error`. That is reported as `pre-execution`, not scored.
 
+This is not theoretical: on the full fork at height 1910655, **36 of the first
+105 failed transactions** (all `MsgCall`s, heights 87k–210k) stopped with
+`unknown address error` for their signer. The address is in the transaction
+history, so this is the fork's trimmed account set, not a missing transaction.
+Add those addresses to `gentrim -addrs` (or keep the genesis balances
+untrimmed) to turn these into predictions.
+
 ### 5.4 Code-bearing messages and the GovDAO corpus
 
 The node verifies signatures for `MsgRun`/`MsgAddPackage`/`MsgEnablePackage`
