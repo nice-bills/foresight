@@ -23,8 +23,17 @@ type Runner struct {
 	Rules  []report.Rule
 	Log    func(format string, a ...any)
 	// Setup packages deployed (by the first voter) before the proposal is
-	// created, e.g. a realm that holds the proposal's executor.
+	// created, e.g. a realm that holds the proposal's executor. A package the
+	// chain parks under its "inert" code submission policy is approved and
+	// enabled on this throw-away fork (see deploy).
 	Setup []Pkg
+	// SetupProposals are MsgRun bodies created, voted and executed before the
+	// target proposal, in order. They model what must already hold for an
+	// attack to be possible (e.g. a realm granted GovDAO authority). Their
+	// effects are inside the "before" snapshot and never in the note.
+	SetupProposals []string
+
+	approver bool // the first voter has been made a pkg approver on this fork
 }
 
 // Pkg is a package to deploy: a directory and its path.
@@ -47,11 +56,7 @@ func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error)
 	if err != nil {
 		return nil, tm, err
 	}
-	file, cleanup, err := shortName(body)
-	if err != nil {
-		return nil, tm, err
-	}
-	defer cleanup()
+	r.approver = false // fresh fork: the approver grant has not run yet
 
 	if err := r.Node.Reset(); err != nil {
 		return nil, tm, err
@@ -65,31 +70,25 @@ func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error)
 
 	c := rpc.New(r.Node.RPC)
 	for _, p := range r.Setup {
-		if res := r.Keys.AddPkg(r.Voters[0], p.Dir, p.Path); !res.OK {
-			return nil, tm, fmt.Errorf("deploy %s: %s", p.Path, res.Error)
+		if err := r.deploy(c, p); err != nil {
+			return nil, tm, err
 		}
 	}
-	create := r.Keys.Run(r.Voters[0], file)
-	if !create.OK {
+	for _, b := range r.SetupProposals {
+		if _, err := r.createVoteExecute(b); err != nil {
+			return nil, tm, fmt.Errorf("setup %s: %w", filepath.Base(b), err)
+		}
+	}
+
+	pid, create, err := r.createVote(body)
+	if err != nil {
+		return nil, tm, err
+	}
+	if pid == "" {
 		// the proposal cannot even be created: that is the preview
 		n := report.Build(title, report.Snapshot{}, report.Snapshot{},
 			report.Outcome{Success: false, Error: "creating the proposal fails: " + create.Error, GasUsed: create.GasUsed}, r.Rules)
 		return n, tm, nil
-	}
-	pid := ""
-	for _, e := range create.Events {
-		if e.Type == "ProposalCreated" {
-			pid = e.Attr("id")
-		}
-	}
-	if pid == "" {
-		return nil, tm, fmt.Errorf("no ProposalCreated event; output: %s", create.Raw)
-	}
-	for _, v := range r.Voters {
-		res := r.Keys.Call(v, "gno.land/r/gov/dao", "MustVoteOnProposalSimple", pid, "YES")
-		if !res.OK && !strings.Contains(res.Error, "already voted") {
-			r.logf("vote %s: %s", v, res.Error)
-		}
 	}
 	lap(&tm.Setup)
 
@@ -128,6 +127,117 @@ func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error)
 	n := report.Build(title+" (GovDAO #"+pid+" on fork)", before, after, out, r.Rules)
 	lap(&tm.Total)
 	return n, tm, nil
+}
+
+// deploy puts one setup package on the fork. Under the chain's "inert" code
+// submission policy a deploy is parked until an approver enables it, so the
+// runner first makes the first voter an approver with a local GovDAO proposal
+// (throw-away fork only), then approves the source it just deployed.
+func (r *Runner) deploy(c *rpc.Client, p Pkg) error {
+	res := r.Keys.AddPkg(r.Voters[0], p.Dir, p.Path)
+	if !res.OK {
+		return fmt.Errorf("deploy %s: %s", p.Path, res.Error)
+	}
+	if c.PackageLive(p.Path) {
+		return nil // permissionless chain: the deploy is already live
+	}
+	if !r.approver {
+		if err := r.makeApprover(); err != nil {
+			return fmt.Errorf("approve deploys: %w", err)
+		}
+		r.approver = true
+	}
+	if en := r.Keys.EnablePkg(r.Voters[0], p.Dir, p.Path, res.Height); !en.OK {
+		return fmt.Errorf("enable %s: %s", p.Path, en.Error)
+	}
+	if !c.PackageLive(p.Path) {
+		return fmt.Errorf("enable %s: package still not live", p.Path)
+	}
+	return nil
+}
+
+// makeApprover adds the first voter to vm:p:pkg_approvers with a local GovDAO
+// proposal. It never runs on mainnet: the runner only talks to the local fork.
+func (r *Runner) makeApprover() error {
+	addr, err := r.Keys.Address(r.Voters[0])
+	if err != nil {
+		return err
+	}
+	body := fmt.Sprintf(`package main
+
+import (
+	"gno.land/r/gov/dao"
+	"gno.land/r/sys/params"
+)
+
+// Foresight local fork only: let the preview's own key approve the package it
+// just deployed. On the real chain a human approver does this.
+func main(cur realm) {
+	req := params.NewSysParamStringsPropRequestAddWithTitle(cross(cur), "vm", "p", "pkg_approvers",
+		"Foresight: approve the deployed test package",
+		[]string{%q})
+	pid := dao.MustCreateProposal(cross(cur), req)
+	dao.MustVoteOnProposalSimple(cross(cur), int64(pid), "YES")
+}
+`, addr)
+	_, err = r.createVoteExecuteBody([]byte(body))
+	return err
+}
+
+// createVoteExecute creates, votes and executes the proposal in bodyFile.
+func (r *Runner) createVoteExecute(bodyFile string) (string, error) {
+	body, err := os.ReadFile(bodyFile)
+	if err != nil {
+		return "", err
+	}
+	return r.createVoteExecuteBody(body)
+}
+
+func (r *Runner) createVoteExecuteBody(body []byte) (string, error) {
+	pid, res, err := r.createVote(body)
+	if err != nil {
+		return "", err
+	}
+	if pid == "" {
+		return "", fmt.Errorf("creating the proposal fails: %s", res.Error)
+	}
+	ex := r.Keys.Call(r.Voters[0], "gno.land/r/gov/dao", "ExecuteProposal", pid)
+	if !ex.OK {
+		return "", fmt.Errorf("execute proposal %s: %s", pid, ex.Error)
+	}
+	return pid, nil
+}
+
+// createVote creates the proposal in body and casts every voter's YES. A
+// creation failure is returned as an empty pid plus the transaction result, so
+// the caller can show it as the preview; other errors are harness problems.
+func (r *Runner) createVote(body []byte) (string, fork.TxResult, error) {
+	file, cleanup, err := shortName(body)
+	if err != nil {
+		return "", fork.TxResult{}, err
+	}
+	defer cleanup()
+
+	create := r.Keys.Run(r.Voters[0], file)
+	if !create.OK {
+		return "", create, nil
+	}
+	pid := ""
+	for _, e := range create.Events {
+		if e.Type == "ProposalCreated" {
+			pid = e.Attr("id")
+		}
+	}
+	if pid == "" {
+		return "", create, fmt.Errorf("no ProposalCreated event; output: %s", create.Raw)
+	}
+	for _, v := range r.Voters {
+		res := r.Keys.Call(v, "gno.land/r/gov/dao", "MustVoteOnProposalSimple", pid, "YES")
+		if !res.OK && !strings.Contains(res.Error, "already voted") {
+			r.logf("vote %s: %s", v, res.Error)
+		}
+	}
+	return pid, create, nil
 }
 
 var reasonRe = regexp.MustCompile(`(?i)(denied|reason|error)[^\n]*`)
@@ -195,6 +305,7 @@ func shortName(body []byte) (string, func(), error) {
 	}
 	f := filepath.Join(dir, "main.gno")
 	if err := os.WriteFile(f, body, 0o644); err != nil {
+		os.RemoveAll(dir)
 		return "", nil, err
 	}
 	return f, func() { os.RemoveAll(dir) }, nil

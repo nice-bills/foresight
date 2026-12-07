@@ -153,3 +153,14 @@ func (k Keys) AddPkg(key, dir, pkgPath string) TxResult {
 		"-gas-fee", "1000000ugnot", "-gas-wanted", "200000000"}, k.common()...)
 	return k.exec(append(args, key)...)
 }
+
+// EnablePkg approves and activates a package the chain parked under the
+// "inert" code submission policy. dir is a local copy of the reviewed source
+// (gnokey hashes it); height is the block the submission landed in, so a
+// re-submission invalidates the approval.
+func (k Keys) EnablePkg(key, dir, pkgPath string, height int64) TxResult {
+	args := append([]string{"maketx", "enablepkg", "-pkgdir", dir, "-pkgpath", pkgPath,
+		"-pkg-height", strconv.FormatInt(height, 10),
+		"-gas-fee", "1000000ugnot", "-gas-wanted", "300000000"}, k.common()...)
+	return k.exec(append(args, key)...)
+}

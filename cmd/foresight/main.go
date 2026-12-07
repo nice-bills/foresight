@@ -135,6 +135,8 @@ func cmdPreview(args []string) error {
 	asJSON := fs.Bool("json", false, "print JSON")
 	var setup multi
 	fs.Var(&setup, "deploy", "dir=pkgpath to deploy before creating the proposal (repeatable)")
+	var setupProps multi
+	fs.Var(&setupProps, "setup-proposal", "MsgRun body to create+vote+execute before the target proposal (repeatable)")
 	fs.Parse(args)
 	if *prop == "" {
 		return fmt.Errorf("-proposal is required")
@@ -157,6 +159,7 @@ func cmdPreview(args []string) error {
 		}
 		r.Setup = append(r.Setup, preview.Pkg{Dir: dir, Path: path})
 	}
+	r.SetupProposals = setupProps
 	n, tm, err := r.Proposal(*title, *prop)
 	if err != nil {
 		return err

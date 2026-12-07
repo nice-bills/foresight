@@ -83,6 +83,14 @@ func (c *Client) Render(pkgPath, path string) (string, error) {
 	return c.Query("vm/qrender", pkgPath+":"+path)
 }
 
+// PackageLive reports whether pkgPath is a live, importable package. A deploy
+// parked under the "inert" code submission policy is not live until an
+// approver enables it.
+func (c *Client) PackageLive(pkgPath string) bool {
+	_, err := c.Query("vm/qfile", pkgPath)
+	return err == nil
+}
+
 var coinRe = regexp.MustCompile(`(\d+)([a-z][a-z0-9/:._-]*)`)
 
 // Balances returns denom -> amount for addr.
