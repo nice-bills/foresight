@@ -1,32 +1,48 @@
 // Package notes is where Foresight publishes its previews.
 //
-// A preview ("fiscal note") says what a transaction or GovDAO proposal would
-// do if it ran now: whether it succeeds, the red flags, the money that moves
-// and the realm pages that change. Foresight computes it off chain, on a copy
-// of mainnet; this realm only stores what was claimed, by whom and against
-// which state, so anyone can re-run the same preview and compare.
+// A preview ("fiscal note") says what a GovDAO proposal would do if it
+// executed now: whether it succeeds, the red flags, the money that moves and
+// the realm pages that change. Foresight computes it off chain, on a copy of
+// mainnet; this realm stores what was claimed, by whom and against which
+// state, so anyone can re-run the same preview and compare digests.
 //
-// Anyone may publish. A note is signed by its publisher's address and pinned
-// to a target ("govdao:12", or a tx hash) and to the chain height it was
-// simulated at. Several publishers can preview the same target; the page
-// shows whether they agree.
+// One publisher may publish the same proposal many times (a re-run after new
+// blocks, a fixed fork). Each publish is a new version of that publisher's
+// note; nothing is overwritten. A note series is the pair (proposal,
+// publisher); /note/<series>/<version> addresses one version forever and
+// /proposal/<id> shows the latest version of every publisher plus their
+// history.
+//
+// Only the admin and the poster allowlist may publish. The admin is an
+// ownable address (transferable); posters are added and removed one at a
+// time. The admin is always allowed to publish, even when not in the list.
 package notes
 
 import (
 	"chain"
 	"chain/runtime"
-	"chain/runtime/unsafe"
 	"strconv"
 	"strings"
+
+	"gno.land/p/moul/addrset/v0"
+	"gno.land/p/nt/ownable/v0"
 )
 
 const (
-	MaxTarget  = 128
-	MaxTitle   = 160
-	MaxBody    = 16000
-	MaxFlags   = 20
-	MaxFlagLen = 300
-	DigestLen  = 64 // hex sha256 of the full JSON report
+	// InitialAdmin is the realm's first admin. A realm cannot learn who
+	// deployed it, so this address lives in the source: replace it with the
+	// deployer's g1 address (or a multisig) before addpkg. As shipped it is a
+	// derived, keyless placeholder, so a forgotten edit cannot hand admin to
+	// a real account.
+	InitialAdmin = address("g12np5dtv9npcpzgrye558t3m4kqylwdv4sd0udc")
+
+	MaxTitle    = 160
+	MaxNetwork  = 64
+	MaxBody     = 16000
+	MaxFlags    = 20
+	MaxFlagLen  = 300
+	DigestLen   = 64 // hex sha256 of the full JSON report / of the fork state
+	MaxVersions = 50 // versions per (proposal, publisher); history is kept
 )
 
 // Verdict is what the preview predicts.
@@ -37,103 +53,279 @@ const (
 	Fails    Verdict = "fails"
 )
 
-// Note is one published preview.
+// Note is one version of one publisher's preview of one proposal.
 type Note struct {
+	ID         int      // note series id: one series per (proposal, publisher)
+	Version    int      // 1-based; a re-run appends, never overwrites
+	Proposal   int64    // GovDAO proposal id on the simulated network
+	Title      string   // short proposal title, for lists
+	Publisher  address  // who is making the claim
+	Network    string   // chain the copy was made from, e.g. "gnoland-1"
+	SimHeight  int64    // height of the copy the preview ran at
+	ForkDigest string   // sha256 of the fork's base state
+	PostedAt   int64    // height on this chain, when the note was posted
+	Verdict    Verdict  // succeeds or fails
+	Flags      []string // "high: Changes the validator set"
+	Body       string   // markdown fiscal note, including page diffs
+	Digest     string   // sha256 of the full JSON report, for re-run comparison
+}
+
+// Series is one publisher's history of notes on one proposal.
+type Series struct {
 	ID        int
-	Target    string
-	Title     string
+	Proposal  int64
 	Publisher address
-	Network   string // chain the copy was made from, e.g. "gnoland-1"
-	SimHeight int64  // height of the copy
-	PostedAt  int64  // height on this chain
-	Verdict   Verdict
-	Flags     []string // "high: Changes the validator set"
-	Body      string   // markdown fiscal note with page diffs
-	Digest    string   // sha256 of the full report, for re-run comparison
+	Versions  []*Note
+}
+
+type activityRef struct {
+	ID      int // series id
+	Version int
 }
 
 var (
-	all      []*Note
-	byTarget = map[string][]int{}
-	targets  []string // order of first appearance
+	series       []*Series
+	seriesIndex  = map[string]int{}  // "<proposal>:<publisher>" -> index in series
+	byProposal   = map[int64][]int{} // proposal -> series ids, first-seen order
+	proposalSeen = map[int64]bool{}
+	proposals    []int64 // order of first appearance
+	recent       []activityRef
+	posters      addrset.Set
+	admin        = ownable.NewWithAddress(InitialAdmin)
 )
 
-// Publish stores a preview and returns its id.
-func Publish(cur realm, target, title, network string, simHeight int64, verdict, flags, body, digest string) int {
-	caller := unsafe.PreviousRealm().Address()
-	target = strings.TrimSpace(target)
-	if target == "" || len(target) > MaxTarget || strings.ContainsAny(target, " /\n") {
-		panic("notes: target must be 1-128 chars, no spaces, slashes or newlines")
+// Admin returns the account that controls the poster allowlist.
+func Admin() address {
+	return admin.Owner()
+}
+
+// PosterCount returns how many addresses are on the allowlist.
+func PosterCount() int {
+	return posters.Size()
+}
+
+// Posters returns the allowlist in address order.
+func Posters() []address {
+	if posters.Size() == 0 {
+		return nil
 	}
-	if len(title) > MaxTitle || strings.Contains(title, "\n") {
-		panic("notes: title too long or has a newline")
+	out := make([]address, 0, posters.Size())
+	posters.IterateByOffset(0, posters.Size(), func(a address) bool {
+		out = append(out, a)
+		return false
+	})
+	return out
+}
+
+// AdminTransfer hands the realm to newAdmin. Only the current admin may call
+// it; the ownable package emits OwnershipTransfer.
+func AdminTransfer(cur realm, newAdmin address) error {
+	if !newAdmin.IsValid() {
+		panic("notes: invalid admin address")
 	}
-	if len(body) > MaxBody {
-		panic("notes: body over " + strconv.Itoa(MaxBody) + " bytes")
+	return admin.TransferOwnership(0, cur, newAdmin)
+}
+
+// AdminAddPoster allows addr to publish notes.
+func AdminAddPoster(cur realm, addr address) {
+	assertAdmin(cur)
+	if !addr.IsValid() {
+		panic("notes: invalid poster address")
+	}
+	posters.Add(addr)
+}
+
+// AdminRemovePoster revokes addr's permission to publish.
+func AdminRemovePoster(cur realm, addr address) {
+	assertAdmin(cur)
+	posters.Remove(addr)
+}
+
+func assertAdmin(cur realm) {
+	admin.AssertOwnedBy(cur.Previous().Address())
+}
+
+func assertPoster(caller address) {
+	if admin.OwnedBy(caller) || posters.Has(caller) {
+		return
+	}
+	panic("notes: caller is not on the poster allowlist")
+}
+
+// Publish stores one version of a preview and returns its series id and
+// version. Publishing the same proposal again as the same publisher appends
+// a version; it never overwrites an earlier one.
+func Publish(cur realm, proposal int64, title, network string, simHeight int64, forkDigest, verdict, flags, body, digest string) (int, int) {
+	caller := cur.Previous().Address()
+	assertPoster(caller)
+
+	if proposal <= 0 {
+		panic("notes: proposal id must be positive")
+	}
+	title = strings.TrimSpace(title)
+	if title == "" || len(title) > MaxTitle || strings.ContainsAny(title, "\n\r") {
+		panic("notes: title must be 1-" + strconv.Itoa(MaxTitle) + " chars on one line")
+	}
+	network = strings.TrimSpace(network)
+	if network == "" || len(network) > MaxNetwork || strings.ContainsAny(network, " \n\r") || !isNetwork(network) {
+		panic("notes: network must be 1-" + strconv.Itoa(MaxNetwork) + " chars of [a-z0-9._-]")
+	}
+	if simHeight <= 0 {
+		panic("notes: simHeight must be positive")
+	}
+	checkDigest("forkDigest", forkDigest)
+	checkDigest("digest", digest)
+	if body == "" || len(body) > MaxBody {
+		panic("notes: body must be 1-" + strconv.Itoa(MaxBody) + " bytes")
 	}
 	v := Verdict(verdict)
 	if v != Succeeds && v != Fails {
 		panic("notes: verdict must be succeeds or fails")
 	}
-	if len(digest) != DigestLen || !isHex(digest) {
-		panic("notes: digest must be 64 hex chars")
+	fl := parseFlags(flags)
+
+	key := strconv.FormatInt(proposal, 10) + ":" + caller.String()
+	s, ok := seriesAt(key)
+	if !ok {
+		s = &Series{ID: len(series) + 1, Proposal: proposal, Publisher: caller}
+		series = append(series, s)
+		seriesIndex[key] = len(series) - 1
+		if !proposalSeen[proposal] {
+			proposalSeen[proposal] = true
+			proposals = append(proposals, proposal)
+		}
+		byProposal[proposal] = append(byProposal[proposal], s.ID)
 	}
-	if simHeight <= 0 {
-		panic("notes: simHeight must be positive")
+	if len(s.Versions) >= MaxVersions {
+		panic("notes: this publisher already has " + strconv.Itoa(MaxVersions) + " versions for this proposal")
 	}
-	var fl []string
+
+	n := &Note{
+		ID: s.ID, Version: len(s.Versions) + 1, Proposal: proposal,
+		Title: title, Publisher: caller, Network: network, SimHeight: simHeight,
+		ForkDigest: forkDigest, PostedAt: runtime.ChainHeight(),
+		Verdict: v, Flags: fl, Body: body, Digest: digest,
+	}
+	s.Versions = append(s.Versions, n)
+	recent = append(recent, activityRef{ID: n.ID, Version: n.Version})
+	chain.Emit("NotePublished",
+		"id", strconv.Itoa(n.ID),
+		"version", strconv.Itoa(n.Version),
+		"proposal", strconv.FormatInt(proposal, 10),
+		"publisher", caller.String(),
+		"verdict", string(v),
+		"forkDigest", forkDigest,
+		"digest", digest,
+	)
+	return n.ID, n.Version
+}
+
+func seriesAt(key string) (*Series, bool) {
+	i, ok := seriesIndex[key]
+	if !ok {
+		return nil, false
+	}
+	return series[i], true
+}
+
+// Get returns a copy of one version of note id. version <= 0 means latest.
+func Get(id, version int) (Note, bool) {
+	if id < 1 || id > len(series) {
+		return Note{}, false
+	}
+	s := series[id-1]
+	if version <= 0 {
+		version = len(s.Versions)
+	}
+	if version < 1 || version > len(s.Versions) {
+		return Note{}, false
+	}
+	return copyNote(s.Versions[version-1]), true
+}
+
+// Latest returns the newest version of note id.
+func Latest(id int) (Note, bool) {
+	return Get(id, 0)
+}
+
+// Versions returns how many versions note id has (0 if unknown).
+func Versions(id int) int {
+	if id < 1 || id > len(series) {
+		return 0
+	}
+	return len(series[id-1].Versions)
+}
+
+// ForProposal returns the latest version of every publisher's note on p,
+// in the order publishers first posted.
+func ForProposal(p int64) []Note {
+	ids := byProposal[p]
+	out := make([]Note, 0, len(ids))
+	for _, id := range ids {
+		if n, ok := Latest(id); ok {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// Agreement reports how many publishers have a latest note on p and how many
+// distinct report digests those latest notes carry. 1 means they agree.
+func Agreement(p int64) (notes, results int) {
+	seen := map[string]bool{}
+	for _, id := range byProposal[p] {
+		if len(series[id-1].Versions) == 0 {
+			continue
+		}
+		n := series[id-1].Versions[len(series[id-1].Versions)-1]
+		seen[n.Digest] = true
+		notes++
+	}
+	return notes, len(seen)
+}
+
+// NoteCount returns how many note versions are stored.
+func NoteCount() int {
+	n := 0
+	for _, s := range series {
+		n += len(s.Versions)
+	}
+	return n
+}
+
+// ProposalCount returns how many proposals have at least one note.
+func ProposalCount() int {
+	return len(proposals)
+}
+
+func copyNote(n *Note) Note {
+	c := *n
+	c.Flags = append([]string(nil), n.Flags...)
+	return c
+}
+
+func parseFlags(flags string) []string {
+	var out []string
 	for _, f := range strings.Split(flags, "\n") {
 		f = strings.TrimSpace(f)
 		if f == "" {
 			continue
 		}
 		if len(f) > MaxFlagLen {
-			panic("notes: flag too long")
+			panic("notes: flag over " + strconv.Itoa(MaxFlagLen) + " bytes")
 		}
-		fl = append(fl, f)
+		out = append(out, f)
 	}
-	if len(fl) > MaxFlags {
-		panic("notes: too many flags")
+	if len(out) > MaxFlags {
+		panic("notes: over " + strconv.Itoa(MaxFlags) + " flags")
 	}
-
-	n := &Note{
-		ID: len(all) + 1, Target: target, Title: title, Publisher: caller,
-		Network: network, SimHeight: simHeight, PostedAt: runtime.ChainHeight(),
-		Verdict: v, Flags: fl, Body: body, Digest: digest,
-	}
-	all = append(all, n)
-	if _, ok := byTarget[target]; !ok {
-		targets = append(targets, target)
-	}
-	byTarget[target] = append(byTarget[target], n.ID)
-	chain.Emit("NotePublished", "id", strconv.Itoa(n.ID), "target", target, "verdict", verdict, "digest", digest)
-	return n.ID
-}
-
-// Get returns a copy of note id, or false.
-func Get(id int) (Note, bool) {
-	if id < 1 || id > len(all) {
-		return Note{}, false
-	}
-	return *all[id-1], true
-}
-
-// ForTarget returns the ids of every note on target, oldest first.
-func ForTarget(target string) []int {
-	ids := byTarget[target]
-	out := make([]int, len(ids))
-	copy(out, ids)
 	return out
 }
 
-// Agreement reports, for a target, how many notes exist and how many
-// distinct report digests they carry (1 means every publisher agrees).
-func Agreement(target string) (notes, digests int) {
-	seen := map[string]bool{}
-	for _, id := range byTarget[target] {
-		seen[all[id-1].Digest] = true
+func checkDigest(name, s string) {
+	if len(s) != DigestLen || !isHex(s) {
+		panic("notes: " + name + " must be 64 lowercase hex chars")
 	}
-	return len(byTarget[target]), len(seen)
 }
 
 func isHex(s string) bool {
@@ -141,6 +333,18 @@ func isHex(s string) bool {
 		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
 			return false
 		}
+	}
+	return true
+}
+
+// isNetwork keeps chain ids to characters that cannot break a markdown link
+// or table cell: gnoland-1, onyx-1, local-dev.
+func isNetwork(s string) bool {
+	for _, c := range s {
+		if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '-' || c == '_' {
+			continue
+		}
+		return false
 	}
 	return true
 }
