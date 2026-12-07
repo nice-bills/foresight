@@ -21,10 +21,13 @@ type Msg struct {
 }
 
 // Always is snapshotted for every preview: the realms whose change is
-// always worth knowing about.
+// always worth knowing about. The treasury page is here so that moving coins
+// out is visible even below the large-outflow threshold; the member store and
+// sys/params pages are where authority and chain-wide parameters change.
 var Always = []string{
 	"gno.land/r/gov/dao:",
 	"gno.land/r/gov/dao/memberstore/v0:",
+	"gno.land/r/gov/dao/treasury/v0:",
 	"gno.land/r/sys/validators/v2:",
 	"gno.land/r/sys/params:",
 }

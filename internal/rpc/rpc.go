@@ -68,7 +68,9 @@ func (c *Client) Query(path, data string) (string, error) {
 		return "", err
 	}
 	rb := r.Response.ResponseBase
-	if len(rb.Error) > 0 && string(rb.Error) != "null" {
+	// The node may send an empty string (or null) for "no error"; only a real
+	// error value is one. Treating "" as an error hid the successful response.
+	if e := strings.TrimSpace(string(rb.Error)); e != "" && e != "null" && e != `""` {
 		msg := rb.Log
 		if msg == "" {
 			msg = string(rb.Error)
@@ -91,7 +93,11 @@ func (c *Client) PackageLive(pkgPath string) bool {
 	return err == nil
 }
 
-var coinRe = regexp.MustCompile(`(\d+)([a-z][a-z0-9/:._-]*)`)
+// coinRe reads one coin from the bank query's amino string ("5ugnot",
+// "3/gno.land/r/x:gold"). The denom class mirrors std's reDnmString: a leading
+// slash is legal for a realm-issued denom, and dropping it would merge two
+// different denoms into one.
+var coinRe = regexp.MustCompile(`(\d+)([a-z/][a-z0-9/:._-]{2,})`)
 
 // Balances returns denom -> amount for addr.
 func (c *Client) Balances(addr string) (map[string]int64, error) {

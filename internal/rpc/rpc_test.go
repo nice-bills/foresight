@@ -1,0 +1,142 @@
+package rpc
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// node is a minimal JSON-RPC stand-in: handlers keyed by method.
+func node(t *testing.T, handlers map[string]any) *Client {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Method string `json:"method"`
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		h, ok := handlers[req.Method]
+		if !ok {
+			json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": "no method"}})
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"result": h})
+	}))
+	t.Cleanup(srv.Close)
+	return New(srv.URL)
+}
+
+func queryResult(data, errText string) map[string]any {
+	base := map[string]any{"Data": []byte(data)}
+	if errText != "" {
+		base["Error"] = errText
+		base["Log"] = errText
+	}
+	return map[string]any{"response": map[string]any{"ResponseBase": base}}
+}
+
+// An empty Error field is not an error. Some nodes send "" rather than null,
+// and treating it as one turned every successful render into a failure.
+func TestQueryEmptyErrorIsSuccess(t *testing.T) {
+	r := queryResult("hello", "")
+	r["response"].(map[string]any)["ResponseBase"].(map[string]any)["Error"] = ""
+	c := node(t, map[string]any{"abci_query": r})
+	out, err := c.Render("gno.land/r/x", "")
+	if err != nil || out != "hello" {
+		t.Fatalf("%q %v", out, err)
+	}
+}
+
+func TestQueryError(t *testing.T) {
+	c := node(t, map[string]any{"abci_query": queryResult("", "package not found: gno.land/r/x\nstack")})
+	_, err := c.Render("gno.land/r/x", "")
+	if err == nil || err.Error() != "package not found: gno.land/r/x" {
+		t.Fatalf("%v", err)
+	}
+	if c.PackageLive("gno.land/r/x") {
+		t.Fatal("a package that errors on qfile is not live")
+	}
+}
+
+// Realm-issued denoms have a leading slash. Dropping it would merge them with
+// a differently-named denom.
+func TestBalancesRealmDenom(t *testing.T) {
+	raw, _ := json.Marshal("5ugnot,3/gno.land/r/demo/gold:gld,2foo")
+	c := node(t, map[string]any{"abci_query": queryResult(string(raw), "")})
+	b, err := c.Balances("g1x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int64{"ugnot": 5, "/gno.land/r/demo/gold:gld": 3, "foo": 2}
+	for k, v := range want {
+		if b[k] != v {
+			t.Fatalf("%q = %d, want %d (all %v)", k, b[k], v, b)
+		}
+	}
+	if len(b) != len(want) {
+		t.Fatalf("got %v", b)
+	}
+}
+
+func TestBalancesEmpty(t *testing.T) {
+	c := node(t, map[string]any{"abci_query": queryResult(`""`, "")})
+	b, err := c.Balances("g1x")
+	if err != nil || len(b) != 0 {
+		t.Fatalf("%v %v", b, err)
+	}
+}
+
+func TestHeightAndValidators(t *testing.T) {
+	c := node(t, map[string]any{
+		"status": map[string]any{
+			"node_info": map[string]any{"network": "gnoland-1"},
+			"sync_info": map[string]any{"latest_block_height": "42"},
+		},
+		"validators": map[string]any{"validators": []map[string]any{
+			{"address": "g1b", "voting_power": "20"},
+			{"address": "g1a", "voting_power": "60"},
+		}},
+	})
+	h, chain, err := c.Height()
+	if err != nil || h != 42 || chain != "gnoland-1" {
+		t.Fatalf("%d %q %v", h, chain, err)
+	}
+	v, err := c.Validators()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v != "g1a power 60\ng1b power 20\n" {
+		t.Fatalf("%q", v)
+	}
+}
+
+func TestHeightBadNumber(t *testing.T) {
+	c := node(t, map[string]any{"status": map[string]any{
+		"sync_info": map[string]any{"latest_block_height": "soon"}}})
+	if _, _, err := c.Height(); err == nil {
+		t.Fatal("a non-numeric height must error")
+	}
+}
+
+// The base64 in the request must carry the exact "pkg:path" string.
+func TestRenderQueryEncoding(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Params map[string]string `json:"params"`
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		data, _ := base64.StdEncoding.DecodeString(req.Params["data"])
+		got = req.Params["path"] + "|" + string(data)
+		json.NewEncoder(w).Encode(map[string]any{"result": queryResult("ok", "")})
+	}))
+	defer srv.Close()
+	if _, err := New(srv.URL).Render("gno.land/r/gov/dao", "31/votes"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(got, "vm/qrender|gno.land/r/gov/dao:31/votes") {
+		t.Fatalf("%q", got)
+	}
+}

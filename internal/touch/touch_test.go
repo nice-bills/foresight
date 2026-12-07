@@ -42,3 +42,32 @@ func TestRealmAddressShape(t *testing.T) {
 		t.Fatal(a)
 	}
 }
+
+// Every preview must watch the treasury page: a coin move below the
+// large-outflow threshold still changes where GovDAO money went.
+func TestTreasuryPageAlwaysWatched(t *testing.T) {
+	p := For([]Msg{{Type: "call", Caller: "g1manfred47kzduec920z88wfr64ylksmdcedlf5",
+		PkgPath: "gno.land/r/demo/x", To: "g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp"}})
+	found := false
+	for _, page := range p.Pages {
+		if page == "gno.land/r/gov/dao/treasury/v0:" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("treasury page missing from %v", p.Pages)
+	}
+}
+
+// A send to a brand-new address must be watched: that is exactly the balance
+// a voter wants to see appear.
+func TestSendWatchesRecipient(t *testing.T) {
+	p := For([]Msg{{Type: "send", Caller: "g1manfred47kzduec920z88wfr64ylksmdcedlf5",
+		To: "g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp"}})
+	joined := strings.Join(p.Addrs, " ")
+	for _, want := range []string{"g1manfred47kzduec920z88wfr64ylksmdcedlf5", "g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("address %s missing from %v", want, p.Addrs)
+		}
+	}
+}
