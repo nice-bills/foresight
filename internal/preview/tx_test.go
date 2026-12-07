@@ -78,7 +78,7 @@ func TestLoadTxFillsMissingFee(t *testing.T) {
 	}
 	// 1 ugnot per 1000 gas: the block gas price the fork replays, so CheckTx
 	// does not reject the fill-in as underpaid.
-	if tx.Fee["gas_wanted"] != "200000000" || tx.Fee["gas_fee"] != "1000000ugnot" {
+	if tx.Fee["gas_wanted"] != "20000000" || tx.Fee["gas_fee"] != "20000ugnot" {
 		t.Fatalf("fee %v", tx.Fee)
 	}
 }
@@ -138,7 +138,7 @@ func TestLoadTxExamples(t *testing.T) {
 }
 
 func TestCallTx(t *testing.T) {
-	raw, err := CallTx("gno.land/r/moul/x/reaper/v0,Post,hello,0", "100ugnot")
+	raw, err := CallTx("gno.land/r/moul/x/reaper/v0,Post,hello,0", "100ugnot", 0, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestCallTx(t *testing.T) {
 	if tx.Msg[0].Send != "100ugnot" || len(tx.Msg[0].Args) != 2 || tx.Msg[0].Args[0] != "hello" {
 		t.Fatalf("call not preserved: %+v", tx.Msg[0])
 	}
-	if _, err := CallTx("onlyapath", ""); err == nil {
+	if _, err := CallTx("onlyapath", "", 0, ""); err == nil {
 		t.Fatal("bad -msg-call accepted")
 	}
 }

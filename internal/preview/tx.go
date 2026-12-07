@@ -46,13 +46,12 @@ type TxRunner struct {
 }
 
 const (
-	// previewGasWanted is used only for a transaction that carries no fee at
-	// all. It matches the ceiling the proposal path already uses.
-	previewGasWanted = 200_000_000
-	// previewGasFee is the fee paired with previewGasWanted: 1 ugnot per
-	// 1000 gas, the chain's block gas price, so CheckTx does not call it
-	// underpaid.
-	previewGasFee = "1000000ugnot"
+	// DefaultGasWanted and DefaultGasFee are the ceiling used when a
+	// transaction carries no fee and for -msg-call. 20M gas covers an
+	// ordinary realm call (the real examples need 1-9M); the fee is the
+	// chain's block gas price, 1 ugnot per 1000 gas, so CheckTx accepts it.
+	DefaultGasWanted = 20_000_000
+	DefaultGasFee    = "20000ugnot"
 )
 
 // TxSpec is one transaction prepared to run on the fork: the original sender
@@ -159,8 +158,8 @@ func prepareFee(tx map[string]any) {
 	}
 	gasFee, _ := fee["gas_fee"].(string)
 	if gasWanted(fee["gas_wanted"]) == 0 || gasFee == "" || gasFee == "0ugnot" {
-		fee["gas_wanted"] = strconv.Itoa(previewGasWanted)
-		fee["gas_fee"] = previewGasFee
+		fee["gas_wanted"] = strconv.Itoa(DefaultGasWanted)
+		fee["gas_fee"] = DefaultGasFee
 	}
 }
 
@@ -177,8 +176,9 @@ func gasWanted(v any) uint64 {
 
 // CallTx builds an unsigned std.Tx holding one MsgCall described as
 // "pkgpath,func[,arg...]". Commas separate the fields, so an argument cannot
-// contain one; such a transaction goes through -tx instead.
-func CallTx(spec, send string) ([]byte, error) {
+// contain one; such a transaction goes through -tx instead. gasWanted and
+// gasFee of zero mean DefaultGasWanted and DefaultGasFee.
+func CallTx(spec, send string, gasWanted int64, gasFee string) ([]byte, error) {
 	parts := strings.Split(spec, ",")
 	if len(parts) < 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
 		return nil, fmt.Errorf("-msg-call wants pkgpath,func[,arg...], got %q", spec)
@@ -194,9 +194,18 @@ func CallTx(spec, send string) ([]byte, error) {
 	if len(parts) > 2 {
 		call["args"] = parts[2:]
 	}
+	if gasWanted == 0 {
+		gasWanted = DefaultGasWanted
+	}
+	if gasFee == "" {
+		gasFee = DefaultGasFee
+	}
 	return json.Marshal(map[string]any{
-		"msg":        []any{call},
-		"fee":        map[string]any{},
+		"msg": []any{call},
+		"fee": map[string]any{
+			"gas_wanted": strconv.FormatInt(gasWanted, 10),
+			"gas_fee":    gasFee,
+		},
 		"signatures": nil,
 		"memo":       "",
 	})

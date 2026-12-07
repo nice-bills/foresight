@@ -227,6 +227,8 @@ func cmdPreview(args []string) error {
 	txFile := fs.String("tx", "", "unsigned transaction JSON (std.Tx) file, or - for stdin")
 	msgCall := fs.String("msg-call", "", "one call as pkgpath,func[,arg...]")
 	send := fs.String("send", "", "coins to send with -msg-call, e.g. 1000000ugnot")
+	gasWanted := fs.Int64("gas-wanted", preview.DefaultGasWanted, "gas limit for -msg-call")
+	gasFee := fs.String("gas-fee", preview.DefaultGasFee, "fee for -msg-call; it must cover the chain's gas price")
 	signer := fs.String("signer", "fs1", "local test key standing in for the transaction's sender")
 	title := fs.String("title", "", "note title (default: the file or the call)")
 	root := fs.String("root", ".", "repo root (holds .cache/fork and bin/)")
@@ -283,7 +285,7 @@ func cmdPreview(args []string) error {
 	case *msgCall != "":
 		txMode = true
 		var raw []byte
-		if raw, err = preview.CallTx(*msgCall, *send); err == nil {
+		if raw, err = preview.CallTx(*msgCall, *send, *gasWanted, *gasFee); err == nil {
 			if *title == "" {
 				*title = callTitle(*msgCall)
 			}
