@@ -1,0 +1,4 @@
+{"source":"indexer","height":2,"index":0,"hash":"aaaa","success":false,"error":"out of gas error","gas_used":120,"messages":[{"type":"MsgCall","type_url":"exec","caller":"g1one","pkg_path":"gno.land/r/test","func":"A","args":[]}]}
+{"source":"indexer","height":2,"index":1,"hash":"bbbb","success":false,"error":"vesting locked coins error","gas_used":50,"messages":[{"type":"MsgCall","type_url":"exec","caller":"g1one","pkg_path":"gno.land/r/test","func":"B","args":[]}]}
+{"source":"indexer","height":3,"index":0,"hash":"cccc","success":false,"error":"panic","gas_used":300,"messages":[{"type":"MsgRun","type_url":"exec","caller":"g1one"}]}
+{"source":"indexer","height":3,"index":1,"hash":"dddd","success":false,"error":"unauthorized","gas_used":10,"messages":[{"type":"MsgCreateSession","type_url":"auth","caller":"g1one"}]}

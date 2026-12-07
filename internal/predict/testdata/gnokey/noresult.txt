@@ -1,0 +1,6 @@
+--= Error =--
+Data: unable to call RPC method abci_query, unable to send request, Post "http://127.0.0.1:26658": dial tcp 127.0.0.1:26658: connect: connection refused
+Msg Traces:
+    0  github.com/gnolang/gno/tm2/pkg/crypto/keys/client/broadcast.go:350 - simulate tx
+--= /Error =--
+

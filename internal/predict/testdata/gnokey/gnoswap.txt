@@ -1,0 +1,30 @@
+GAS WANTED: 293785670
+GAS USED:   25766583
+HEIGHT:     0
+EVENTS:     []
+INFO:       
+vm.version=v1.8.0, suggested gas-wanted (gas used + 5%): 27054913
+TX HASH:    
+--= Error =--
+Data: [GNOSWAP-ROUTER-003] transaction expired || transaction too old, now(1796676816) > deadline(1795672555)
+Msg Traces:
+    0  github.com/gnolang/gno/tm2/pkg/errors/errors.go:103 - deliver transaction failed: log:msg:0,success:true,log:,events:[]
+msg:1,success:false,log:--= Error =--
+Data: errors.FmtError{format:"[GNOSWAP-ROUTER-003] transaction expired || transaction too old, now(1796676816) > deadline(1795672555)", args:[]interface {}(nil)}
+Msg Traces:
+    0  github.com/gnolang/gno/tm2/pkg/errors/errors.go:103 - VM panic: [GNOSWAP-ROUTER-003] transaction expired || transaction too old, now(1796676816) > deadline(1795672555)
+Stacktrace:
+panic: [GNOSWAP-ROUTER-003] transaction expired || transaction too old, now(1796676816) > deadline(1795672555)
+assertIsNotExpired at gno.land/r/gnoswap/router/v1/assert.gno:132
+(*gno.land/r/gnoswap/router/v1.routerV1).ExactInSwapRoute at gno.land/r/gnoswap/router/v1/exact_in.gno:66
+ExactInSwapRoute at gno.land/r/gnoswap/router/proxy.gno:22
+
+
+Stack Trace:
+    0  github.com/gnolang/gno/tm2/pkg/errors/errors.go:88
+    1  github.com/gnolang/gno/tm2/pkg/errors/errors.go:103
+    2  github.com/gnolang/gno/gno.land/pkg/sdk/vm/keeper.go:1560
+    3  github.com/gnolang/gno/gno.land/pkg/sdk/vm/keeper.go:1514
+... 30 more lines elided,events:[]
+--= /Error =--
+

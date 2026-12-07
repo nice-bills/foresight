@@ -1,0 +1,28 @@
+GAS WANTED: 0
+GAS USED:   0
+HEIGHT:     0
+EVENTS:     []
+INFO:       suggested gas-wanted (gas used + 5%): 0
+TX HASH:    
+--= Error =--
+Data: unauthorized error
+Msg Traces:
+    0  github.com/gnolang/gno/tm2/pkg/errors/errors.go:103 - deliver transaction failed: log:--= Error =--
+Data: std.UnauthorizedError{abciError:std.abciError{}}
+Msg Traces:
+    0  github.com/gnolang/gno/tm2/pkg/std/errors.go:86 - signature verification failed; verify correct account, sequence, and chain-id
+Stack Trace:
+    0  github.com/gnolang/gno/tm2/pkg/errors/errors.go:93
+    1  github.com/gnolang/gno/tm2/pkg/std/errors.go:86
+    2  github.com/gnolang/gno/tm2/pkg/sdk/auth/ante.go:363
+    3  github.com/gnolang/gno/gno.land/pkg/gnoland/app.go:242
+    4  github.com/gnolang/gno/tm2/pkg/sdk/baseapp.go:1057
+    5  github.com/gnolang/gno/tm2/pkg/sdk/helpers.go:127
+    6  github.com/gnolang/gno/tm2/pkg/sdk/baseapp.go:503
+    7  github.com/gnolang/gno/tm2/pkg/sdk/baseapp.go:466
+    8  github.com/gnolang/gno/tm2/pkg/bft/abci/client/local_client.go:193
+    9  github.com/gnolang/gno/tm2/pkg/bft/appconn/app_conn.go:144
+   10  github.com/gnolang/gno/tm2/pkg/bft/rpc/core/abci.go:29
+... 17 more lines elided
+--= /Error =--
+

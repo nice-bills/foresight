@@ -34,3 +34,8 @@ On-chain parts (after the core works): `p/.../pagediff` (line diff of two page o
 - `gno/p/pagediff`: CRLF/trailing-newline normalisation, nil when nothing changed, line-length cap, no empty diff block; tests for empty/identical/huge/deterministic. Documented why not `p/onbloc/diff/v0`.
 - `internal/report/onchain.go`: `Note.MsgCallArgs` / `PostMsgCall` build the exact `Publish` args (no broadcast), with tests that also pin the realm's module path and limits.
 - Deploy steps (no deploy performed): `docs/onchain.md`.
+
+### 2026-12-07 (predict sub-agent)
+- Done and tested: `internal/predict` + `foresight predict` predicts the failed corpus by replaying the real signed tx bodies on a running fork via `gnokey broadcast -dry-run` (`.app/simulate`), resumable JSONL, per-tx timeout, skips recorded separately so they never count as hits; `foresight backtest -skipped` prints the not-predicted table by reason and mainnet class.
+- Measured on the full fork at height 1910907 (node owned by another agent, read-only queries): 12/12 of the first failed txs predicted in 1.1 s; 3/12 exact, 7/12 right outcome. The misses were the expected unfair classes (vesting locks expired at head, near-limit OOG). Details and limits: `docs/backtest.md`.
+- Found and handled: `.app/simulate` always uses the head version (query height ignored), so balance/vesting/time-dependent failures are state-drift limited; `MsgRun`/`MsgAddPackage` cannot be simulated at head because the node verifies their historical signature; `auth.m_create_session` re-runs hit an already-created session. All three become explicit skips.

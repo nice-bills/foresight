@@ -1,0 +1,6 @@
+--= Error =--
+Data: amino: unrecognized concrete type full name nope.MsgNope
+Msg Traces:
+    0  github.com/gnolang/gno/tm2/pkg/crypto/keys/client/broadcast.go:88 - unmarshaling tx json bytes
+--= /Error =--
+

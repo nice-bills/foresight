@@ -2,18 +2,23 @@
 //
 //	foresight snapshot -rpc URL -page pkg:path ... -addr g1... > snap.json
 //	foresight note -before b.json -after a.json -outcome o.json -title T [-json]
+//	foresight predict -corpus data/corpus/failed.jsonl -out preds.jsonl -node 127.0.0.1:26657
+//	foresight backtest -truth data/corpus/failed.jsonl -pred preds.jsonl [-skipped preds.jsonl.skipped.jsonl]
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/nice-bills/foresight/internal/backtest"
 	"github.com/nice-bills/foresight/internal/fork"
+	"github.com/nice-bills/foresight/internal/predict"
 	"github.com/nice-bills/foresight/internal/preview"
 	"github.com/nice-bills/foresight/internal/report"
 	"github.com/nice-bills/foresight/internal/rpc"
@@ -38,6 +43,8 @@ func main() {
 		err = cmdPreview(os.Args[2:])
 	case "backtest":
 		err = cmdBacktest(os.Args[2:])
+	case "predict":
+		err = cmdPredict(os.Args[2:])
 	default:
 		usage()
 	}
@@ -48,7 +55,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|backtest [flags]")
+	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|predict|backtest [flags]")
 	os.Exit(2)
 }
 
@@ -112,6 +119,7 @@ func cmdBacktest(args []string) error {
 	fs := flag.NewFlagSet("backtest", flag.ExitOnError)
 	tf := fs.String("truth", "data/corpus/failed.jsonl", "what mainnet said (JSONL)")
 	pf := fs.String("pred", "", "Foresight's predictions (JSONL: hash, success, error)")
+	skf := fs.String("skipped", "", "skip log from `foresight predict -skips` (optional)")
 	fs.Parse(args)
 	truth, err := backtest.ReadJSONL(*tf)
 	if err != nil {
@@ -124,6 +132,88 @@ func cmdBacktest(args []string) error {
 		}
 	}
 	fmt.Print(backtest.Compare(truth, preds).Markdown())
+	if *skf != "" {
+		skips, err := predict.LoadSkips(*skf)
+		if err != nil {
+			return err
+		}
+		fmt.Print(predict.SkipMarkdown(truth, preds, skips))
+	}
+	return nil
+}
+
+// cmdPredict simulates a corpus of real transactions against a running fork and
+// writes predictions for `foresight backtest`.
+func cmdPredict(args []string) error {
+	fs := flag.NewFlagSet("predict", flag.ExitOnError)
+	corpus := fs.String("corpus", "data/corpus/failed.jsonl", "corpus JSONL (failed.jsonl or govdao.jsonl)")
+	out := fs.String("out", "predictions.jsonl", "predictions JSONL (resumed if it exists)")
+	skips := fs.String("skips", "", "skip log (default: <out>.skipped.jsonl)")
+	node := fs.String("node", "127.0.0.1:26657", "fork node RPC (host:port)")
+	exports := fs.String("exports", "data/tx-exports", "tx-exports root (holds mainnet.gno.land/)")
+	heights := fs.String("heights", "data/heights.jsonl", "heights.jsonl aligned with the export, for failed.jsonl")
+	gnokey := fs.String("gnokey", "bin/gnokey", "gnokey binary")
+	timeout := fs.Duration("timeout", 45*time.Second, "timeout per transaction")
+	conc := fs.Int("concurrency", 1, "simulations to run in parallel (the node is shared: keep this at 1)")
+	limit := fs.Int("limit", 0, "only predict the first N pending transactions")
+	restart := fs.Bool("restart", false, "delete the output and start over")
+	verbose := fs.Bool("v", false, "log every transaction")
+	fs.Parse(args)
+
+	if *skips == "" {
+		*skips = *out + ".skipped.jsonl"
+	}
+	entries, err := predict.Load(*corpus)
+	if err != nil {
+		return err
+	}
+	need := map[int64]bool{}
+	for _, e := range entries {
+		if e.File == "" && e.Height > 0 {
+			need[e.Height] = true
+		}
+	}
+	loc, err := predict.NewLocator(*exports, *heights, need)
+	if err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// Fail before simulating anything if the fork is not answering.
+	hctx, hcancel := context.WithTimeout(ctx, 10*time.Second)
+	height, err := predict.NodeHeight(hctx, *node)
+	hcancel()
+	if err != nil {
+		return fmt.Errorf("fork node %s: %w", *node, err)
+	}
+
+	sink, err := predict.OpenSink(*out, *skips, *restart)
+	if err != nil {
+		return err
+	}
+	defer sink.Close()
+
+	remote := strings.TrimPrefix(strings.TrimPrefix(*node, "http://"), "https://")
+	r := &predict.Runner{
+		Loc:         loc,
+		Sim:         predict.Gnokey{Bin: *gnokey, Remote: remote},
+		Sink:        sink,
+		Timeout:     *timeout,
+		Concurrency: *conc,
+		Limit:       *limit,
+		ForkHeight:  height,
+		Log:         func(f string, a ...any) {},
+	}
+	if *verbose {
+		r.Log = func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }
+	}
+	sum, err := r.Run(ctx, entries)
+	fmt.Fprintln(os.Stderr, sum.String())
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "fork height %d; predictions in %s (skips in %s)\n", height, *out, *skips)
 	return nil
 }
 

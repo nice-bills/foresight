@@ -1,0 +1,5 @@
+{"tx":{"tag":"one","msg":[{"@type":"/bank.MsgSend","from_address":"g1one","to_address":"g1two","amount":"1ugnot"}],"fee":{"gas_wanted":"100000","gas_fee":"1000ugnot"},"signatures":[],"memo":""},"metadata":{"timestamp":"1"}}
+{"tx":{"tag":"aaaa","msg":[{"@type":"/vm.m_call","caller":"g1one","pkg_path":"gno.land/r/test","func":"A","args":[]}],"fee":{"gas_wanted":"200","gas_fee":"1ugnot"},"signatures":[],"memo":""},"metadata":{"timestamp":"2"}}
+{"tx":{"tag":"bbbb","msg":[{"@type":"/vm.m_call","caller":"g1one","pkg_path":"gno.land/r/test","func":"B","args":[]}],"fee":{"gas_wanted":"200","gas_fee":"1ugnot"},"signatures":[],"memo":""},"metadata":{"timestamp":"3"}}
+{"tx":{"tag":"cccc","msg":[{"@type":"/vm.m_run","caller":"g1one","package":{"name":"main","path":"","files":[]}}],"fee":{"gas_wanted":"400","gas_fee":"1ugnot"},"signatures":[],"memo":""},"metadata":{"timestamp":"4"}}
+{"tx":{"tag":"dddd","msg":[{"@type":"/auth.m_create_session","master_address":"g1one"}],"fee":{"gas_wanted":"400","gas_fee":"1ugnot"},"signatures":[],"memo":""},"metadata":{"timestamp":"5"}}
