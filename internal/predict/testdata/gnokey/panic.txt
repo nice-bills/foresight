@@ -1,0 +1,28 @@
+GAS WANTED: 50000000
+GAS USED:   9155426
+HEIGHT:     0
+EVENTS:     []
+INFO:       vm.version=v1.8.0, suggested gas-wanted (gas used + 5%): 9613198
+TX HASH:    
+--= Error =--
+Data: access restricted: not moderator
+Msg Traces:
+    0  github.com/gnolang/gno/tm2/pkg/errors/errors.go:103 - deliver transaction failed: log:msg:0,success:false,log:--= Error =--
+Data: errors.FmtError{format:"access restricted: not moderator", args:[]interface {}(nil)}
+Msg Traces:
+    0  github.com/gnolang/gno/tm2/pkg/errors/errors.go:103 - VM panic: access restricted: not moderator
+Stacktrace:
+panic: access restricted: not moderator
+assertIsModerator at gno.land/r/gnoland/blog/admin.gno:54
+ModAddPost at gno.land/r/gnoland/blog/admin.gno:65
+
+
+Stack Trace:
+    0  github.com/gnolang/gno/tm2/pkg/errors/errors.go:88
+    1  github.com/gnolang/gno/tm2/pkg/errors/errors.go:103
+    2  github.com/gnolang/gno/gno.land/pkg/sdk/vm/keeper.go:1560
+    3  github.com/gnolang/gno/gno.land/pkg/sdk/vm/keeper.go:1514
+    4  runtime/panic.go:783
+... 29 more lines elided,events:[]
+--= /Error =--
+

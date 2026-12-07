@@ -1,0 +1,28 @@
+GAS WANTED: 2000000
+GAS USED:   745742
+HEIGHT:     0
+EVENTS:     []
+INFO:       suggested gas-wanted (gas used + 5%): 783030
+TX HASH:    
+--= Error =--
+Data: unauthorized error
+Msg Traces:
+    0  github.com/gnolang/gno/tm2/pkg/errors/errors.go:103 - deliver transaction failed: log:msg:0,success:false,log:--= Error =--
+Data: std.UnauthorizedError{abciError:std.abciError{}}
+Msg Traces:
+    0  github.com/gnolang/gno/tm2/pkg/std/errors.go:86 - session key already exists
+Stack Trace:
+    0  github.com/gnolang/gno/tm2/pkg/errors/errors.go:93
+    1  github.com/gnolang/gno/tm2/pkg/std/errors.go:86
+    2  github.com/gnolang/gno/tm2/pkg/sdk/auth/handler.go:69
+    3  github.com/gnolang/gno/tm2/pkg/sdk/auth/handler.go:30
+    4  github.com/gnolang/gno/tm2/pkg/sdk/baseapp.go:833
+    5  github.com/gnolang/gno/tm2/pkg/sdk/baseapp.go:1104
+    6  github.com/gnolang/gno/tm2/pkg/sdk/helpers.go:127
+    7  github.com/gnolang/gno/tm2/pkg/sdk/baseapp.go:503
+    8  github.com/gnolang/gno/tm2/pkg/sdk/baseapp.go:466
+    9  github.com/gnolang/gno/tm2/pkg/bft/abci/client/local_client.go:193
+   10  github.com/gnolang/gno/tm2/pkg/bft/appconn/app_conn.go:144
+... 18 more lines elided,events:[]
+--= /Error =--
+

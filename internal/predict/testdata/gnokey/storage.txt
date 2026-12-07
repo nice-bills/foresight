@@ -1,0 +1,12 @@
+GAS WANTED: 175628537
+GAS USED:   4916655
+HEIGHT:     0
+EVENTS:     []
+INFO:       vm.version=v1.8.0, suggested gas-wanted (gas used + 5%): 5162488
+TX HASH:    
+--= Error =--
+Data: storage deposit processing encountered one or more errors: lockStorageDeposit failed for realm gno.land/r/gnoland/wugnot: unable to transfer deposit gno.land/r/gnoland/wugnot, vesting locked coins error
+Msg Traces:
+    0  github.com/gnolang/gno/tm2/pkg/errors/errors.go:103 - deliver transaction failed: log:msg:0,success:false,log:&fmt.wrapError{msg:"storage deposit processing encountered one or more errors: lockStorageDeposit failed for realm gno.land/r/gnoland/wugnot: unable to transfer deposit gno.land/r/gnoland/wugnot, vesting locked coins error", err:(*errors.joinError)(0xc03b01e6f0)},events:[]
+--= /Error =--
+
