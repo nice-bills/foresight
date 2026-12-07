@@ -32,6 +32,9 @@ func Default(root string) *Node {
 	}
 }
 
+// RPCURL is the node's JSON-RPC endpoint.
+func (n *Node) RPCURL() string { return n.RPC }
+
 // Reset replaces the working copy with the pristine base (copy-on-write).
 func (n *Node) Reset() error {
 	n.Stop()

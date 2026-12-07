@@ -5,6 +5,7 @@ package fork
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -48,11 +49,27 @@ var (
 	gasRe    = regexp.MustCompile(`(?m)^GAS USED:\s+(\d+)`)
 	heightRe = regexp.MustCompile(`(?m)^HEIGHT:\s+(\d+)`)
 	eventsRe = regexp.MustCompile(`(?m)^EVENTS:\s+(.*)$`)
-	dataRe   = regexp.MustCompile(`(?m)^Data: (.*)$`)
+	// okRe is gnokey's own success marker, not any "OK!" text a transaction
+	// printed. DefaultOnTxSuccess prints the tx output, then "OK!", then the
+	// GAS lines, in that order; a failure never prints this pair.
+	okRe = regexp.MustCompile(`(?m)^OK!\nGAS WANTED:`)
+	// dataRe matches an error block's Data line. Gnokey prints the block for a
+	// failed broadcast, after the GAS/EVENTS header.
+	dataRe = regexp.MustCompile(`(?m)^Data: (.*)$`)
+)
+
+const (
+	errStart = "--= Error =--"
+	errEnd   = "--= /Error =--"
+	// noErrorText is what a failure with an unreadable error block reports. It
+	// must never be empty: a note that says "The transaction fails: " is worse
+	// than one that admits it could not read the reason.
+	noErrorText = "gnokey reported a failure with no readable error"
 )
 
 // ParseGnokey reads gnokey maketx output.
 func ParseGnokey(out string) TxResult {
+	out = strings.ReplaceAll(out, "\r\n", "\n") // gnokey on a CRLF terminal
 	r := TxResult{Raw: out}
 	if m := gasRe.FindStringSubmatch(out); m != nil {
 		r.GasUsed, _ = strconv.ParseInt(m[1], 10, 64)
@@ -61,30 +78,84 @@ func ParseGnokey(out string) TxResult {
 		r.Height, _ = strconv.ParseInt(m[1], 10, 64)
 	}
 	if m := eventsRe.FindStringSubmatch(out); m != nil {
+		// A malformed EVENTS line leaves Events nil on purpose: callers fall
+		// back to the snapshot plan for the touched realms, and an empty event
+		// list is never reported as a success.
 		_ = json.Unmarshal([]byte(strings.TrimSpace(m[1])), &r.Events)
 	}
-	if m := dataRe.FindStringSubmatch(out); m != nil {
-		r.Error = strings.TrimSpace(m[1])
+	if loc := okRe.FindStringIndex(out); loc != nil {
+		r.OK = true
+		r.Output = cleanOutput(out[:loc[0]])
+		return r
 	}
-	r.OK = strings.Contains(out, "\nOK!") || strings.HasPrefix(out, "OK!")
-	if r.OK {
-		r.Error = ""
-	} else if r.Error == "" {
-		r.Error = lastLine(out)
-	}
-	// what the tx printed comes before "OK!" (after the password prompt)
-	if i := strings.Index(out, "OK!"); i > 0 {
-		r.Output = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(out[:i]), "Enter password."))
-	}
+	r.Error = parseError(out)
 	return r
 }
 
-func lastLine(s string) string {
+// cleanOutput returns what the transaction printed before gnokey's success
+// marker, dropping the password prompt gnokey writes to non-quiet runs.
+func cleanOutput(s string) string {
 	s = strings.TrimSpace(s)
-	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
-		return s[i+1:]
-	}
+	s = strings.TrimSpace(strings.TrimPrefix(s, "Enter password."))
 	return s
+}
+
+// parseError extracts the message from gnokey's error block.
+//
+// The first Data line inside the block is the error itself. It is empty when
+// the wrapped error has no data, in which case the next Data line (the message
+// trace repeats the real error) or the first non-empty body line is used. The
+// old fallback to the last line of the output picked up a stack-trace frame;
+// no stack frame is ever the error.
+func parseError(out string) string {
+	i := strings.Index(out, errStart)
+	if i < 0 {
+		// gnokey died before printing a block (a check-tx refusal, a broken
+		// pipe). Report something from the output rather than the last stack
+		// line or an empty string.
+		return firstUsefulLine(out)
+	}
+	body := out[i+len(errStart):]
+	if j := strings.Index(body, errEnd); j >= 0 {
+		body = body[:j]
+	}
+	lines := strings.Split(body, "\n")
+	for _, l := range lines {
+		v := strings.TrimSpace(strings.TrimPrefix(l, "Data: "))
+		if strings.HasPrefix(l, "Data: ") && v != "" && v != "<nil>" {
+			return v
+		}
+	}
+	for _, l := range lines {
+		v := strings.TrimSpace(l)
+		if v == "Msg Traces:" || v == "Stack Trace:" {
+			// past the error itself; the rest is frames, never a message
+			break
+		}
+		if v == "" || strings.HasPrefix(v, "Data:") {
+			continue
+		}
+		return v
+	}
+	return noErrorText
+}
+
+// firstUsefulLine returns the first line of out that carries information, or
+// noErrorText. Lines of gnokey's gas/event header are skipped.
+func firstUsefulLine(out string) string {
+	for _, l := range strings.Split(out, "\n") {
+		v := strings.TrimSpace(l)
+		switch {
+		case v == "", v == "Enter password.", v == "OK!":
+			continue
+		case strings.HasPrefix(v, "GAS "), strings.HasPrefix(v, "HEIGHT:"),
+			strings.HasPrefix(v, "EVENTS:"), strings.HasPrefix(v, "INFO:"),
+			strings.HasPrefix(v, "TX HASH:"):
+			continue
+		}
+		return v
+	}
+	return noErrorText
 }
 
 // Keys sends transactions from a gnokey home with password-less test keys.
@@ -100,8 +171,19 @@ func (k Keys) exec(args ...string) TxResult {
 	cmd.Stdin = strings.NewReader("\n")
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
-	_ = cmd.Run() // gnokey exits non-zero on tx failure; the output says why
-	return ParseGnokey(buf.String())
+	err := cmd.Run()
+	r := ParseGnokey(buf.String())
+	if err != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) {
+			// A non-zero exit is a transaction failure and its output says why.
+			// Not being able to run gnokey at all is a harness problem, and it
+			// must not be shown as a transaction that fails for no reason.
+			r.OK = false
+			r.Error = fmt.Sprintf("running %s: %v", k.Bin, err)
+		}
+	}
+	return r
 }
 
 func (k Keys) common() []string {
@@ -132,19 +214,31 @@ func (k Keys) Address(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, l := range strings.Split(string(out), "\n") {
+	addr, err := ParseKeyList(string(out), name)
+	if err != nil {
+		return "", fmt.Errorf("%w in %s", err, k.Home)
+	}
+	return addr, nil
+}
+
+// ParseKeyList finds name's g1 address in `gnokey list` output:
+//
+//  0. fs1 (local) - addr: g1... pub: ... mn: ...
+func ParseKeyList(out, name string) (string, error) {
+	for _, l := range strings.Split(out, "\n") {
 		f := strings.Fields(l)
 		for i, x := range f {
-			if x == name && i+1 < len(f) {
-				for _, y := range f[i:] {
-					if strings.HasPrefix(y, "g1") && len(y) == 40 {
-						return y, nil
-					}
+			if x != name {
+				continue
+			}
+			for _, y := range f[i+1:] {
+				if strings.HasPrefix(y, "g1") && len(y) == 40 {
+					return y, nil
 				}
 			}
 		}
 	}
-	return "", fmt.Errorf("key %q not found in %s", name, k.Home)
+	return "", fmt.Errorf("key %q not found", name)
 }
 
 // AddPkg deploys the package in dir at pkgPath from key.
