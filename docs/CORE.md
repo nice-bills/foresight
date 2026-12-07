@@ -22,3 +22,9 @@ On-chain parts (after the core works): `p/.../pagediff` (line diff of two page o
 - Done and tested with `gno test` (gno v1.8.0): `gno/p/pagediff` (line diff → fenced markdown, fence-escaped, bounded work), `gno/r/notes` (publish previews pinned to target + sim height + digest; agreement across publishers).
 - Prior art noticed: `gno.land/p/onbloc/diff/v0` exists (generic diff). Ours adds fence-safe markdown output for gnoweb; keep, but mention it.
 - `scripts/test-all.sh` runs everything.
+
+### 2026-12-07 (on-chain notes agent)
+- `gno/r/notes` reworked: admin (`ownable`, transferable) + poster allowlist (`addrset`), per-(proposal, publisher) immutable versions (50 max), field size caps, Render for `/proposal/<id>` and `/note/<id>/<version>`, canonical link on every note. `gno/r/notes/notes.gno`, `render.gno`, tests.
+- `gno/p/pagediff`: CRLF/trailing-newline normalisation, nil when nothing changed, line-length cap, no empty diff block; tests for empty/identical/huge/deterministic. Documented why not `p/onbloc/diff/v0`.
+- `internal/report/onchain.go`: `Note.MsgCallArgs` / `PostMsgCall` build the exact `Publish` args (no broadcast), with tests that also pin the realm's module path and limits.
+- Deploy steps (no deploy performed): `docs/onchain.md`.
