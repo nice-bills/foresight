@@ -1,0 +1,22 @@
+{
+  "msg": [
+    {
+      "@type": "/vm.m_call",
+      "caller": "g1manfred47kzduec920z88wfr64ylksmdcedlf5",
+      "send": "",
+      "max_deposit": "",
+      "pkg_path": "gno.land/r/moul/x/reaper/v0",
+      "func": "Post",
+      "args": [
+        "Hello World!",
+        "10"
+      ]
+    }
+  ],
+  "fee": {
+    "gas_wanted": "1000000000",
+    "gas_fee": "1000000ugnot"
+  },
+  "signatures": null,
+  "memo": ""
+}

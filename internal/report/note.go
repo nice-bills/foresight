@@ -50,6 +50,10 @@ type Note struct {
 	Pages    []PageChange    `json:"pages"`
 	Balances []BalanceChange `json:"balances"`
 	NewPkgs  []string        `json:"new_packages,omitempty"`
+	// Labels renames addresses in the rendered note. A preview that runs on
+	// the fork as a stand-in key sets the key's address to "you (fs1)", so
+	// the reader can see whose balance changed without decoding bech32.
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 // Rule inspects a finished note and returns any flags.
@@ -164,6 +168,9 @@ func (n *Note) Markdown() string {
 	} else {
 		fmt.Fprintf(&b, "**Result: FAILS** at height %d\n\n```\n%s\n```\n\n", n.Height, n.Outcome.Error)
 	}
+	if line := n.standInLine(); line != "" {
+		b.WriteString(line + "\n\n")
+	}
 	if len(n.Flags) > 0 {
 		b.WriteString("## Red flags\n\n")
 		for _, f := range n.Flags {
@@ -177,7 +184,7 @@ func (n *Note) Markdown() string {
 	if len(n.Balances) > 0 {
 		b.WriteString("| Address | Denom | Before | After | Change |\n|---|---|---|---|---|\n")
 		for _, c := range n.Balances {
-			fmt.Fprintf(&b, "| %s | %s | %d | %d | %+d |\n", c.Address, c.Denom, c.Before, c.After, c.Delta)
+			fmt.Fprintf(&b, "| %s | %s | %d | %d | %+d |\n", n.displayAddr(c.Address), c.Denom, c.Before, c.After, c.Delta)
 		}
 		b.WriteString("\n")
 	}
@@ -192,4 +199,32 @@ func orNone(s []string) string {
 		return "none"
 	}
 	return strings.Join(s, ", ")
+}
+
+// displayAddr is addr with its label first, so a table row still carries the
+// real address next to a human name.
+func (n *Note) displayAddr(addr string) string {
+	if l := n.Labels[addr]; l != "" {
+		return l + " `" + addr + "`"
+	}
+	return addr
+}
+
+// standInLine says, in words, whose account the run charged when the chain
+// copy signed with a local key instead of the transaction's original sender.
+func (n *Note) standInLine() string {
+	if len(n.Labels) == 0 {
+		return ""
+	}
+	keys := make([]string, 0, len(n.Labels))
+	for a := range n.Labels {
+		keys = append(keys, a)
+	}
+	sort.Strings(keys)
+	var parts []string
+	for _, a := range keys {
+		parts = append(parts, n.Labels[a]+" `"+a+"`")
+	}
+	return "**Signed on the fork as a stand-in.** " + strings.Join(parts, ", ") +
+		" stands in for the transaction's original sender, so its balance change below is what your account would see."
 }

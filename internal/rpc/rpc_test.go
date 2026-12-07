@@ -140,3 +140,38 @@ func TestRenderQueryEncoding(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+func accountServer(reply string) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Method string `json:"method"`
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"response": map[string]any{
+			"ResponseBase": map[string]any{"Data": []byte(reply)},
+		}}})
+	}))
+}
+
+func TestAccount(t *testing.T) {
+	cases := []struct {
+		name, reply string
+		number, seq uint64
+		wantErr     bool
+	}{
+		{"amino strings", `{"BaseAccount":{"address":"g1x","coins":"1ugnot","public_key":null,"account_number":"468","sequence":"2"}}`, 468, 2, false},
+		{"bare numbers", `{"BaseAccount":{"account_number":5,"sequence":0}}`, 5, 0, false},
+		{"missing account", `null`, 0, 0, true},
+		{"no base account", `{"@type":"/auths.Account"}`, 0, 0, true},
+	}
+	for _, c := range cases {
+		srv := accountServer(c.reply)
+		n, s, err := New(srv.URL).Account("g1x")
+		srv.Close()
+		if (err != nil) != c.wantErr {
+			t.Fatalf("%s: err %v", c.name, err)
+		}
+		if !c.wantErr && (n != c.number || s != c.seq) {
+			t.Fatalf("%s: got %d/%d want %d/%d", c.name, n, s, c.number, c.seq)
+		}
+	}
+}

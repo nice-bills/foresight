@@ -1,0 +1,18 @@
+{
+  "msg": [
+    {
+      "@type": "/vm.m_call",
+      "caller": "g14rmdxftvvqas547azl8tr2s9unynmjarcwj0l5",
+      "send": "1000000ugnot",
+      "max_deposit": "",
+      "pkg_path": "gno.land/r/gnoland/wugnot",
+      "func": "Deposit"
+    }
+  ],
+  "fee": {
+    "gas_wanted": "8208553",
+    "gas_fee": "8209ugnot"
+  },
+  "signatures": null,
+  "memo": "Executed through gnoswap.io"
+}

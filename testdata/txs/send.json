@@ -1,0 +1,16 @@
+{
+  "msg": [
+    {
+      "@type": "/bank.MsgSend",
+      "from_address": "g1qv3dqyw46fut94z9t90jka58saw2e7l99nzqtr",
+      "to_address": "g1y7h659patawdy99mlufj9lp3t9cwpt8fq852zq",
+      "amount": "1000000ugnot"
+    }
+  ],
+  "fee": {
+    "gas_wanted": "1360839",
+    "gas_fee": "1361ugnot"
+  },
+  "signatures": null,
+  "memo": ""
+}

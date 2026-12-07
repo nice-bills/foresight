@@ -208,6 +208,41 @@ func (k Keys) Call(key, pkg, fn string, args ...string) TxResult {
 	return k.exec(append(a, key)...)
 }
 
+// Sign adds key's signature to the unsigned tx file at txPath, in place.
+// accountNumber and sequence come from the running fork (see rpc.Account);
+// both are signed over, so a fresh fork reset gets a fresh pair.
+func (k Keys) Sign(key, txPath string, accountNumber, sequence uint64) error {
+	cmd := exec.Command(k.Bin, "sign", "-tx-path", txPath, "-chainid", k.ChainID,
+		"-account-number", strconv.FormatUint(accountNumber, 10),
+		"-account-sequence", strconv.FormatUint(sequence, 10),
+		"-insecure-password-stdin", "-home", k.Home, key)
+	cmd.Stdin = strings.NewReader("\n")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("sign %s: %v: %s", txPath, err, lastLine(string(out)))
+	}
+	if !strings.Contains(string(out), "Tx successfully signed") {
+		return fmt.Errorf("sign %s: unexpected output: %s", txPath, lastLine(string(out)))
+	}
+	return nil
+}
+
+// Broadcast sends an already signed tx file and reports the chain's result.
+// Unlike maketx it does not simulate first, so the fee and gas wanted in the
+// file are the ones the chain sees.
+func (k Keys) Broadcast(txPath string) TxResult {
+	return k.exec("broadcast", "-remote", k.Remote, "-insecure-password-stdin", "-home", k.Home, txPath)
+}
+
+// SignAndBroadcast is what a preview does with a supplied transaction: sign it
+// with the local key that stands in for the original sender, then send it.
+func (k Keys) SignAndBroadcast(key, txPath string, accountNumber, sequence uint64) (TxResult, error) {
+	if err := k.Sign(key, txPath, accountNumber, sequence); err != nil {
+		return TxResult{}, err
+	}
+	return k.Broadcast(txPath), nil
+}
+
 // Address returns the address of a key name.
 func (k Keys) Address(name string) (string, error) {
 	out, err := exec.Command(k.Bin, "list", "-home", k.Home).Output()
@@ -257,4 +292,13 @@ func (k Keys) EnablePkg(key, dir, pkgPath string, height int64) TxResult {
 		"-pkg-height", strconv.FormatInt(height, 10),
 		"-gas-fee", "1000000ugnot", "-gas-wanted", "300000000"}, k.common()...)
 	return k.exec(append(args, key)...)
+}
+
+// lastLine returns the last non-empty line of s, for short error messages.
+func lastLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
+		return s[i+1:]
+	}
+	return s
 }

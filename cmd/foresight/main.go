@@ -2,6 +2,9 @@
 //
 //	foresight snapshot -rpc URL -page pkg:path ... -addr g1... > snap.json
 //	foresight note -before b.json -after a.json -outcome o.json -title T [-json]
+//	foresight preview -tx tx.json [-signer fs1]   # any unsigned MsgCall/MsgRun/MsgSend
+//	foresight preview -msg-call pkgpath,func,args... [-send 1000000ugnot]
+//	foresight preview -proposal body.gno [-deploy dir=pkgpath ...]
 //	foresight predict -corpus data/corpus/failed.jsonl -out preds.jsonl -node 127.0.0.1:26657
 //	foresight backtest -truth data/corpus/failed.jsonl -pred preds.jsonl [-skipped preds.jsonl.skipped.jsonl]
 package main
@@ -11,6 +14,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -220,7 +224,13 @@ func cmdPredict(args []string) error {
 func cmdPreview(args []string) error {
 	fs := flag.NewFlagSet("preview", flag.ExitOnError)
 	prop := fs.String("proposal", "", "MsgRun body that creates a GovDAO proposal")
-	title := fs.String("title", "", "note title (default: file name)")
+	txFile := fs.String("tx", "", "unsigned transaction JSON (std.Tx) file, or - for stdin")
+	msgCall := fs.String("msg-call", "", "one call as pkgpath,func[,arg...]")
+	send := fs.String("send", "", "coins to send with -msg-call, e.g. 1000000ugnot")
+	gasWanted := fs.Int64("gas-wanted", preview.DefaultGasWanted, "gas limit for -msg-call")
+	gasFee := fs.String("gas-fee", preview.DefaultGasFee, "fee for -msg-call; it must cover the chain's gas price")
+	signer := fs.String("signer", "fs1", "local test key standing in for the transaction's sender")
+	title := fs.String("title", "", "note title (default: the file or the call)")
 	root := fs.String("root", ".", "repo root (holds .cache/fork and bin/)")
 	asJSON := fs.Bool("json", false, "print JSON")
 	var setup multi
@@ -228,33 +238,78 @@ func cmdPreview(args []string) error {
 	var setupProps multi
 	fs.Var(&setupProps, "setup-proposal", "MsgRun body to create+vote+execute before the target proposal (repeatable)")
 	fs.Parse(args)
-	if *prop == "" {
-		return fmt.Errorf("-proposal is required")
-	}
-	if *title == "" {
-		*title = filepath.Base(*prop)
-	}
-	abs, _ := filepath.Abs(*root)
-	r := &preview.Runner{
-		Node:   fork.Default(abs),
-		Keys:   fork.Keys{Bin: filepath.Join(abs, "bin/gnokey"), Home: filepath.Join(abs, "data/local/keys"), ChainID: "gnoland-1", Remote: "127.0.0.1:26657"},
-		Voters: []string{"fs1", "fs2", "fs3"},
-		Rules:  report.DefaultRules(1_000_000_000),
-		Log:    func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) },
-	}
-	for _, d := range setup {
-		dir, path, ok := strings.Cut(d, "=")
-		if !ok {
-			return fmt.Errorf("-deploy wants dir=pkgpath, got %q", d)
+
+	modes := 0
+	for _, m := range []string{*prop, *txFile, *msgCall} {
+		if m != "" {
+			modes++
 		}
-		r.Setup = append(r.Setup, preview.Pkg{Dir: dir, Path: path})
 	}
-	r.SetupProposals = setupProps
-	n, tm, err := r.Proposal(*title, *prop)
+	if modes != 1 {
+		return fmt.Errorf("give exactly one of -proposal, -tx or -msg-call")
+	}
+	if (*txFile != "" || *msgCall != "") && (len(setup) > 0 || len(setupProps) > 0) {
+		return fmt.Errorf("-deploy and -setup-proposal only apply to -proposal")
+	}
+
+	abs, _ := filepath.Abs(*root)
+	keys := fork.Keys{Bin: filepath.Join(abs, "bin/gnokey"), Home: filepath.Join(abs, "data/local/keys"), ChainID: "gnoland-1", Remote: "127.0.0.1:26657"}
+	logf := func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }
+
+	var n *report.Note
+	var tm preview.Timings
+	var err error
+	txMode := false
+	switch {
+	case *prop != "":
+		if *title == "" {
+			*title = filepath.Base(*prop)
+		}
+		r := &preview.Runner{
+			Node:   fork.Default(abs),
+			Keys:   keys,
+			Voters: []string{"fs1", "fs2", "fs3"},
+			Rules:  report.DefaultRules(1_000_000_000),
+			Log:    logf,
+		}
+		for _, d := range setup {
+			dir, path, ok := strings.Cut(d, "=")
+			if !ok {
+				return fmt.Errorf("-deploy wants dir=pkgpath, got %q", d)
+			}
+			r.Setup = append(r.Setup, preview.Pkg{Dir: dir, Path: path})
+		}
+		r.SetupProposals = setupProps
+		n, tm, err = r.Proposal(*title, *prop)
+
+	case *msgCall != "":
+		txMode = true
+		var raw []byte
+		if raw, err = preview.CallTx(*msgCall, *send, *gasWanted, *gasFee); err == nil {
+			if *title == "" {
+				*title = callTitle(*msgCall)
+			}
+			n, tm, err = previewTx(abs, keys, *signer, logf, *title, raw)
+		}
+
+	case *txFile != "":
+		txMode = true
+		var raw []byte
+		if raw, err = readTx(*txFile); err == nil {
+			if *title == "" {
+				*title = txTitle(*txFile)
+			}
+			n, tm, err = previewTx(abs, keys, *signer, logf, *title, raw)
+		}
+	}
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(os.Stderr, "timings:", tm)
+	if txMode {
+		fmt.Fprintln(os.Stderr, "timings:", tm.TxString())
+	} else {
+		fmt.Fprintln(os.Stderr, "timings:", tm)
+	}
 	if *asJSON {
 		return json.NewEncoder(os.Stdout).Encode(struct {
 			*report.Note
@@ -264,4 +319,39 @@ func cmdPreview(args []string) error {
 	fmt.Print(n.Markdown())
 	fmt.Printf("\n_Report digest: `%s`_\n", n.Digest())
 	return nil
+}
+
+// previewTx is the shared tail of -tx and -msg-call.
+func previewTx(root string, keys fork.Keys, signer string, logf func(string, ...any), title string, raw []byte) (*report.Note, preview.Timings, error) {
+	r := &preview.TxRunner{
+		Node:   fork.Default(root),
+		Keys:   keys,
+		Signer: signer,
+		Rules:  report.DefaultRules(1_000_000_000),
+		Log:    logf,
+	}
+	return r.Tx(title, raw)
+}
+
+func readTx(path string) ([]byte, error) {
+	if path == "-" {
+		return io.ReadAll(os.Stdin)
+	}
+	return os.ReadFile(path)
+}
+
+func txTitle(path string) string {
+	if path == "-" {
+		return "transaction from stdin"
+	}
+	return filepath.Base(path)
+}
+
+// callTitle names a -msg-call by its target, since it has no file name.
+func callTitle(spec string) string {
+	parts := strings.Split(spec, ",")
+	if len(parts) >= 2 {
+		return parts[0] + "." + parts[1]
+	}
+	return "call"
 }
