@@ -8,3 +8,4 @@ Status: building the core (replay engine + change report). No UI yet.
 - docs/plan.md — the plan
 - docs/CORE.md — core spec and progress log
 - docs/backtest.md — predicting real failed mainnet txs on the fork, and its limits
+- docs/fast-preview.md — why a preview spends 21-24s starting a node, and the warm pool that removes it (`foresight preview -warm`)

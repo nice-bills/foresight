@@ -18,6 +18,7 @@ import (
 // Runner previews transactions and GovDAO proposals on a fresh fork copy.
 type Runner struct {
 	Node   *fork.Node
+	Warm   WarmNode // optional pre-started node; replaces Reset+Start
 	Keys   fork.Keys
 	Voters []string // key names; the first creates proposals
 	Rules  []report.Rule
@@ -33,14 +34,33 @@ type Runner struct {
 	// effects are inside the "before" snapshot and never in the note.
 	SetupProposals []string
 
+	// NodeConfig, when set, is applied to the fresh copy after Reset and before
+	// Start (cold path only). The warm pool applies its own config when it
+	// starts a node.
+	NodeConfig *fork.NodeConfig
+
 	approver bool // the first voter has been made a pkg approver on this fork
 }
 
 // Pkg is a package to deploy: a directory and its path.
 type Pkg struct{ Dir, Path string }
 
+// WarmNode is a node that is already running on a fresh copy of the base state
+// (internal/warm). A preview uses it instead of copying and starting a node,
+// which is 21-24s of the run. The runner never stops it: the caller owns the
+// lease and releases it after Proposal returns.
+type WarmNode interface {
+	URL() string    // JSON-RPC endpoint, e.g. "http://127.0.0.1:26667"
+	Remote() string // host:port for gnokey, e.g. "127.0.0.1:26667"
+}
+
 // Timings of one preview, in seconds.
-type Timings struct{ Reset, NodeUp, Setup, Run, Total float64 }
+type Timings struct {
+	Reset, NodeUp, Setup, Run, Total float64
+	// Warm is set when the run used an already-started node: Reset and NodeUp
+	// are then 0 because neither happened.
+	Warm bool
+}
 
 var statusRe = regexp.MustCompile(`Status: ([A-Z_]+)`)
 
@@ -58,17 +78,33 @@ func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error)
 	}
 	r.approver = false // fresh fork: the approver grant has not run yet
 
-	if err := r.Node.Reset(); err != nil {
-		return nil, tm, err
+	var c *rpc.Client
+	if r.Warm != nil {
+		// A node already started on a fresh copy of the base: no reset, no
+		// startup. The lease owner stops it after we return.
+		tm.Warm = true
+		r.Keys.Remote = r.Warm.Remote()
+		c = rpc.New(r.Warm.URL())
+	} else {
+		if err := r.Node.Reset(); err != nil {
+			return nil, tm, err
+		}
+		if r.NodeConfig != nil {
+			if err := r.Node.Configure(*r.NodeConfig); err != nil {
+				return nil, tm, err
+			}
+		}
+		lap(&tm.Reset)
+		if err := r.Node.Start(90 * time.Second); err != nil {
+			return nil, tm, err
+		}
+		defer r.Node.Stop()
+		c = rpc.New(r.Node.RPCURL())
 	}
-	lap(&tm.Reset)
-	if err := r.Node.Start(90 * time.Second); err != nil {
-		return nil, tm, err
+	if !tm.Warm {
+		lap(&tm.NodeUp)
 	}
-	defer r.Node.Stop()
-	lap(&tm.NodeUp)
 
-	c := rpc.New(r.Node.RPC)
 	for _, p := range r.Setup {
 		if err := r.deploy(c, p); err != nil {
 			return nil, tm, err
@@ -313,7 +349,11 @@ func shortName(body []byte) (string, func(), error) {
 
 // String formats timings.
 func (t Timings) String() string {
-	return "reset " + strconv.FormatFloat(t.Reset, 'f', 1, 64) + "s, node up " + strconv.FormatFloat(t.NodeUp, 'f', 1, 64) +
-		"s, create+vote " + strconv.FormatFloat(t.Setup, 'f', 1, 64) + "s, execute+snapshots " + strconv.FormatFloat(t.Run, 'f', 1, 64) +
+	head := "reset " + strconv.FormatFloat(t.Reset, 'f', 1, 64) + "s, node up " + strconv.FormatFloat(t.NodeUp, 'f', 1, 64) + "s"
+	if t.Warm {
+		head = "warm node (started before the run)"
+	}
+	return head + ", create+vote " + strconv.FormatFloat(t.Setup, 'f', 1, 64) +
+		"s, execute+snapshots " + strconv.FormatFloat(t.Run, 'f', 1, 64) +
 		"s, total " + strconv.FormatFloat(t.Total, 'f', 1, 64) + "s"
 }

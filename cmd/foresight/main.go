@@ -22,6 +22,7 @@ import (
 	"github.com/nice-bills/foresight/internal/preview"
 	"github.com/nice-bills/foresight/internal/report"
 	"github.com/nice-bills/foresight/internal/rpc"
+	"github.com/nice-bills/foresight/internal/warm"
 )
 
 type multi []string
@@ -41,6 +42,8 @@ func main() {
 		err = cmdNote(os.Args[2:])
 	case "preview":
 		err = cmdPreview(os.Args[2:])
+	case "warm":
+		err = cmdWarm(os.Args[2:])
 	case "backtest":
 		err = cmdBacktest(os.Args[2:])
 	case "predict":
@@ -55,7 +58,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|predict|backtest [flags]")
+	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|predict|backtest|warm [flags]")
 	os.Exit(2)
 }
 
@@ -223,6 +226,12 @@ func cmdPreview(args []string) error {
 	title := fs.String("title", "", "note title (default: file name)")
 	root := fs.String("root", ".", "repo root (holds .cache/fork and bin/)")
 	asJSON := fs.Bool("json", false, "print JSON")
+	fast := fs.Bool("fast-blocks", false, "cold path only: make blocks back to back (skip_timeout_commit) so a tx confirms faster")
+	warmMode := fs.Bool("warm", false, "use a node pre-started by the warm pool instead of starting one (see docs/fast-preview.md)")
+	warmSize := fs.Int("warm-size", 1, "warm pool slots; each ready slot costs a node (~2GB peak)")
+	warmWait := fs.Duration("warm-wait", 5*time.Minute, "how long -warm may wait for a node to become ready")
+	warmRefill := fs.Bool("warm-refill", true, "queue a background refill after a warm preview so the next one is warm too")
+	warmFallback := fs.Bool("warm-fallback", true, "run cold if the warm pool cannot provide a node")
 	var setup multi
 	fs.Var(&setup, "deploy", "dir=pkgpath to deploy before creating the proposal (repeatable)")
 	var setupProps multi
@@ -235,12 +244,47 @@ func cmdPreview(args []string) error {
 		*title = filepath.Base(*prop)
 	}
 	abs, _ := filepath.Abs(*root)
+	logf := func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }
 	r := &preview.Runner{
 		Node:   fork.Default(abs),
 		Keys:   fork.Keys{Bin: filepath.Join(abs, "bin/gnokey"), Home: filepath.Join(abs, "data/local/keys"), ChainID: "gnoland-1", Remote: "127.0.0.1:26657"},
 		Voters: []string{"fs1", "fs2", "fs3"},
 		Rules:  report.DefaultRules(1_000_000_000),
-		Log:    func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) },
+		Log:    logf,
+	}
+	if *fast && *warmMode {
+		return fmt.Errorf("-fast-blocks is for the cold path; warm nodes always use fast blocks")
+	}
+	// A warm lease is taken before the run so the wait for a node is reported
+	// where its cost belongs, and released after the note is printed.
+	var lease *warm.Lease
+	if *warmMode {
+		pool, err := warm.NewDefault(abs, *warmSize, true, logf)
+		if err != nil {
+			if !*warmFallback {
+				return fmt.Errorf("warm pool: %w", err)
+			}
+			logf("warm pool unavailable (%v); running cold", err)
+		} else {
+			ctx, cancel := context.WithTimeout(context.Background(), *warmWait)
+			t0 := time.Now()
+			lease, err = pool.Acquire(ctx)
+			cancel()
+			if err != nil {
+				if !*warmFallback {
+					return fmt.Errorf("warm pool: %w", err)
+				}
+				logf("no warm node (%v); running cold", err)
+			} else {
+				logf("warm: slot %d ready in %.2fs", lease.Slot.ID, time.Since(t0).Seconds())
+				defer lease.Release(*warmRefill)
+				r.Warm = lease
+				r.Keys.Remote = lease.Remote()
+			}
+		}
+	}
+	if lease == nil && *fast {
+		r.NodeConfig = &fork.NodeConfig{FastBlocks: true}
 	}
 	for _, d := range setup {
 		dir, path, ok := strings.Cut(d, "=")
@@ -264,4 +308,71 @@ func cmdPreview(args []string) error {
 	fmt.Print(n.Markdown())
 	fmt.Printf("\n_Report digest: `%s`_\n", n.Digest())
 	return nil
+}
+
+// cmdWarm operates the warm pool that keeps nodes pre-started on fresh copies
+// of the fork base, so a preview does not pay 21-24s of node startup.
+//
+//	foresight warm status                 # what is ready, starting or leased
+//	foresight warm up [-size N]           # fill every slot now (blocking)
+//	foresight warm refill -slot N         # fill one slot (what a released lease queues)
+//	foresight warm down                   # stop every slot and drop its copy
+func cmdWarm(args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: foresight warm status|up|refill|down [flags]")
+	}
+	action := args[0]
+	fs := flag.NewFlagSet("warm", flag.ExitOnError)
+	root := fs.String("root", ".", "repo root (holds .cache/fork and bin/)")
+	size := fs.Int("size", 1, "pool slots")
+	slot := fs.Int("slot", -1, "slot for refill")
+	fs.Parse(args[1:])
+	abs, _ := filepath.Abs(*root)
+	logf := func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }
+
+	if action == "status" {
+		// Status must not need a starter: read the files only.
+		l := warm.DefaultLayout(abs)
+		p, err := warm.New(warm.Options{
+			Root: l.Root, Base: l.Base, Size: *size,
+			Starter: warm.NodeStarter{Layout: l}, Copier: warm.CopierFunc(warm.ReflinkCopy),
+			Log: func(string, ...any) {},
+		})
+		if err != nil {
+			return err
+		}
+		ms, err := p.Status()
+		if err != nil {
+			return err
+		}
+		for i, m := range ms {
+			fmt.Printf("slot %d: %-8s rpc=%s height=%d since=%s\n", i, m.State, m.RPC, m.Height, m.Since)
+		}
+		return nil
+	}
+
+	pool, err := warm.NewDefault(abs, *size, true, logf)
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	switch action {
+	case "up":
+		for i := 0; i < *size; i++ {
+			if err := pool.Refill(ctx, i); err != nil {
+				return fmt.Errorf("slot %d: %w", i, err)
+			}
+			logf("warm: slot %d ready", i)
+		}
+		return nil
+	case "refill":
+		if *slot < 0 {
+			return fmt.Errorf("warm refill wants -slot N")
+		}
+		return pool.Refill(ctx, *slot)
+	case "down":
+		return pool.Down()
+	default:
+		return fmt.Errorf("warm: unknown action %q (status|up|refill|down)", action)
+	}
 }
