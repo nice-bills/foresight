@@ -1,0 +1,527 @@
+diff --git a/gno.land/adr/prxxxx_simulate_report.md b/gno.land/adr/prxxxx_simulate_report.md
+new file mode 100644
+index 0000000..5a28794
+--- /dev/null
++++ b/gno.land/adr/prxxxx_simulate_report.md
+@@ -0,0 +1,65 @@
++# ADR: `gnokey maketx ... -simulate-report` prints what a simulation changes
++
++## Status
++
++Draft.
++
++## Context
++
++`gnokey maketx <sub> -simulate only` runs the transaction against a discarded
++snapshot and returns the node's `ResponseDeliverTx`. It already prints gas, the
++aggregate storage delta, and the raw event JSON. The events carry the state
++changes: `chain.StorageDepositEvent` and `chain.StorageUnlockEvent` (package
++path, bytes, fee), `bank.TransferEvent` (from, to, coins) and `chain.Event`
++(realm-emitted events with attributes).
++
++Reading that JSON is the current way to answer the question a simulation is for:
++what would this change? GovDAO authors do exactly this when checking a proposal
++body before broadcasting it. One mainnet proposal body records a bug found this
++way, with `gnokey maketx run -simulate only` and nothing broadcast.
++
++A post-simulation `Render` is not available to the client: `.app/simulate` runs
++against an immutable cache snapshot and discards it, so `vm/qrender` can only
++see the pre-transaction state. Rendering the "after" page would need node-side
++work and is left out of this change.
++
++## Decision
++
++Add an opt-in `-simulate-report` flag to `gnokey maketx`. When set with
++`-simulate only`, after a successful simulation it prints:
++
++- storage bytes and fees grouped by package, with locks, releases and withheld
++  refunds separated;
++- coins moved by bank transfers;
++- realm-emitted events with their package path and attributes.
++
++The summary is built client-side from the events the response already carries.
++No node, ABCI or consensus change is needed.
++
++The flag lives in `MakeTxCfg`; printing is delegated through
++`BaseOptions.OnSimulateReport`. The event types the report reads live in
++`gnovm/stdlibs/chain`, so the printer belongs in `gno.land/pkg/keyscli`, next
++to the existing `PrintTxSuccess`. `tm2` stays independent of `gnovm`.
++
++`-simulate-report` is refused unless `-simulate only` is also set: with
++`-simulate test` the transaction is broadcast, so a preview printed next to
++the result would describe a state that no longer exists.
++
++## Alternatives
++
++- **Format events node-side and put the text in `ResponseDeliverTx.Data`.**
++  Changes what every client receives, and puts presentation (column widths,
++  ordering) into consensus-adjacent code.
++- **Print the summary unconditionally.** Breaks scripts and tests that parse
++  the current simulate output.
++- **Print before/after `Render`.** The most useful output, but it needs the
++  node to keep the simulated snapshot alive and answer render queries against
++  it. That is a separate, larger change.
++
++## Consequences
++
++- Output is additive and opt-in; existing `-simulate only` output is unchanged.
++- The report only knows the event types it switches on. A new state-changing
++  event type will not appear in the report until it is added; the raw `EVENTS`
++  line remains the complete record.
++- No effect on the broadcast path, gas accounting, or state.
+diff --git a/gno.land/pkg/integration/testdata/gnokey_simulate.txtar b/gno.land/pkg/integration/testdata/gnokey_simulate.txtar
+index 6aed319..e13539f 100644
+--- a/gno.land/pkg/integration/testdata/gnokey_simulate.txtar
++++ b/gno.land/pkg/integration/testdata/gnokey_simulate.txtar
+@@ -38,6 +38,14 @@ gnokey query auth/accounts/$test1_user_addr
+ stdout '"sequence": "3"'
+ gnokey query vm/qeval --data "gno.land/r/hello.Hello()"
+ stdout 'Hello, John!'
++# -simulate only with -simulate-report summarizes what would change, and still
++# broadcasts nothing.
++gnokey maketx addpkg -pkgdir $WORK/reportpkg -pkgpath gno.land/r/reportpkg -gas-fee 1000000ugnot -gas-wanted 20000000 -chainid=tendermint_test -simulate only -simulate-report test1
++stdout 'SIMULATION REPORT \(nothing was broadcast'
++stdout 'STORAGE CHANGES'
++stdout 'gno.land/r/reportpkg: \+[0-9]+ bytes, [0-9]+ugnot locked'
++gnokey query auth/accounts/$test1_user_addr
++stdout '"sequence": "3"'
+ # -simulate skip
+ gnokey maketx call -pkgpath gno.land/r/hello -func SetName -args George -gas-wanted 2_300_000 -gas-fee 230001ugnot -chainid tendermint_test -simulate skip test1
+ gnokey query auth/accounts/$test1_user_addr
+@@ -95,3 +103,14 @@ func Grumpy() string {
+ 	name = "SCOUNDREL"
+ 	panic("YOU MAY NOT GREET ME, " + name)
+ }
++
++-- reportpkg/gnomod.toml --
++module = "gno.land/r/reportpkg"
++gno = "0.9"
++
++-- reportpkg/reportpkg.gno --
++package reportpkg
++
++func Render(path string) string {
++	return "report"
++}
+diff --git a/gno.land/pkg/keyscli/root.go b/gno.land/pkg/keyscli/root.go
+index 948c48a..5c2fc11 100644
+--- a/gno.land/pkg/keyscli/root.go
++++ b/gno.land/pkg/keyscli/root.go
+@@ -3,6 +3,10 @@ package keyscli
+ 
+ import (
+ 	"encoding/base64"
++	"fmt"
++	"sort"
++	"strings"
++	"unicode"
+ 
+ 	"github.com/gnolang/gno/gno.land/pkg/sdk/vm"
+ 	"github.com/gnolang/gno/gnovm/stdlibs/chain"
+@@ -10,6 +14,7 @@ import (
+ 	ctypes "github.com/gnolang/gno/tm2/pkg/bft/rpc/core/types"
+ 	"github.com/gnolang/gno/tm2/pkg/commands"
+ 	"github.com/gnolang/gno/tm2/pkg/crypto/keys/client"
++	"github.com/gnolang/gno/tm2/pkg/sdk/bank"
+ 	"github.com/gnolang/gno/tm2/pkg/std"
+ 
+ 	"github.com/peterbourgon/ff/v3"
+@@ -38,6 +43,9 @@ func NewRootCmd(io commands.IO, base client.BaseOptions) *commands.Command {
+ 	cfg.OnTxSuccess = PrintTxSuccess
+ 	// OnTxFailure prints metrics (gas, storage, etc.) when a tx fails.
+ 	cfg.OnTxFailure = PrintTxMetrics
++	// OnSimulateReport prints what -simulate only would change when
++	// -simulate-report is set.
++	cfg.OnSimulateReport = PrintSimulateReport
+ 	cmd.AddSubCommands(
+ 		client.NewAddCmd(cfg, io),
+ 		client.NewDeleteCmd(cfg, io),
+@@ -123,3 +131,117 @@ func GetStorageInfo(events []abci.Event) (int64, std.Coins, bool) {
+ 
+ 	return bytesDelta, coinsDelta, hasEvents
+ }
++
++// PrintSimulateReport prints what a successful simulation would change:
++// storage per realm, coins moved by realm code, and events realms emitted. It
++// reads only the events the simulation response already carries, so it needs
++// no node support beyond .app/simulate.
++//
++// Gas and storage fees are not repeated from PrintTxMetrics. The raw event
++// dump stays as well: this report is a digest of it, and tooling may still
++// want what the digest leaves out.
++func PrintSimulateReport(io commands.IO, tx std.Tx, res *ctypes.ResultBroadcastTxCommit) {
++	type storageDelta struct {
++		bytes    int64
++		locked   std.Coins
++		released std.Coins
++		withheld bool
++	}
++
++	storage := map[string]*storageDelta{}
++	var moves []bank.TransferEvent
++	var realmEvents []chain.Event
++	for _, event := range res.DeliverTx.Events {
++		switch e := event.(type) {
++		case chain.StorageDepositEvent:
++			d := storage[e.PkgPath]
++			if d == nil {
++				d = &storageDelta{}
++				storage[e.PkgPath] = d
++			}
++			d.bytes += e.BytesDelta
++			d.locked = d.locked.AddUnsafe(std.Coins{e.FeeDelta})
++		case chain.StorageUnlockEvent:
++			d := storage[e.PkgPath]
++			if d == nil {
++				d = &storageDelta{}
++				storage[e.PkgPath] = d
++			}
++			d.bytes += e.BytesDelta
++			if e.RefundWithheld {
++				d.withheld = true
++			} else {
++				d.released = d.released.AddUnsafe(std.Coins{e.FeeRefund})
++			}
++		case bank.TransferEvent:
++			moves = append(moves, e)
++		case chain.Event:
++			realmEvents = append(realmEvents, e)
++		}
++	}
++
++	if tx.Fee.GasFee.IsZero() {
++		io.Println("SIMULATION REPORT (nothing was broadcast)")
++	} else {
++		io.Printfln("SIMULATION REPORT (nothing was broadcast; gas fee %s)", tx.Fee.GasFee)
++	}
++
++	io.Println("STORAGE CHANGES")
++	if len(storage) == 0 {
++		io.Println("  (none)")
++	}
++	paths := make([]string, 0, len(storage))
++	for path := range storage {
++		paths = append(paths, path)
++	}
++	sort.Strings(paths)
++	for _, path := range paths {
++		d := storage[path]
++		parts := []string{fmt.Sprintf("%+d bytes", d.bytes)}
++		if !d.locked.IsZero() {
++			parts = append(parts, d.locked.String()+" locked")
++		}
++		if !d.released.IsZero() {
++			parts = append(parts, d.released.String()+" released")
++		}
++		if d.withheld {
++			parts = append(parts, "refund withheld")
++		}
++		io.Printfln("  %s: %s", printableText(path), strings.Join(parts, ", "))
++	}
++
++	io.Println("COINS MOVED")
++	if len(moves) == 0 {
++		io.Println("  (none)")
++	}
++	for _, m := range moves {
++		io.Printfln("  %s -> %s: %s", printableText(m.From), printableText(m.To), m.Coins)
++	}
++
++	io.Println("REALM EVENTS")
++	if len(realmEvents) == 0 {
++		io.Println("  (none)")
++	}
++	for _, e := range realmEvents {
++		attrs := make([]string, 0, len(e.Attributes))
++		for _, a := range e.Attributes {
++			attrs = append(attrs, fmt.Sprintf("%s=%q", printableText(a.Key), a.Value))
++		}
++		if len(attrs) == 0 {
++			io.Printfln("  %s: %s", printableText(e.PkgPath), printableText(e.Type))
++		} else {
++			io.Printfln("  %s: %s (%s)", printableText(e.PkgPath), printableText(e.Type), strings.Join(attrs, ", "))
++		}
++	}
++}
++
++// printableText returns s unchanged when every rune is printable, and quoted
++// otherwise. Realm code supplies event types, attributes and addresses, so
++// without this a crafted string could drive the terminal instead of being read
++// on it.
++func printableText(s string) string {
++	if strings.IndexFunc(s, func(r rune) bool { return !unicode.IsPrint(r) }) < 0 {
++		return s
++	}
++	return fmt.Sprintf("%q", s)
++}
+diff --git a/gno.land/pkg/keyscli/root_test.go b/gno.land/pkg/keyscli/root_test.go
+new file mode 100644
+index 0000000..cc6ac0c
+--- /dev/null
++++ b/gno.land/pkg/keyscli/root_test.go
+@@ -0,0 +1,127 @@
++package keyscli
++
++import (
++	"bytes"
++	"testing"
++
++	"github.com/stretchr/testify/require"
++
++	"github.com/gnolang/gno/gnovm/stdlibs/chain"
++	abci "github.com/gnolang/gno/tm2/pkg/bft/abci/types"
++	ctypes "github.com/gnolang/gno/tm2/pkg/bft/rpc/core/types"
++	"github.com/gnolang/gno/tm2/pkg/commands"
++	"github.com/gnolang/gno/tm2/pkg/sdk/bank"
++	"github.com/gnolang/gno/tm2/pkg/std"
++)
++
++func TestPrintSimulateReportSummarizesChanges(t *testing.T) {
++	io, out := testSimulateIO()
++	tx := std.Tx{Fee: std.NewFee(100, std.MustParseCoin("10ugnot"))}
++	res := &ctypes.ResultBroadcastTxCommit{
++		DeliverTx: abci.ResponseDeliverTx{
++			ResponseBase: abci.ResponseBase{Events: []abci.Event{
++				chain.StorageDepositEvent{
++					BytesDelta: 1280,
++					FeeDelta:   std.MustParseCoin("1280ugnot"),
++					PkgPath:    "gno.land/r/gov/dao",
++				},
++				chain.StorageDepositEvent{
++					BytesDelta: 20,
++					FeeDelta:   std.MustParseCoin("20ugnot"),
++					PkgPath:    "gno.land/r/demo/foo",
++				},
++				chain.StorageUnlockEvent{
++					BytesDelta: -40,
++					FeeRefund:  std.MustParseCoin("10ugnot"),
++					PkgPath:    "gno.land/r/demo/foo",
++				},
++				bank.TransferEvent{
++					From:  "g1from",
++					To:    "g1to",
++					Coins: std.MustParseCoins("123ugnot"),
++				},
++				chain.Event{
++					Type:    "ProposalCreated",
++					PkgPath: "gno.land/r/gov/dao",
++					Attributes: []chain.EventAttribute{
++						{Key: "id", Value: "3"},
++						{Key: "title", Value: "x\n"},
++					},
++				},
++			}},
++		},
++	}
++
++	PrintSimulateReport(io, tx, res)
++
++	require.Equal(t, `SIMULATION REPORT (nothing was broadcast; gas fee 10ugnot)
++STORAGE CHANGES
++  gno.land/r/demo/foo: -20 bytes, 20ugnot locked, 10ugnot released
++  gno.land/r/gov/dao: +1280 bytes, 1280ugnot locked
++COINS MOVED
++  g1from -> g1to: 123ugnot
++REALM EVENTS
++  gno.land/r/gov/dao: ProposalCreated (id="3", title="x\n")
++`, out.String())
++}
++
++func TestPrintSimulateReportReportsNoChanges(t *testing.T) {
++	io, out := testSimulateIO()
++
++	PrintSimulateReport(io, std.Tx{}, &ctypes.ResultBroadcastTxCommit{})
++
++	require.Equal(t, `SIMULATION REPORT (nothing was broadcast)
++STORAGE CHANGES
++  (none)
++COINS MOVED
++  (none)
++REALM EVENTS
++  (none)
++`, out.String())
++}
++
++func TestPrintSimulateReportWithheldRefund(t *testing.T) {
++	io, out := testSimulateIO()
++	res := &ctypes.ResultBroadcastTxCommit{
++		DeliverTx: abci.ResponseDeliverTx{
++			ResponseBase: abci.ResponseBase{Events: []abci.Event{
++				chain.StorageUnlockEvent{
++					BytesDelta:     -100,
++					FeeRefund:      std.MustParseCoin("100ugnot"),
++					PkgPath:        "gno.land/r/demo/foo",
++					RefundWithheld: true,
++				},
++			}},
++		},
++	}
++
++	PrintSimulateReport(io, std.Tx{}, res)
++
++	require.Contains(t, out.String(), "gno.land/r/demo/foo: -100 bytes, refund withheld")
++	require.NotContains(t, out.String(), "100ugnot released")
++}
++
++func TestPrintSimulateReportEscapesControlCharacters(t *testing.T) {
++	io, out := testSimulateIO()
++	res := &ctypes.ResultBroadcastTxCommit{
++		DeliverTx: abci.ResponseDeliverTx{
++			ResponseBase: abci.ResponseBase{Events: []abci.Event{
++				chain.Event{
++					Type:    "Moved\x1b[2J",
++					PkgPath: "gno.land/r/demo/foo\nbar",
++				},
++			}},
++		},
++	}
++
++	PrintSimulateReport(io, std.Tx{}, res)
++
++	require.Contains(t, out.String(), `"gno.land/r/demo/foo\nbar": "Moved\x1b[2J"`)
++}
++
++func testSimulateIO() (commands.IO, *bytes.Buffer) {
++	out := &bytes.Buffer{}
++	io := commands.NewTestIO()
++	io.SetOut(commands.WriteNopCloser(out))
++	return io, out
++}
+diff --git a/tm2/pkg/crypto/keys/client/common.go b/tm2/pkg/crypto/keys/client/common.go
+index 8b3eb8a..315d75a 100644
+--- a/tm2/pkg/crypto/keys/client/common.go
++++ b/tm2/pkg/crypto/keys/client/common.go
+@@ -20,6 +20,11 @@ type BaseOptions struct {
+ 	// OnTxFailure is called when the transaction tx fails. If nil, failure output
+ 	// is minimal.
+ 	OnTxFailure func(io commands.IO, tx std.Tx, res *ctypes.ResultBroadcastTxCommit)
++	// OnSimulateReport is called with the result of a successful -simulate only
++	// run when -simulate-report is set. Printing it belongs to the caller
++	// because the events it reads are defined above tm2. If nil, that flag is
++	// refused.
++	OnSimulateReport func(io commands.IO, tx std.Tx, res *ctypes.ResultBroadcastTxCommit)
+ }
+ 
+ var DefaultBaseOptions = BaseOptions{
+diff --git a/tm2/pkg/crypto/keys/client/maketx.go b/tm2/pkg/crypto/keys/client/maketx.go
+index d3a644d..1dea6f5 100644
+--- a/tm2/pkg/crypto/keys/client/maketx.go
++++ b/tm2/pkg/crypto/keys/client/maketx.go
+@@ -27,7 +27,10 @@ type MakeTxCfg struct {
+ 	Simulate string
+ 	// Only used with SimulateOnly
+ 	GasFeeMargin uint64
+-	ChainID      string
++	// SimulateReport asks RootCfg.OnSimulateReport to print what the simulation
++	// would change, not just what it would cost. Only valid with SimulateOnly.
++	SimulateReport bool
++	ChainID        string
+ 	// Master, when set, signs the tx as a session account on behalf of this master key
+ 	// (name or bech32). The chain enforces which msg types a session may sign.
+ 	Master string
+@@ -46,6 +49,14 @@ func (c *MakeTxCfg) Validate() error {
+ 	default:
+ 		return fmt.Errorf("invalid simulate option: %q", c.Simulate)
+ 	}
++	if c.SimulateReport {
++		if c.Simulate != SimulateOnly {
++			return errors.New("-simulate-report requires -simulate only")
++		}
++		if c.RootCfg.OnSimulateReport == nil {
++			return errors.New("-simulate-report is not supported by this command")
++		}
++	}
+ 	return nil
+ }
+ 
+@@ -118,6 +129,13 @@ func (c *MakeTxCfg) RegisterFlags(fs *flag.FlagSet) {
+ 		"percent to increase the simulated gas fee (only useful with -simulate only)",
+ 	)
+ 
++	fs.BoolVar(
++		&c.SimulateReport,
++		"simulate-report",
++		false,
++		"print what a successful simulation would change (only useful with -simulate only)",
++	)
++
+ 	fs.StringVar(
+ 		&c.ChainID,
+ 		"chainid",
+@@ -364,6 +382,12 @@ func ExecSignAndBroadcast(
+ 		DefaultOnTxSuccess(io, tx, bres)
+ 	}
+ 
++	// Validate refused the flag unless the run was a simulation and the caller
++	// supplied a report printer, so this is safe.
++	if cfg.SimulateReport {
++		cfg.RootCfg.OnSimulateReport(io, tx, bres)
++	}
++
+ 	return nil
+ }
+ 
+diff --git a/tm2/pkg/crypto/keys/client/maketx_test.go b/tm2/pkg/crypto/keys/client/maketx_test.go
+index 627a405..b5d1276 100644
+--- a/tm2/pkg/crypto/keys/client/maketx_test.go
++++ b/tm2/pkg/crypto/keys/client/maketx_test.go
+@@ -420,3 +420,59 @@ func padBitArrayVarint(t *testing.T, bz []byte) []byte {
+ 	require.Error(t, amino.UnmarshalCanonical(padded, &ms))
+ 	return padded
+ }
++
++func TestValidateSimulateReport(t *testing.T) {
++	t.Parallel()
++
++	report := func(commands.IO, std.Tx, *ctypes.ResultBroadcastTxCommit) {}
++
++	tests := []struct {
++		name     string
++		simulate string
++		report   bool
++		hook     func(commands.IO, std.Tx, *ctypes.ResultBroadcastTxCommit)
++		wantErr  string
++	}{
++		{
++			name:     "report with simulate only",
++			simulate: SimulateOnly,
++			report:   true,
++			hook:     report,
++		},
++		{
++			name:     "report requires simulate only",
++			simulate: SimulateTest,
++			report:   true,
++			hook:     report,
++			wantErr:  "-simulate-report requires -simulate only",
++		},
++		{
++			name:     "report without a printer",
++			simulate: SimulateOnly,
++			report:   true,
++			wantErr:  "-simulate-report is not supported by this command",
++		},
++		{
++			name:     "report needs no printer when unused",
++			simulate: SimulateOnly,
++		},
++	}
++
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			t.Parallel()
++
++			cfg := &MakeTxCfg{
++				RootCfg:        &BaseCfg{BaseOptions: BaseOptions{OnSimulateReport: tt.hook}},
++				Simulate:       tt.simulate,
++				SimulateReport: tt.report,
++			}
++			err := cfg.Validate()
++			if tt.wantErr != "" {
++				require.EqualError(t, err, tt.wantErr)
++				return
++			}
++			require.NoError(t, err)
++		})
++	}
++}
