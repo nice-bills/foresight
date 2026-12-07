@@ -85,6 +85,11 @@ func Build(title string, before, after Snapshot, out Outcome, rules []Rule) *Not
 			pc.Kind = "disappeared"
 		}
 		pc.Diff = DiffLines(a, b)
+		if pc.Kind == "changed" && len(pc.Diff) == 0 {
+			// differs only in line endings (normalizePage covered heights and
+			// inline images) — not a change
+			continue
+		}
 		pc.Added, pc.Removed = Counts(pc.Diff)
 		pc.Unified = Unified(pc.Diff, 2)
 		n.Pages = append(n.Pages, pc)

@@ -1,0 +1,9 @@
+{
+  "height": 1910642,
+  "pages": {
+    "chain:validators": "g1d8yk4e5y30499z72h87cdm3qexqqkvezmlwtdh power 20\ng1d8zrfvtfh60r4gpsp0qqksught5p3nuhssdx6e power 20\ng1g0yrmdhney8pcaf9rfut4604equz604pszdsyt power 60\ng1h97x8geqqwhh0prepcwrqskcd35g6gy5s39eny power 60\ng1kjl5lu2uljft4nh8w6vqjggcnl63fkvuguqy0k power 20\n",
+    "gno.land/r/gov/dao:31": "### [Prop #31 - Set validator moul to voting power 1](gno.land/r/gov/dao:31)\n\nAuthor: g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul\n\n\nTiers eligible to vote: T1, T2, T3\n\n\n---\n\n### Stats\n\n- **Proposal is open for votes**\n- Tiers eligible to vote: T1, T2, T3\n- YES PERCENT: 100%\n- NO PERCENT: 0%\n- ABSTAIN PERCENT: 0%\n",
+    "gno.land/r/sys/validators/v0:": "# Validators\n\n## Valset at height 1910642\n\n- #3: g1re5g2h0mzwg8keladjvqu75l7ee8c0a6qc985v (20)\n- #4: g1d8yk4e5y30499z72h87cdm3qexqqkvezmlwtdh (20)\n- #5: g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt (60)\n- #6: g1m8g9l55w0hz6c8r7wwlda78u25h5rh6yupju46 (20)\n- #7: g1x6gcfcrp4anz3hvjuemk5da0rqa99g0d8y3n83 (1000000)\n"
+  },
+  "balances": {}
+}

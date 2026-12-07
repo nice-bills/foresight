@@ -3,6 +3,7 @@ package report
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // maxDiffCells caps the LCS table so one huge page cannot eat the machine.
@@ -14,13 +15,20 @@ type LineDiff struct {
 	Text string `json:"text"`
 }
 
+// maxLineLen caps how much of one line Markdown prints. A single minified page
+// line can be megabytes; the cap keeps a note small enough to post on chain
+// (the on-chain realm caps the body too). The diff itself keeps the whole line.
+const maxLineLen = 2000
+
 // DiffLines returns a line diff of a and b (longest common subsequence).
 // If the inputs are too large, it falls back to "all removed, all added".
+// CRLF line endings are treated as LF, and a page that differs only in line
+// endings or one trailing newline has no diff at all.
 func DiffLines(a, b string) []LineDiff {
-	if a == b {
+	x, y := splitLines(a), splitLines(b)
+	if len(x) == 0 && len(y) == 0 {
 		return nil
 	}
-	x, y := splitLines(a), splitLines(b)
 	// trim common prefix and suffix first; pages usually change in one spot
 	pre := 0
 	for pre < len(x) && pre < len(y) && x[pre] == y[pre] {
@@ -39,6 +47,10 @@ func DiffLines(a, b string) []LineDiff {
 	for _, l := range x[len(x)-suf:] {
 		out = append(out, LineDiff{' ', l})
 	}
+	if add, rem := Counts(out); add == 0 && rem == 0 {
+		// only line-ending or trailing-newline differences: not a change
+		return nil
+	}
 	return out
 }
 
@@ -46,7 +58,13 @@ func splitLines(s string) []string {
 	if s == "" {
 		return nil
 	}
-	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.TrimSuffix(s, "\n")
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimSuffix(l, "\r")
+	}
+	return lines
 }
 
 func lcsDiff(x, y []string) []LineDiff {
@@ -106,7 +124,12 @@ func lcsDiff(x, y []string) []LineDiff {
 }
 
 // Unified renders a diff with context lines around changes, like `diff -u`.
+// Text inside the block is escaped so a page cannot close the fence and inject
+// markdown into the note, and clipped so one huge line cannot flood it.
 func Unified(d []LineDiff, context int) string {
+	if context < 0 {
+		context = 0
+	}
 	keep := make([]bool, len(d))
 	for i, l := range d {
 		if l.Op == ' ' {
@@ -120,18 +143,38 @@ func Unified(d []LineDiff, context int) string {
 	}
 	var b strings.Builder
 	gap := false
+	wrote := false
 	for i, l := range d {
 		if !keep[i] {
 			gap = true
 			continue
 		}
-		if gap && b.Len() > 0 {
+		if gap && wrote {
 			b.WriteString("@@\n")
 		}
 		gap = false
-		fmt.Fprintf(&b, "%c %s\n", l.Op, l.Text)
+		wrote = true
+		fmt.Fprintf(&b, "%c %s\n", l.Op, escapeFence(clip(l.Text)))
 	}
 	return b.String()
+}
+
+// escapeFence keeps page text from opening or closing the diff block.
+func escapeFence(s string) string {
+	return strings.ReplaceAll(s, "```", "` ` `")
+}
+
+// clip shortens one very long line for display and says how long it was. It
+// does not split a UTF-8 sequence.
+func clip(s string) string {
+	if len(s) <= maxLineLen {
+		return s
+	}
+	cut := maxLineLen
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + " …"
 }
 
 // Counts returns lines added and removed.

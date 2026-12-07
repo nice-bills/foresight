@@ -1,0 +1,8 @@
+{
+  "height": 1910636,
+  "pages": {
+    "gno.land/r/gov/dao/memberstore/v0:": "## Tiers\n\n- Tier T1: 9 power\n",
+    "gno.land/r/gov/dao/memberstore/v0:members": "# GovDAO Members\n\n## Tier T1\n\n- ![T1 colored chip](data:image/svg+xml;base64,PHN2Zz5UMSBjaGlwPC9zdmc+) Tier T1 contains 3 members with power: 9\n\n| Tier | Address |\n|---|---|\n| T1 | g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul |\n| T1 | g1manfred47kzduec920z88wfr64ylksmdcedlf5 |\n| T1 | g1d8zrfvtfh60r4gpsp0qqksught5p3nuhssdx6e |\n"
+  },
+  "balances": {}
+}

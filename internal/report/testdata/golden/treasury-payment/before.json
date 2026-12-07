@@ -1,0 +1,11 @@
+{
+  "height": 1910636,
+  "pages": {
+    "gno.land/r/gov/dao/treasury/v0:": "### main Banker\n\nAddress: g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul\n\n### Balances\n\n| Denom | Amount |\n|---|---|\n| ugnot | 5000 |\n\n### History\n\n| Date | Recipient | Amount |\n|---|---|---|\n"
+  },
+  "balances": {
+    "g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul": {
+      "ugnot": 5000
+    }
+  }
+}

@@ -155,3 +155,156 @@ func TestInlineImageBytesAreNotAChange(t *testing.T) {
 		t.Fatalf("inline image bytes reported as a change: %s", n.Pages[0].Unified)
 	}
 }
+
+// A proposal that removes a member must name the removed address, not only say
+// "membership changed".
+func TestMemberRemovalIsNamed(t *testing.T) {
+	addr := "g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp"
+	before := Snapshot{Pages: map[string]string{
+		"gno.land/r/gov/dao/memberstore/v0:members": "## Members\n\n| Tier | Address |\n|---|---|\n| T1 | " + addr + " |\n| T1 | g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul |\n",
+	}}
+	after := Snapshot{Pages: map[string]string{
+		"gno.land/r/gov/dao/memberstore/v0:members": "## Members\n\n| Tier | Address |\n|---|---|\n| T1 | g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul |\n",
+	}}
+	n := Build("Revoke a member", before, after, Outcome{Success: true}, DefaultRules(1))
+	var removed, added bool
+	for _, f := range n.Flags {
+		switch f.Rule {
+		case "member-removed":
+			removed = true
+			if !strings.Contains(f.Message, addr) {
+				t.Fatalf("removal does not name the address: %+v", f)
+			}
+		case "new-member":
+			added = true
+		}
+	}
+	if !removed || added {
+		t.Fatalf("flags: %+v", n.Flags)
+	}
+}
+
+// Moving a member to another tier removes and re-adds the same address: that
+// is not a new member.
+func TestMemberRowMoveIsNotANewMember(t *testing.T) {
+	addr := "g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp"
+	before := Snapshot{Pages: map[string]string{
+		"gno.land/r/gov/dao/memberstore/v0:members": "## Members\n\n| T1 | " + addr + " |\n",
+	}}
+	after := Snapshot{Pages: map[string]string{
+		"gno.land/r/gov/dao/memberstore/v0:members": "## Members\n\n| T2 | " + addr + " |\n",
+	}}
+	n := Build("Promote a member", before, after, Outcome{Success: true}, DefaultRules(1))
+	for _, f := range n.Flags {
+		if f.Rule == "new-member" || f.Rule == "member-removed" {
+			t.Fatalf("a tier change was reported as a membership add/remove: %+v", f)
+		}
+	}
+}
+
+// Editing a line that keeps the same address is not a new authority, even if
+// the line contains "member" and an address.
+func TestRewordedMemberLineIsNotNewAuthority(t *testing.T) {
+	addr := "g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp"
+	before := Snapshot{Pages: map[string]string{
+		"gno.land/r/demo/docs:": "Member " + addr + " joined in 2024.\n",
+	}}
+	after := Snapshot{Pages: map[string]string{
+		"gno.land/r/demo/docs:": "Member " + addr + " joined in the summer of 2024.\n",
+	}}
+	n := Build("Fix docs typo", before, after, Outcome{Success: true}, DefaultRules(1))
+	for _, f := range n.Flags {
+		if f.Rule == "new-authority" {
+			t.Fatalf("reworded line flagged as new authority: %+v", f)
+		}
+	}
+}
+
+// The treasury page is part of every snapshot; a coin move must raise the
+// sensitive-realm flag even when it is below the large-outflow threshold.
+func TestTreasuryPageChangeIsSensitive(t *testing.T) {
+	before := Snapshot{Pages: map[string]string{
+		"gno.land/r/gov/dao/treasury/v0:": "### main Banker\n\n| Denom | Amount |\n|---|---|\n| ugnot | 5000 |\n",
+	}}
+	after := Snapshot{Pages: map[string]string{
+		"gno.land/r/gov/dao/treasury/v0:": "### main Banker\n\n| Denom | Amount |\n|---|---|\n| ugnot | 4000 |\n",
+	}}
+	n := Build("Pay someone", before, after, Outcome{Success: true}, DefaultRules(1_000_000_000))
+	var sensitive bool
+	for _, f := range n.Flags {
+		if f.Rule == "sensitive-realm" && strings.Contains(f.Message, "treasury") {
+			sensitive = true
+		}
+	}
+	if !sensitive {
+		t.Fatalf("treasury change not flagged: %+v", n.Flags)
+	}
+}
+
+// A non-positive threshold disables the outflow rule instead of flagging every
+// gas payment.
+func TestLargeOutflowDisabledAtZero(t *testing.T) {
+	before := Snapshot{Balances: map[string]map[string]int64{"g1payer": {"ugnot": 100}}}
+	after := Snapshot{Balances: map[string]map[string]int64{"g1payer": {"ugnot": 93}}}
+	for _, limit := range []int64{0, -1} {
+		n := Build("gas", before, after, Outcome{Success: true}, DefaultRules(limit))
+		if len(n.Flags) != 0 {
+			t.Fatalf("limit %d: %+v", limit, n.Flags)
+		}
+	}
+}
+
+func TestGnotFormatting(t *testing.T) {
+	cases := map[int64]string{1_500_000: "1.500000", 7: "0.000007", -2_000_000: "-2.000000"}
+	for in, want := range cases {
+		if got := gnot(in); got != want {
+			t.Fatalf("gnot(%d) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A page cannot close the note's diff fence: the on-chain note is markdown and
+// a realm controls its own page text.
+func TestDiffFenceIsEscaped(t *testing.T) {
+	before := Snapshot{Pages: map[string]string{"gno.land/r/evil:": "before\n"}}
+	after := Snapshot{Pages: map[string]string{
+		"gno.land/r/evil:": "```\n# injected heading\n```\n",
+	}}
+	n := Build("x", before, after, Outcome{Success: true}, DefaultRules(1))
+	md := n.Markdown()
+	if strings.Contains(md, "```\n# injected") {
+		t.Fatalf("page text closed the diff fence:\n%s", md)
+	}
+	if !strings.Contains(md, "` ` `") {
+		t.Fatalf("fence not escaped:\n%s", md)
+	}
+}
+
+// One minified page line cannot make the note megabytes long.
+func TestDiffLongLineClipped(t *testing.T) {
+	long := strings.Repeat("a", 50_000)
+	before := Snapshot{Pages: map[string]string{"gno.land/r/x:": "old\n"}}
+	after := Snapshot{Pages: map[string]string{"gno.land/r/x:": long + "\n"}}
+	n := Build("x", before, after, Outcome{Success: true}, DefaultRules(1))
+	if len(n.Pages) != 1 {
+		t.Fatal("page missing")
+	}
+	if len(n.Pages[0].Unified) > maxLineLen+100 {
+		t.Fatalf("unified diff is %d bytes", len(n.Pages[0].Unified))
+	}
+	if !strings.Contains(n.Pages[0].Unified, "…") {
+		t.Fatal("clipped line is not marked")
+	}
+}
+
+// A page that differs only in CRLF line endings is not a change.
+func TestCRLFOnlyIsNotAPage(t *testing.T) {
+	before := Snapshot{Pages: map[string]string{"gno.land/r/x:": "a\r\nb\r\n"}}
+	after := Snapshot{Pages: map[string]string{"gno.land/r/x:": "a\nb\n"}}
+	if n := Build("x", before, after, Outcome{Success: true}, DefaultRules(1)); len(n.Pages) != 0 {
+		t.Fatalf("CRLF-only change reported: %+v", n.Pages)
+	}
+	if d := DiffLines("a\r\nb\r\n", "a\nb"); d != nil {
+		t.Fatalf("diff = %+v", d)
+	}
+}

@@ -1,0 +1,1 @@
+Set validator moul to voting power 1
