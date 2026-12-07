@@ -69,8 +69,13 @@ func Build(title string, before, after Snapshot, out Outcome, rules []Rule) *Not
 	for _, k := range sortedKeys(keys) {
 		a, aok := before.Pages[k]
 		b, bok := after.Pages[k]
-		if aok && bok && a == b {
-			continue
+		if aok && bok {
+			// a page that only moved its "at height N" line, or re-encoded an
+			// inline image, did not change
+			a, b = normalizePage(a), normalizePage(b)
+			if a == b {
+				continue
+			}
 		}
 		pc := PageChange{Key: k, Kind: "changed"}
 		switch {

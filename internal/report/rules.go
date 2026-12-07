@@ -2,6 +2,7 @@ package report
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -20,12 +21,16 @@ var sensitive = []struct {
 	{"gno.land/r/sys/names", "namespace ownership", Medium},
 }
 
+// addrRe is a bech32 g1 address as it appears in rendered pages.
+var addrRe = regexp.MustCompile(`\bg1[a-z0-9]{38}\b`)
+
 // DefaultRules returns the built-in red-flag rules.
 // largeTransfer is in ugnot.
 func DefaultRules(largeTransfer int64) []Rule {
 	return []Rule{
 		ruleFailed,
 		ruleSensitivePages,
+		ruleNewMember,
 		ruleLargeOutflow(largeTransfer),
 		ruleNewPackages,
 		ruleMemberWords,
@@ -64,6 +69,29 @@ func ruleLargeOutflow(limit int64) Rule {
 		}
 		return out
 	}
+}
+
+// ruleNewMember reads the member store page literally: an added line carrying
+// an address is a new membership entry, whatever the proposal's prose calls
+// it. The sensitive-realm rule already says membership changed; this one names
+// who.
+func ruleNewMember(n *Note) []Flag {
+	var out []Flag
+	for _, p := range n.Pages {
+		if !strings.HasPrefix(p.Key, "gno.land/r/gov/dao/memberstore") {
+			continue
+		}
+		for _, l := range p.Diff {
+			if l.Op != '+' {
+				continue
+			}
+			for _, a := range addrRe.FindAllString(l.Text, -1) {
+				out = append(out, Flag{High, "new-member",
+					"Adds " + a + " to the GovDAO member store (" + p.Key + ")"})
+			}
+		}
+	}
+	return out
 }
 
 func ruleNewPackages(n *Note) []Flag {
