@@ -134,8 +134,9 @@ const (
 	ReasonSignature   = "signature"     // simulation rejected the historical signature
 	ReasonPreExec     = "pre-execution" // rejected before the message ran (fee, account, sequence)
 	ReasonTimeout     = "timeout"       // per-transaction deadline
-	ReasonNoResult    = "no-result"     // gnokey produced no verdict (node down, bad flag)
-	ReasonUnreachable = "unreachable"   // node refused the simulation query
+	ReasonBadBody     = "bad-body"      // gnokey could not decode the export body
+	ReasonNoResult    = "no-result"     // gnokey produced no verdict: harness error, aborts the run
+	ReasonUnreachable = "unreachable"   // node refused the query: harness error, aborts the run
 )
 
 // LoadSkips reads a skip log written by Sink. Missing files are an error so a
@@ -423,6 +424,16 @@ type Sink struct {
 // restart it reads what is already there. A truncated final line, as left by a
 // kill, is cut off so the next append starts on a line boundary.
 func OpenSink(outPath, skipPath string, restart bool) (*Sink, error) {
+	for _, p := range []string{outPath, skipPath} {
+		if p == "" {
+			continue
+		}
+		if dir := filepath.Dir(p); dir != "" && dir != "." {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if restart {
 		for _, p := range []string{outPath, skipPath} {
 			if p == "" {
@@ -784,6 +795,11 @@ func (r *Runner) one(ctx context.Context, e Entry) outcome {
 	}
 	if timedOut {
 		return outcome{skip: &Skip{Hash: h, Height: e.Height, Reason: ReasonTimeout, Detail: v.Detail, MsgTypes: allTypes}}
+	}
+	if v.Skip == ReasonUnreachable || v.Skip == ReasonNoResult {
+		// The harness, not the transaction. Do not write a skip: the hash must
+		// stay pending so a resume after the node is back retries it.
+		return outcome{err: fmt.Errorf("simulate %s: %s: %s", shortHash(h), v.Skip, v.Detail)}
 	}
 	if v.Skip != "" {
 		return outcome{skip: &Skip{Hash: h, Height: e.Height, Reason: v.Skip, Detail: v.Detail, MsgTypes: allTypes}}

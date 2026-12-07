@@ -59,7 +59,11 @@ func TestParseSimulation(t *testing.T) {
 		},
 		{
 			file: "noresult.txt",
-			skip: ReasonNoResult,
+			skip: ReasonUnreachable,
+		},
+		{
+			file: "badbody.txt",
+			skip: ReasonBadBody,
 		},
 	}
 	for _, tt := range tests {

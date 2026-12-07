@@ -381,3 +381,50 @@ func TestRunStopsOnHarnessError(t *testing.T) {
 		t.Fatal("expected the harness error to stop the run")
 	}
 }
+
+// An unreachable node is a harness failure: it must abort without recording a
+// skip, otherwise a resume would silently treat a down node as "not judged".
+func TestRunUnreachableIsNotASkip(t *testing.T) {
+	entries, err := Load("testdata/mini/failed.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries = entries[:1]
+	loc, err := NewLocator("testdata/mini/export", "testdata/mini/heights.jsonl", map[int64]bool{2: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "preds.jsonl")
+	sink := openTestSink(t, out, true)
+	r := &Runner{
+		Loc:     loc,
+		Sim:     &fakeSim{verdicts: map[string]Verdict{"aaaa": {Skip: ReasonUnreachable, Detail: "connection refused"}}},
+		Sink:    sink,
+		Timeout: time.Second,
+	}
+	if _, err := r.Run(context.Background(), entries); err == nil {
+		t.Fatal("expected an error")
+	}
+	skips, err := LoadSkips(out + ".skipped.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(skips) != 0 {
+		t.Fatalf("unreachable must not be written as a skip: %+v", skips)
+	}
+}
+
+func TestOpenSinkCreatesParentDir(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "a", "b", "preds.jsonl")
+	s, err := OpenSink(out, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.WriteResult(Result{Hash: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(out); err != nil {
+		t.Fatal(err)
+	}
+}

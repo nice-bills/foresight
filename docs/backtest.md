@@ -32,6 +32,11 @@ For each transaction:
    transaction of a height is the k-th line of that height in the export.
    `internal/predict` validates that every height falls inside the file name's
    block range; a stale `heights.jsonl` is a hard error, not a silent mismatch.
+   Checked against all 778 corpus lines: 777 map to a body that matches the
+   indexer's message list field-for-field (caller, realm, function, args,
+   sender/recipient). The 778th is the one transaction the indexer cannot
+   decode (`UnexpectedMessage`); its body is the `/auth.m_create_session` tx at
+   the right height and index, and it is skipped for being a session.
 2. **Simulate it.** The signed body is handed to `gnokey broadcast -dry-run`,
    which sends it to the node as an `.app/simulate` ABCI query. Nothing is
    broadcast and no key is needed.
@@ -80,8 +85,8 @@ Prerequisites:
   the result says nothing about mainnet. For a GovDAO-only run the slim fork is
   acceptable.
 - the node must allow code execution queries: `allow_code_execution = true`
-  under `[rpc]` in its `config.toml`. A refusal is reported as `unreachable`,
-  never as a transaction failure.
+  under `[rpc]` in its `config.toml`. A refusal aborts the run with an
+  `unreachable` error; it is never reported as a transaction failure.
 - `bin/gnokey` (v1.8.0 in this repo) and Go on `PATH` (`source scripts/env.sh`).
 
 Build once and predict:
@@ -160,9 +165,13 @@ the honest report shows it as missing.
 | `signature` | the simulation itself was rejected on signature verification (detected from the log, not guessed). |
 | `pre-execution` | the simulation used zero gas: the node rejected the transaction in the ante handler, before the message ran. Usually an account, balance or sequence that has moved since the transaction's height. Every transaction in `failed.jsonl` used gas on mainnet, so a zero-gas simulation is never a real prediction. |
 | `tx-not-found` | the body is not in the export (or the export and `heights.jsonl` disagree). |
+| `bad-body` | gnokey could not decode the export body (an unknown message type). |
 | `timeout` | the per-transaction deadline expired. |
-| `no-result` | gnokey produced no simulation (node down, unknown message type, bad flag). |
-| `unreachable` | the node refused `.app/simulate` (usually `allow_code_execution = false`). |
+
+Two failures are **not** skips: a node that stops answering (`unreachable`) or
+a gnokey that returns no verdict for any other reason (`no-result`) aborts the
+run and writes nothing. That keeps the hash pending, so re-running after the
+node is back retries it instead of silently recording "not judged".
 
 ## 5. Fork fidelity limits
 
@@ -193,9 +202,10 @@ it saw. Consequences:
   few hundred to a few thousand and flip the outcome. A near-miss OOG is
   inherently unstable.
 
-A fork rebuilt to the end of the corpus (the same `scripts/fork.sh --full`
-output is at height 1,910,636 + a few committed blocks) is much closer than a
-slim or older fork, but it is still after every transaction in it.
+A fork rebuilt to the end of the export (the last row of `data/heights.jsonl`,
+1916411 when this was written; the corpus's newest failed transaction is at
+1908255) is much closer than a slim or older fork, but it is still after every
+transaction in it.
 
 ### 5.2 The slim fork is not a fair judge for this corpus
 
@@ -283,8 +293,9 @@ This is the case for the age-bucketed reading, not a score for Foresight.
 
 - The corpus has base64 hashes; a run against a different chain must keep that
   key or the scorer matches nothing (it reports them as missing, not as hits).
-- One failed transaction is `UnexpectedMessage` to the indexer; its body may not
-  decode in gnokey and is skipped as `no-result`.
+- One failed transaction is `UnexpectedMessage` to the indexer; the export
+  still has its body (`/auth.m_create_session`), so it is skipped as `session`
+  rather than failing to decode.
 - `failed.jsonl` has one `MsgAddPackage`; it is skipped as `code-bearing`.
 - Gas is recorded but not scored. A future scorer could compare gas used, but
   the fork's state drift moves gas by design.

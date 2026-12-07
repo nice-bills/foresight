@@ -131,11 +131,31 @@ func ParseSimulation(out string) Verdict {
 	case v.OK:
 		v.Error = ""
 	case !hasGas:
-		// gnokey never got a simulation back (node down, bad flag, refused
-		// query). Whatever Data says, it is not the transaction's result.
-		v.Skip = ReasonNoResult
-		if v.Detail == "" {
-			v.Detail = firstLine(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(out), "--= Error =--")))
+		// gnokey never got a simulation back. A body it cannot decode is the
+		// transaction's problem and is recorded as a skip; anything else is a
+		// harness problem and aborts the run so a resume can retry it.
+		switch {
+		case strings.Contains(lower, "unmarshaling tx json bytes"),
+			strings.Contains(lower, "unrecognized concrete type"),
+			strings.Contains(lower, "amino:"):
+			v.Skip = ReasonBadBody
+			if v.Detail == "" {
+				v.Detail = firstLine(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(out), "--= Error =--")))
+			}
+		case strings.Contains(lower, "connection refused"),
+			strings.Contains(lower, "unable to call rpc method"),
+			strings.Contains(lower, "simulate tx refused"),
+			strings.Contains(lower, "allow_code_execution"),
+			strings.Contains(lower, "code execution is disabled"):
+			v.Skip = ReasonUnreachable
+			if v.Detail == "" {
+				v.Detail = firstLine(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(out), "--= Error =--")))
+			}
+		default:
+			v.Skip = ReasonNoResult
+			if v.Detail == "" {
+				v.Detail = firstLine(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(out), "--= Error =--")))
+			}
 		}
 	case strings.Contains(lower, "signature verification failed"),
 		strings.Contains(lower, "verify correct account, sequence, and chain-id"):
