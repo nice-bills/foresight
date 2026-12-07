@@ -58,3 +58,9 @@ On-chain parts (after the core works): `p/.../pagediff` (line diff of two page o
 - Found no rollback in gno/tm2 (`LoadVersionForOverwriting` unsupported, no rewind of blockstore/state/WAL/privval), so a warm node cannot be rewound per preview.
 - Done and tested: `internal/warm` pool (flock-per-slot leases, detached `foresight warm refill` under `foresight-warm-<n>`, per-slot ports 26667+, fallback to cold), `foresight preview -warm` (default off), `-fast-blocks` for the cold path, `fork.PatchConfig` (`skip_timeout_commit`, 100ms commit/propose, 1s idle-block interval), `scripts/bench_preview.sh`, `docs/fast-preview.md`.
 - Not run here: starting a node, `foresight-preview`, or the bench (another agent owned the only running node). Expected warm hit ~3.5-5s; the 2.5s validator-update sleep is the fixed remainder.
+
+### 2026-12-07 (watch agent)
+- Done and tested: `foresight watch` (poll mainnet, persist seen ids, find the creating tx, extract its MsgRun body, hand it to a `Previewer` interface whose real impl is `preview.Runner.Proposal`; `-once` and `-dry`).
+- Transaction discovery: tx-indexer GraphQL for GovDAO bodies filtered to `CreateProposal`, confirmed against `block_results` `ProposalCreated{id}`; bounded block scan when the indexer lags. `internal/rpc.BlockEvents` added.
+- Verified live read-only: dry pass found #0–#21 and extracted all 22 bodies; #10 and #21 are fixtures in `testdata/watch/`. Details: `docs/watcher.md`.
+

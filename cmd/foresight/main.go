@@ -16,8 +16,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/nice-bills/foresight/internal/backtest"
@@ -27,6 +29,7 @@ import (
 	"github.com/nice-bills/foresight/internal/report"
 	"github.com/nice-bills/foresight/internal/rpc"
 	"github.com/nice-bills/foresight/internal/warm"
+	"github.com/nice-bills/foresight/internal/watch"
 )
 
 type multi []string
@@ -52,6 +55,8 @@ func main() {
 		err = cmdBacktest(os.Args[2:])
 	case "predict":
 		err = cmdPredict(os.Args[2:])
+	case "watch":
+		err = cmdWatch(os.Args[2:])
 	default:
 		usage()
 	}
@@ -62,7 +67,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|predict|backtest|warm [flags]")
+	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|predict|backtest|warm|watch [flags]")
 	os.Exit(2)
 }
 
@@ -465,4 +470,66 @@ func cmdWarm(args []string) error {
 	default:
 		return fmt.Errorf("warm: unknown action %q (status|up|refill|down)", action)
 	}
+}
+
+func watchLogf(format string, a ...any) {
+	fmt.Fprintf(os.Stderr, "foresight watch "+time.Now().Format("15:04:05")+" "+format+"\n", a...)
+}
+
+// cmdWatch auto-previews new mainnet GovDAO proposals. It only reads
+// mainnet (vm/qrender, block_results, the tx-indexer); the preview itself
+// runs on the local fork owned by the preview tooling.
+func cmdWatch(args []string) error {
+	fs := flag.NewFlagSet("watch", flag.ExitOnError)
+	rpcURL := fs.String("rpc", "https://rpc.gno.land", "mainnet RPC to read proposals and events from")
+	indexerURL := fs.String("indexer", "https://indexer.gno.land/graphql/query", "tx-indexer GraphQL URL (decoded tx bodies)")
+	out := fs.String("out", ".cache/watch", "output directory for reports, bodies and state")
+	statePath := fs.String("state", "", "state file (default <out>/state.json)")
+	interval := fs.Duration("interval", 60*time.Second, "poll interval")
+	once := fs.Bool("once", false, "one pass, then exit")
+	dry := fs.Bool("dry", false, "detect and extract only; never start the fork or preview")
+	root := fs.String("root", ".", "repo root (holds .cache/fork, bin/ and data/local/keys)")
+	maxBlocks := fs.Int("max-blocks", 120, "how far back to scan blocks when the indexer misses a creation")
+	pages := fs.Int("pages", 5, "GovDAO list pages to read")
+	fs.Parse(args)
+
+	if *statePath == "" {
+		*statePath = filepath.Join(*out, "state.json")
+	}
+	st, err := watch.LoadState(*statePath)
+	if err != nil {
+		return err
+	}
+	client := rpc.New(*rpcURL)
+	o := &watch.Options{
+		Renderer:  client,
+		State:     st,
+		StatePath: *statePath,
+		OutDir:    *out,
+		Dry:       *dry,
+		MaxPages:  *pages,
+		Log:       watchLogf,
+		Finder: &watch.Finder{
+			Indexer:   watch.NewIndexer(*indexerURL),
+			Chain:     client,
+			MaxBlocks: *maxBlocks,
+			Log:       watchLogf,
+		},
+	}
+	if !*dry {
+		abs, _ := filepath.Abs(*root)
+		o.Previewer = watch.RunnerPreviewer{Root: abs, Log: watchLogf}
+	}
+
+	if *once {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+		defer cancel()
+		sum, err := watch.RunOnce(ctx, o)
+		watchLogf("checked %d: %d new, %d extracted, %d previewed, %d failed, %d skipped",
+			sum.Seen, sum.New, sum.Extracted, sum.Previewed, sum.Failed, sum.Skipped)
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return watch.Run(ctx, o, *interval)
 }

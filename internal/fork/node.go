@@ -34,7 +34,6 @@ func Default(root string) *Node {
 	}
 }
 
-
 // Reset replaces the working copy with the pristine base (copy-on-write).
 func (n *Node) Reset() error {
 	n.Stop()

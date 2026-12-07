@@ -1,0 +1,31 @@
+{
+ "data": {
+  "getTransactions": [
+   {
+    "block_height": 486402,
+    "index": 0,
+    "hash": "KTgo1z2VqFAjCCt6VSEes2NSQ8qEdh4aqOxsYto+01U=",
+    "success": true,
+    "messages": [
+     {
+      "typeUrl": "run",
+      "value": {
+       "__typename": "MsgRun",
+       "caller": "g1manfred47kzduec920z88wfr64ylksmdcedlf5",
+       "package": {
+        "name": "main",
+        "path": "",
+        "files": [
+         {
+          "name": "04-propose-vp1.gno",
+          "body": "// Set validator moul to voting power 1\n//\n// The emergency brake, created and pre-voted so it can be executed at a moment's notice. GovDAO has no expiry, so it keeps indefinitely.\n//\n// Uses r/sys/validators/v0 DIRECTLY, not the r/gnops/valopers/proposal facade.\n// The facade hardcodes votingPower = 1 and cannot express any other power. v0's\n// entry point is non-crossing, so no MsgCall reaches it, but a MsgRun's\n// ephemeral realm does: this is byte-for-byte the shape aeddi used in\n// rm_validator.gno, the transaction that executed in onyx block 94971.\n//\n// Power > 0 is an UPSERT keyed on the signing address, so this overwrites moul's\n// current power rather than needing a remove-then-add pair.\n//\n// Creates the proposal and casts moul's YES. Does NOT execute: supermajority is\n// 66.66% of total GovDAO power and the three T1 members hold 3 each, so one YES\n// is 33.3%.\n//\n// Vote uses MustVoteOnProposalSimple: a dao.VoteRequest literal cannot be\n// allocated in a run realm. Measured 2026-10-01, see 02-propose.gno.\npackage main\n\nimport (\n\t\"gno.land/r/gov/dao\"\n\tvalset \"gno.land/r/sys/validators/v0\"\n)\n\nfunc main(cur realm) {\n\tr := valset.NewValidatorProposalRequest(\n\t\tcross(cur),\n\t\t[]valset.ValoperChange{\n\t\t\tvalset.NewValoperChange(address(\"g1manfred47kzduec920z88wfr64ylksmdcedlf5\"), 1),\n\t\t},\n\t\t\"Set validator moul to voting power 1\",\n\t\t\"Upsert operator g1manfred47kzduec920z88wfr64ylksmdcedlf5 to voting power 1, reducing this validator's weight without removing it.\",\n\t)\n\tpid := dao.MustCreateProposal(cross(cur), r)\n\tdao.MustVoteOnProposalSimple(cross(cur), int64(pid), \"YES\")\n\tprintln(\"proposal id:\", pid)\n}\n"
+         }
+        ]
+       }
+      }
+     }
+    ]
+   }
+  ]
+ }
+}
