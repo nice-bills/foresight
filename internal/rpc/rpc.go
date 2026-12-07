@@ -120,6 +120,70 @@ func (c *Client) Height() (int64, string, error) {
 	return h, r.NodeInfo.Network, err
 }
 
+// Event is one ABCI event from a block's tx results.
+type Event struct {
+	Type    string
+	PkgPath string
+	Attrs   []Attr
+}
+
+// Attr is one event attribute.
+type Attr struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// Attr returns the value of attribute k.
+func (e Event) Attr(k string) string {
+	for _, a := range e.Attrs {
+		if a.Key == k {
+			return a.Value
+		}
+	}
+	return ""
+}
+
+// BlockEvents returns the events of every transaction in a block, in tx
+// order. The index of a slice is the transaction index in the block.
+func (c *Client) BlockEvents(height int64) ([][]Event, error) {
+	type rawEvent struct {
+		Type    string `json:"type"`
+		PkgPath string `json:"pkg_path"`
+		Attrs   []Attr `json:"attrs"`
+	}
+	type txResult struct {
+		ResponseBase struct {
+			Events []rawEvent `json:"Events"`
+		} `json:"ResponseBase"`
+		Events []rawEvent `json:"events"`
+	}
+	var r struct {
+		Results struct {
+			DeliverTx []txResult `json:"deliver_tx"`
+		} `json:"results"`
+		DeliverTx []txResult `json:"deliver_tx"` // older nodes
+	}
+	params := map[string]any{"height": strconv.FormatInt(height, 10)}
+	if err := c.call("block_results", params, &r); err != nil {
+		return nil, err
+	}
+	txs := r.Results.DeliverTx
+	if len(txs) == 0 {
+		txs = r.DeliverTx
+	}
+	out := make([][]Event, len(txs))
+	for i, tx := range txs {
+		evs := tx.ResponseBase.Events
+		if len(evs) == 0 {
+			evs = tx.Events
+		}
+		for _, e := range evs {
+			out[i] = append(out[i], Event{Type: e.Type, PkgPath: e.PkgPath, Attrs: e.Attrs})
+		}
+	}
+	return out, nil
+}
+
 func firstLine(s string) string {
 	if i := strings.IndexByte(s, '\n'); i >= 0 {
 		return s[:i]

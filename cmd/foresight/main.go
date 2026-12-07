@@ -5,18 +5,22 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/nice-bills/foresight/internal/backtest"
-	"github.com/nice-bills/foresight/internal/fork"
 	"github.com/nice-bills/foresight/internal/preview"
 	"github.com/nice-bills/foresight/internal/report"
 	"github.com/nice-bills/foresight/internal/rpc"
+	"github.com/nice-bills/foresight/internal/watch"
 )
 
 type multi []string
@@ -38,6 +42,8 @@ func main() {
 		err = cmdPreview(os.Args[2:])
 	case "backtest":
 		err = cmdBacktest(os.Args[2:])
+	case "watch":
+		err = cmdWatch(os.Args[2:])
 	default:
 		usage()
 	}
@@ -48,7 +54,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|backtest [flags]")
+	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|backtest|watch [flags]")
 	os.Exit(2)
 }
 
@@ -143,13 +149,7 @@ func cmdPreview(args []string) error {
 		*title = filepath.Base(*prop)
 	}
 	abs, _ := filepath.Abs(*root)
-	r := &preview.Runner{
-		Node:   fork.Default(abs),
-		Keys:   fork.Keys{Bin: filepath.Join(abs, "bin/gnokey"), Home: filepath.Join(abs, "data/local/keys"), ChainID: "gnoland-1", Remote: "127.0.0.1:26657"},
-		Voters: []string{"fs1", "fs2", "fs3"},
-		Rules:  report.DefaultRules(1_000_000_000),
-		Log:    func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) },
-	}
+	r := preview.DefaultRunner(abs, func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) })
 	for _, d := range setup {
 		dir, path, ok := strings.Cut(d, "=")
 		if !ok {
@@ -171,4 +171,66 @@ func cmdPreview(args []string) error {
 	fmt.Print(n.Markdown())
 	fmt.Printf("\n_Report digest: `%s`_\n", n.Digest())
 	return nil
+}
+
+func logf(format string, a ...any) {
+	fmt.Fprintf(os.Stderr, "foresight watch "+time.Now().Format("15:04:05")+" "+format+"\n", a...)
+}
+
+// cmdWatch auto-previews new mainnet GovDAO proposals. It only reads
+// mainnet (vm/qrender, block_results, the tx-indexer); the preview itself
+// runs on the local fork owned by the preview tooling.
+func cmdWatch(args []string) error {
+	fs := flag.NewFlagSet("watch", flag.ExitOnError)
+	rpcURL := fs.String("rpc", "https://rpc.gno.land", "mainnet RPC to read proposals and events from")
+	indexerURL := fs.String("indexer", "https://indexer.gno.land/graphql/query", "tx-indexer GraphQL URL (decoded tx bodies)")
+	out := fs.String("out", ".cache/watch", "output directory for reports, bodies and state")
+	statePath := fs.String("state", "", "state file (default <out>/state.json)")
+	interval := fs.Duration("interval", 60*time.Second, "poll interval")
+	once := fs.Bool("once", false, "one pass, then exit")
+	dry := fs.Bool("dry", false, "detect and extract only; never start the fork or preview")
+	root := fs.String("root", ".", "repo root (holds .cache/fork, bin/ and data/local/keys)")
+	maxBlocks := fs.Int("max-blocks", 120, "how far back to scan blocks when the indexer misses a creation")
+	pages := fs.Int("pages", 5, "GovDAO list pages to read")
+	fs.Parse(args)
+
+	if *statePath == "" {
+		*statePath = filepath.Join(*out, "state.json")
+	}
+	st, err := watch.LoadState(*statePath)
+	if err != nil {
+		return err
+	}
+	client := rpc.New(*rpcURL)
+	o := &watch.Options{
+		Renderer:  client,
+		State:     st,
+		StatePath: *statePath,
+		OutDir:    *out,
+		Dry:       *dry,
+		MaxPages:  *pages,
+		Log:       logf,
+		Finder: &watch.Finder{
+			Indexer:   watch.NewIndexer(*indexerURL),
+			Chain:     client,
+			MaxBlocks: *maxBlocks,
+			Log:       logf,
+		},
+	}
+	if !*dry {
+		abs, _ := filepath.Abs(*root)
+		o.Previewer = watch.RunnerPreviewer{Root: abs, Log: logf}
+	}
+
+	if *once {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+		defer cancel()
+		sum, err := watch.RunOnce(ctx, o)
+		logf("checked %d: %d new, %d extracted, %d previewed, %d failed, %d skipped",
+			sum.Seen, sum.New, sum.Extracted, sum.Previewed, sum.Failed, sum.Skipped)
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return watch.Run(ctx, o, *interval)
 }

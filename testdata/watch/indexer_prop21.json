@@ -1,0 +1,31 @@
+{
+ "data": {
+  "getTransactions": [
+   {
+    "block_height": 2101426,
+    "index": 0,
+    "hash": "1yultbXgX2hAsqGgGutt0DcsWwNUPx5o2nw4o1Il3e8=",
+    "success": true,
+    "messages": [
+     {
+      "typeUrl": "run",
+      "value": {
+       "__typename": "MsgRun",
+       "caller": "g1manfred47kzduec920z88wfr64ylksmdcedlf5",
+       "package": {
+        "name": "main",
+        "path": "",
+        "files": [
+         {
+          "name": "main.gno",
+          "body": "package main\n\nimport (\n\t\"gno.land/r/gov/dao\"\n\tparams \"gno.land/r/sys/params\"\n)\n\nfunc main(cur realm) {\n\treq := params.ProposeSetRunSubmitters(cross(cur), []string{\n\t\t\"g1aeddlftlfk27ret5rf750d7w5dume3kcsm8r8m\",\n\t\t\"g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6\",\n\t\t\"g1gzhj234kpajz963z5vf42j4ylddscnkez2wvly\",\n\t\t\"g1m0rgan0rla00ygmdmp55f5m0unvsvknluyg2a4\",\n\t\t\"g1manfred47kzduec920z88wfr64ylksmdcedlf5\",\n\t\t\"g1mpkp5lm8lwpm0pym4388836d009zfe4maxlqsq\",\n\t})\n\tprintln(\"proposal id:\", dao.MustCreateProposal(cross(cur), req))\n}\n"
+         }
+        ]
+       }
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

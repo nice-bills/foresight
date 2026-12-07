@@ -30,6 +30,18 @@ type Runner struct {
 // Pkg is a package to deploy: a directory and its path.
 type Pkg struct{ Dir, Path string }
 
+// DefaultRunner returns a runner for the repo's standard local fork, test
+// keys and rules.
+func DefaultRunner(root string, log func(format string, a ...any)) *Runner {
+	return &Runner{
+		Node:   fork.Default(root),
+		Keys:   fork.Keys{Bin: filepath.Join(root, "bin/gnokey"), Home: filepath.Join(root, "data/local/keys"), ChainID: "gnoland-1", Remote: "127.0.0.1:26657"},
+		Voters: []string{"fs1", "fs2", "fs3"},
+		Rules:  report.DefaultRules(1_000_000_000),
+		Log:    log,
+	}
+}
+
 // Timings of one preview, in seconds.
 type Timings struct{ Reset, NodeUp, Setup, Run, Total float64 }
 

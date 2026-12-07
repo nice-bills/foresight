@@ -22,3 +22,9 @@ On-chain parts (after the core works): `p/.../pagediff` (line diff of two page o
 - Done and tested with `gno test` (gno v1.8.0): `gno/p/pagediff` (line diff → fenced markdown, fence-escaped, bounded work), `gno/r/notes` (publish previews pinned to target + sim height + digest; agreement across publishers).
 - Prior art noticed: `gno.land/p/onbloc/diff/v0` exists (generic diff). Ours adds fence-safe markdown output for gnoweb; keep, but mention it.
 - `scripts/test-all.sh` runs everything.
+
+### 2026-12-07 (watch agent)
+- Done and tested: `foresight watch` (poll mainnet, persist seen ids, find the creating tx, extract its MsgRun body, hand it to a `Previewer` interface whose real impl is `preview.Runner.Proposal`; `-once` and `-dry`).
+- Transaction discovery: tx-indexer GraphQL for GovDAO bodies filtered to `CreateProposal`, confirmed against `block_results` `ProposalCreated{id}`; bounded block scan when the indexer lags. `internal/rpc.BlockEvents` added.
+- Verified live read-only: dry pass found #0–#21 and extracted all 22 bodies; #10 and #21 are fixtures in `testdata/watch/`. Details: `docs/watcher.md`.
+

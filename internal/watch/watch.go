@@ -79,3 +79,37 @@ func New(r Renderer, seen int) ([]Proposal, error) {
 	sort.Slice(found, func(i, j int) bool { return found[i].ID < found[j].ID })
 	return found, nil
 }
+
+// List returns every proposal on the first maxPages list pages, oldest
+// first. Unlike New it does not stop at a seen id, so a proposal that failed
+// to process earlier is still offered later.
+func List(r Renderer, maxPages int) ([]Proposal, error) {
+	if maxPages < 1 {
+		maxPages = 1
+	}
+	seen := map[int]bool{}
+	var out []Proposal
+	for page := 1; page <= maxPages; page++ {
+		path := ""
+		if page > 1 {
+			path = "?page=" + strconv.Itoa(page)
+		}
+		text, err := r.Render(DAOPath, path)
+		if err != nil {
+			return nil, err
+		}
+		ps := ParseList(text)
+		if len(ps) == 0 {
+			break
+		}
+		for _, p := range ps {
+			if seen[p.ID] {
+				continue
+			}
+			seen[p.ID] = true
+			out = append(out, p)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
