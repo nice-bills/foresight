@@ -9,9 +9,11 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/nice-bills/foresight/internal/backtest"
+	"github.com/nice-bills/foresight/internal/fork"
 	"github.com/nice-bills/foresight/internal/preview"
 	"github.com/nice-bills/foresight/internal/report"
 	"github.com/nice-bills/foresight/internal/rpc"
@@ -32,6 +34,8 @@ func main() {
 		err = cmdSnapshot(os.Args[2:])
 	case "note":
 		err = cmdNote(os.Args[2:])
+	case "preview":
+		err = cmdPreview(os.Args[2:])
 	case "backtest":
 		err = cmdBacktest(os.Args[2:])
 	default:
@@ -44,7 +48,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|backtest [flags]")
+	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|backtest [flags]")
 	os.Exit(2)
 }
 
@@ -120,5 +124,51 @@ func cmdBacktest(args []string) error {
 		}
 	}
 	fmt.Print(backtest.Compare(truth, preds).Markdown())
+	return nil
+}
+
+func cmdPreview(args []string) error {
+	fs := flag.NewFlagSet("preview", flag.ExitOnError)
+	prop := fs.String("proposal", "", "MsgRun body that creates a GovDAO proposal")
+	title := fs.String("title", "", "note title (default: file name)")
+	root := fs.String("root", ".", "repo root (holds .cache/fork and bin/)")
+	asJSON := fs.Bool("json", false, "print JSON")
+	var setup multi
+	fs.Var(&setup, "deploy", "dir=pkgpath to deploy before creating the proposal (repeatable)")
+	fs.Parse(args)
+	if *prop == "" {
+		return fmt.Errorf("-proposal is required")
+	}
+	if *title == "" {
+		*title = filepath.Base(*prop)
+	}
+	abs, _ := filepath.Abs(*root)
+	r := &preview.Runner{
+		Node:   fork.Default(abs),
+		Keys:   fork.Keys{Bin: filepath.Join(abs, "bin/gnokey"), Home: filepath.Join(abs, "data/local/keys"), ChainID: "gnoland-1", Remote: "127.0.0.1:26657"},
+		Voters: []string{"fs1", "fs2", "fs3"},
+		Rules:  report.DefaultRules(1_000_000_000),
+		Log:    func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) },
+	}
+	for _, d := range setup {
+		dir, path, ok := strings.Cut(d, "=")
+		if !ok {
+			return fmt.Errorf("-deploy wants dir=pkgpath, got %q", d)
+		}
+		r.Setup = append(r.Setup, preview.Pkg{Dir: dir, Path: path})
+	}
+	n, tm, err := r.Proposal(*title, *prop)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "timings:", tm)
+	if *asJSON {
+		return json.NewEncoder(os.Stdout).Encode(struct {
+			*report.Note
+			Digest string `json:"digest"`
+		}{n, n.Digest()})
+	}
+	fmt.Print(n.Markdown())
+	fmt.Printf("\n_Report digest: `%s`_\n", n.Digest())
 	return nil
 }

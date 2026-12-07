@@ -126,3 +126,31 @@ func firstLine(s string) string {
 	}
 	return s
 }
+
+// Validators returns the consensus validator set as "address power" lines,
+// sorted, so it can be diffed like a page.
+func (c *Client) Validators() (string, error) {
+	var r struct {
+		Validators []struct {
+			Address string `json:"address"`
+			Power   string `json:"voting_power"`
+		} `json:"validators"`
+	}
+	if err := c.call("validators", map[string]any{}, &r); err != nil {
+		return "", err
+	}
+	lines := make([]string, 0, len(r.Validators))
+	for _, v := range r.Validators {
+		lines = append(lines, v.Address+" power "+v.Power)
+	}
+	sortStrings(lines)
+	return strings.Join(lines, "\n") + "\n", nil
+}
+
+func sortStrings(s []string) {
+	for i := 1; i < len(s); i++ {
+		for j := i; j > 0 && s[j] < s[j-1]; j-- {
+			s[j], s[j-1] = s[j-1], s[j]
+		}
+	}
+}

@@ -48,6 +48,9 @@ func (p *Preview) Run(title string, msgs []touch.Msg) (*report.Note, error) {
 	return report.Build(title, before, after, out, p.Rules), nil
 }
 
+// ValidatorsKey is the pseudo-page holding the consensus validator set.
+const ValidatorsKey = "chain:validators"
+
 // Snapshot records pages and balances from a node.
 func Snapshot(c *rpc.Client, pages, addrs []string) (report.Snapshot, error) {
 	h, _, err := c.Height()
@@ -56,6 +59,14 @@ func Snapshot(c *rpc.Client, pages, addrs []string) (report.Snapshot, error) {
 	}
 	s := report.Snapshot{Height: h, Pages: map[string]string{}, Balances: map[string]map[string]int64{}}
 	for _, key := range pages {
+		if key == ValidatorsKey {
+			out, err := c.Validators()
+			if err != nil {
+				out = "(error: " + err.Error() + ")"
+			}
+			s.Pages[key] = out
+			continue
+		}
 		pkg, path, _ := strings.Cut(key, ":")
 		out, err := c.Render(pkg, path)
 		if err != nil {

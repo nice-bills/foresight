@@ -10,7 +10,10 @@ var sensitive = []struct {
 	prefix, what string
 	sev          Severity
 }{
-	{"gno.land/r/gov/dao", "GovDAO (members, tiers or proposals)", High},
+	{"chain:validators", "the consensus validator set", High},
+	{"gno.land/r/gov/dao/memberstore", "GovDAO membership", High},
+	{"gno.land/r/gov/dao/treasury", "the GovDAO treasury", High},
+	{"gno.land/r/gov/dao/impl", "GovDAO's implementation", High},
 	{"gno.land/r/sys/validators", "the validator set", High},
 	{"gno.land/r/sys/params", "chain parameters", High},
 	{"gno.land/r/sys/users", "the user registry", Medium},
