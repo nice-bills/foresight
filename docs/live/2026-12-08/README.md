@@ -11,3 +11,4 @@ One local fork node at a time, `.cache/fork/base` (rebuilt 18:42, funds the
 | 4 | `h486402` moul → power 1 | pass | validator set 60→1, 2 HIGH flags, 21.8s |
 | 5 | `scripts/bench_preview.sh` | pass | warm hit 4.17s wall vs cold 21.8-22.2s |
 | 6 | `watch -once` (not dry), 5 latest proposals | pass | 5/5 previewed, 0 failed, 2m19s; no mainnet write |
+| 7 | Backtest with the success control (594 txs) | ran, result poor | precision 53.8%, false-alarm 88.5%, exactly right 8.6% |

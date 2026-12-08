@@ -366,10 +366,10 @@ On 2026-12-07 the whole 778-transaction corpus was predicted on the backtest
 base (775 predicted, 3 skipped, 49 s). Re-scored with the artifact classifier,
 the defensible numbers are **exactly right 49/775 (6.3%)**, and 453 of the 608
 "right outcome" calls are fork artifacts, leaving 155 failures the fork could
-actually judge (49 exact, 31.6%). There is no success-control prediction yet,
-so precision, recall and the false-alarm rate are pending a rerun. Details, the
-artifact table and the exact rerun commands are in
-`docs/backtest-results.md`.
+actually judge (49 exact, 31.6%). The success control was predicted on
+2026-12-08: 590 of 594 predicted, precision 53.8%, false-alarm rate 88.5%
+(313 of the 522 false alarms are artifacts). Details, the matrix and the exact
+commands are in `docs/backtest-results.md`.
 
 ## 7. Known gaps
 

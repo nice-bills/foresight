@@ -1,0 +1,99 @@
+## Backtest against mainnet
+
+- Transactions: 1372 (7 not predicted)
+- Judged: 1365
+- **Exactly right (outcome and error kind): 117 / 1365 (8.6%)**
+- Right about pass/fail: 676 / 1365 (49.5%)
+
+### Will-fail confusion matrix
+
+| | mainnet failed | mainnet passed |
+|---|---:|---:|
+| **Foresight said fail** | 608 | 522 |
+| **Foresight said pass** | 167 | 68 |
+
+- Precision (fail calls that really failed): 608 / 1130 (53.8%)
+- Recall (failures caught): 608 / 775 (78.5%)
+- False-alarm rate (successes called failures): 522 / 590 (88.5%)
+
+### Fork artifacts (right outcome, not skill)
+
+These predictions failed for a reason the fork creates by construction. They are in the matrix but removed below.
+
+| Artifact | Hits | Meaning |
+|---|---:|---|
+| realm-state-not-replayed | 268 | realm state the slim fork never replayed |
+| deadline-passed-at-head | 184 | deadline or expiry passed at head |
+| govdao-member-swap | 1 | GovDAO member store swapped for local keys |
+
+Of 522 false alarms, 313 were artifact errors.
+
+**Skill-only, artifacts as abstentions: precision 155 / 677 (22.9%), recall 155 / 775 (20.0%).**
+Exact error class, judged failures only: 49 / 155 (31.6%).
+
+### Per class
+
+`Right` = same outcome and class among judged predictions. `Artifact` = right outcome but a fork artifact, excluded from `Right`.
+
+| What mainnet said | Right | Artifact | Total |
+|---|---:|---:|---:|
+| success | 68 | 0 | 590 |
+| vesting-locked | 20 | 143 | 345 |
+| out-of-gas | 23 | 195 | 290 |
+| storage-deposit | 0 | 43 | 46 |
+| panic:send at least #ugnot for the bid, got #ugnot | 0 | 36 | 36 |
+| insufficient-coins | 0 | 0 | 15 |
+| panic:nothing revealed | 0 | 13 | 13 |
+| panic:[GNOSWAP-POOL-#] zero liquidity | 0 | 7 | 7 |
+| panic:pad: Transfer # more WUGNOT to pad then Buy (free=# prepaid=# have=# reserved=#  | 0 | 3 | 3 |
+| panic:already paid out | 0 | 3 | 3 |
+| panic:[GNOSWAP-POSITION-#] slippage failed || Price Slippage Check(amount#(#) >= amoun | 0 | 2 | 2 |
+| panic:[GNOSWAP-ROUTER-#] transaction expired || transaction too old, now(#) > deadline | 0 | 2 | 2 |
+| panic:access restricted: not moderator | 2 | 0 | 2 |
+| panic:internal error | 2 | 0 | 2 |
+| unauthorized | 0 | 1 | 1 |
+| panic:pool is closed | 0 | 1 | 1 |
+| panic:insufficient balance | 1 | 0 | 1 |
+| panic:nothing to withdraw | 1 | 0 | 1 |
+| panic:Insufficient balance: # available, # needed. | 0 | 1 | 1 |
+| panic:[GNOSWAP-ROUTER-#] insufficient balance for swap || token=gno.land/r/#/wbubble.B | 0 | 1 | 1 |
+| panic:send at least #ugnot, got #ugnot | 0 | 1 | 1 |
+| panic:member not found | 0 | 1 | 1 |
+| panic:consensus pubkey type is not allowed for validators | 0 | 0 | 1 |
+
+### First mismatches
+
+| Height | Tx | Mainnet | Foresight |
+|---|---|---|---|
+| 58236 | `VrmRcpl7rk0P` | vesting-locked | success |
+| 58419 | `nPFJoWRxejDh` | vesting-locked | success |
+| 67460 | `pDAT1ZPjLwug` | out-of-gas | success |
+| 73522 | `ZxoLyzMZNF0a` | vesting-locked | success |
+| 86971 | `rTE6baG1X+nD` | out-of-gas | panic:insufficient balance |
+| 87299 | `84eVTdHTIStz` | out-of-gas | success |
+| 87422 | `r4732OyV8tUP` | out-of-gas | panic:insufficient balance |
+| 111963 | `o0VKWqI8M8Vu` | storage-deposit | vesting-locked |
+| 112404 | `dz/chdI4e8c3` | out-of-gas | insufficient-coins |
+| 113853 | `5n85aw39bXFJ` | out-of-gas | success |
+| 114871 | `AdXtJVy7SSyF` | out-of-gas | insufficient-coins |
+| 133789 | `iCDcYkkCRSv7` | out-of-gas | success |
+| 142196 | `QF8SP/rSkbos` | vesting-locked | success |
+| 145261 | `GQprnxe9NA5v` | out-of-gas | success |
+| 145286 | `AugyZQajXsyb` | out-of-gas | success |
+| 186046 | `thDK8VBN9uKt` | out-of-gas | vesting-locked |
+| 190602 | `6ddzLHSTluiE` | vesting-locked | out-of-gas |
+| 190631 | `hTVG8smBRlmH` | vesting-locked | out-of-gas |
+| 208139 | `krr/hX6oGskn` | out-of-gas | panic:airdrop: no open campaign |
+| 210170 | `W5I3KE7PG4xX` | out-of-gas | success |
+
+### Not predicted
+
+Predicted 1365 of 1372. The rest are left out of the score above; their reasons:
+
+| Why not predicted | Mainnet said | Count |
+|---|---|---:|
+| code-bearing | panic:invalid package path | 1 |
+| pre-execution | storage-deposit | 1 |
+| session | unauthorized | 1 |
+
+A skip is a limit of the fork, not a result. `signature`, `code-bearing` and `session` are state a fork at head cannot reproduce; `pre-execution` means the node rejected the transaction before running it, usually a balance or account that has moved since its height.

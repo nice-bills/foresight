@@ -1,54 +1,70 @@
 # Backtest results: real mainnet transactions
 
-**Status: superseded pending a rerun with the success control.** The numbers
-below come from the 2026-12-07 run, which scored the failed corpus alone. That
-run could not measure a "will fail" claim and mixed skill with fork artifacts.
-This document keeps what survives, marks what is withdrawn, and gives the exact
-rerun. No node was started to write it; the archived predictions were re-scored
-with the current scorer.
+**Status: rerun with the success control on 2026-12-08.** The numbers below are
+that run. They are worse than a failures-only score and are reported as they
+came out: on this slim, at-head fork a "will fail" call is right about half the
+time and almost every successful transaction is called a failure.
 
-The chain is the judge: 778 real transactions that failed on mainnet were
-replay-simulated on a local fork through `foresight predict`, then scored
-against what mainnet actually said. Nothing was broadcast anywhere; the
-simulation is a read-only `.app/simulate` query. A control corpus of successful
-mainnet transactions has been sampled (see below) but not predicted yet, so
-precision, recall and the false-alarm rate are **pending**.
+The chain is the judge: 778 real transactions that failed on mainnet and 594
+that succeeded were replay-simulated on a local fork through `foresight
+predict`, then scored against what mainnet actually said. Nothing was broadcast
+anywhere; the simulation is a read-only `.app/simulate` query.
 
-## What can be said today
+## What the control run says
 
 | | |
 |---|---|
-| failed corpus | `data/corpus/failed.jsonl`, 778 txs, heights 26,202–1,908,255 |
-| control corpus | `data/corpus/succeeded.jsonl`, 594 successful txs, 46 of 55 strata, heights 30,841–1,896,463 (built, not yet predicted) |
-| fork | `.cache/fork/base-backtest`, slim replay through 1,910,636, GovDAO T1 swapped to local keys |
-| fork height when predicting | 1,910,654 (the node keeps producing blocks during the run) |
-| predicted | 775 / 778 (99.6%) |
-| **exactly right** (outcome and error kind) | **49 / 775 (6.3%)** |
-| right about pass/fail | 608 / 775 (78.5%) |
-| of those, fork artifacts (not skill) | **453** |
-| fail calls with a non-artifact error | 155 |
-| exactly right among those (conditional) | 49 / 155 (31.6%) |
-| missed failures (said pass) | 167 |
-| said "fail", was right | 608 / 608: **withdrawn, true by construction** (no successes in the corpus) |
-| said "fail", was wrong | 0: **withdrawn, same reason** |
-| precision / recall / false-alarm rate | **pending the control run** |
-| wall time | base build: ~1 min genesis + 80 s replay; predict 49 s, govdao 2 s, node up 20 s |
+| failed corpus | `data/corpus/failed.jsonl`, 778 txs, predicted 775, 3 skips |
+| control corpus | `data/corpus/succeeded.jsonl`, 594 txs, predicted 590, 4 pre-execution skips |
+| fork | `.cache/fork/base-backtest-live`, slim replay through 1,910,636 plus all 78 corpus signers genesis lacks |
+| fork height during the run | 1,910,654-1,910,687 (the node keeps producing blocks) |
+| judged | 1365 of 1372 |
+| **exactly right** (outcome and error kind) | **117 / 1365 (8.6%)** |
+| right about pass/fail | 676 / 1365 (49.5%) |
+| said fail, mainnet failed (true positive) | 608 |
+| said fail, mainnet passed (false positive) | 522 |
+| said pass, mainnet failed (false negative) | 167 |
+| said pass, mainnet passed (true negative) | 68 |
+| **precision** (a fail call really failed) | **608 / 1130 (53.8%)** |
+| **recall** (failures caught) | **608 / 775 (78.5%)** |
+| **false-alarm rate** (successes called failures) | **522 / 590 (88.5%)** |
+| false alarms with a fork artifact error | 313 of 522 |
+| non-artifact false alarms | 209 / 590 (35.4%) |
+| skill-only precision (artifacts as abstentions) | 155 / 677 (22.9%) |
+| skill-only recall | 155 / 775 (20.0%) |
+| exact error class, judged failures only | 49 / 155 (31.6%) |
+| wall time | control corpus 4m25s; base build 1m12s; predict 29.3s + 22.6s; node up ~20s |
 
-The only headline number here is **49/775 (6.3%) exactly right**. The old
-52/775 was inflated by three predictions whose error was a fork artifact
-(two `transaction expired`, one `member not found`) that happened to match
-mainnet's class. The old 608/775 "right outcome" is real as a raw count but is
-mostly the fork failing for its own reasons: 453 of 608 are artifacts, leaving
-155 fail calls that were not. The 49/155 conditional rate says how often those
-calls also had the right error class; it is not the headline and is not
-comparable to 49/775, because it is conditioned on Foresight producing a
-non-artifact error in the first place.
+## How to read it
 
-Skips in the control corpus will be listed by reason and are never counted as
-true negatives; the control run publishes its own skip table. A successful
-transaction that Foresight calls a failure is a false alarm and must be
-classified as real or artifact before any precision is quoted: the first
-control run is also an audit of the artifact list, not just a score.
+- **Precision 53.8%.** When Foresight says "this will fail", it really failed
+  on mainnet slightly more often than not. That is not a usable signal.
+- **False-alarm rate 88.5%.** Of 590 successful transactions, 522 were called
+  failures. 313 of those errors are fork artifacts (208 realm state not
+  replayed, 103 deadlines passed at head, 2 member-store swaps). The other 209
+  are state drift the artifact list does not claim: 152 near-limit `out of gas
+  error`, 20 `vesting locked coins error`, 16 `insufficient balance`, 9
+  `nothing to withdraw`, and a tail of name/pool/position differences.
+- **Recall 78.5%** is unchanged from the failures-only run and is real as a raw
+  count, but the false-alarm number above is the cost of it. A predictor that
+  says "fail" for everything would have recall 100% and precision 56.6%
+  (775/1372), which is close to this run's 53.8%.
+- **Exactly right 117/1365 (8.6%)** includes 68 successful transactions
+  correctly called successes. On judged failures alone the class rate is still
+  49/155 (31.6%), because 453 of 608 fail calls carry an artifact error.
+- The honest summary: the fork can reproduce some authorization and balance
+  failures, but on its slim at-head state it cannot judge most of either corpus.
+  Do not quote precision or recall without the false-alarm rate beside them.
+
+## What survives from the failed-only run
+
+The failed corpus numbers are unchanged: 775 predicted, 49 exactly right
+(6.3%), 608 right about outcome, 453 artifacts, 155 non-artifact fail calls,
+167 missed. The old claims that were withdrawn — "said fail, was right
+608/608", "said fail, was wrong 0", a failures-only precision — were arithmetic
+facts about a corpus with no successes. The control run above supplies the
+missing column and shows why the old headline was not evidence.
+
 
 ## Why the old headline was not evidence
 
@@ -69,19 +85,20 @@ not a per-transaction excuse list (documented in `docs/backtest.md` §6.1):
 | **total** | **453** | |
 
 Artifacts stay in the confusion matrix but are removed from the skill numbers
-as abstentions. The archived run's truth has no successful transactions, so the
-"mainnet passed" column of the matrix is zero and a failures-only precision is
-vacuous; precision, recall against successes and the false-alarm rate are
-pending the control run.
+as abstentions. The control run above supplies the missing "mainnet passed"
+column; the archived failures-only run's precision would have been vacuous.
 
 ## Per error class (judged predictions only)
 
 `Right` = same outcome and class among judged predictions. `Artifact` = right
 outcome but a fork artifact, excluded from `Right`. `Total` = judged.
-Transactions with no prediction (3) are not in these rows.
+Transactions with no prediction (7) are not in these rows. `success` is the
+control corpus: 68 of 590 successful transactions were correctly called
+successes; the 522 false alarms are in the confusion matrix above.
 
 | What mainnet said | Right | Artifact | Total |
 |---|---:|---:|---:|
+| `success` (control corpus) | 68 | 0 | 590 |
 | `vesting-locked` | 20 | 143 | 345 |
 | `out-of-gas` | 23 | 195 | 290 |
 | `storage-deposit` | 0 | 43 | 46 |
@@ -114,20 +131,20 @@ Two corrections to the old text, both review findings:
   guarantees that error for every real member, so it is not evidence the exact
   failure was reproduced.
 
-## Not predicted (3 of 778)
+## Not predicted (7 of 1372)
 
 | Why | Txs | Why exactly |
 |---|---:|---|
 | `code-bearing` | 1 | `MsgAddPackage` at 408,521: simulate verifies signatures, and the historical sequence is gone |
 | `session` | 1 | `auth.m_create_session` at 1,580,046: the fork already replayed the session creation |
-| `pre-execution` | 1 | 230,697: a vesting account holds 5,241 ugnot at genesis and 72,208 at the fork height; the 181,470 ugnot fee stops it in the ante handler |
+| `pre-execution` | 5 | 1 failed-corpus tx at 230,697 plus 4 successful txs: the account's fee cannot be paid from its genesis balance at the fork height, so the ante handler stops it before it runs |
 
-These are missing, not hits. The earlier smoke run lost 36 of the first 105
-transactions to `unknown address error`; the backtest base adds the 58 corpus
-signers that have no genesis balance (`scripts/corpus_signers.py` →
-`gentrim -extra-balances`), and all 105 of the first slice are now predicted.
-The old count of 94 right outcomes for that slice predates the artifact split,
-so it is not repeated as a result.
+These are missing, not hits. The four control skips are at heights 280,349,
+515,301, 978,422 and 1,026,534, all `insufficient funds error`. They are not
+counted as true negatives. The backtest base adds the 78 corpus signers that
+have no genesis balance (`scripts/corpus_signers.py` → `gentrim
+-extra-balances`); 58 were enough for the failed corpus, the control corpus adds
+20.
 
 ## Examples that survive the artifact split
 
@@ -196,61 +213,62 @@ member-store limit themselves (review S5).
 
 ## Reproduce
 
-These are the exact commands. They were **not** run to write this document:
-step 1 (the control corpus) was, steps 2–6 need a node and were not started.
-`scripts/predict-run.sh` starts a node for `failed` + `govdao` only and does not
-know the control corpus, so the explicit node commands below follow its shape.
+These are the exact commands of the 2026-12-08 run, in order. Times: step 1
+4m25s, step 2 1m12s, predictions 29.3s and 22.6s. `scripts/predict-run.sh`
+starts a node for `failed` + `govdao` only and does not know the control corpus,
+so the explicit node commands below follow its shape.
+
+A new base variant is used (`base-backtest-live`) instead of rebuilding
+`.cache/fork/base-backtest`: the control corpus has 20 signers the old 58-signer
+base does not fund, and `base-backtest` / `base-full` are kept untouched.
 
 ```sh
 source scripts/env.sh
 go build -o bin/foresight ./cmd/foresight
 
 # 1. control corpus: read-only indexer, ~5 requests/s, writes
-#    data/corpus/succeeded.jsonl and .summary.md
+#    data/corpus/succeeded.jsonl (594) and .summary.md
 python3 -I scripts/success_control.py --target 700 --cap 200
 
-# 2. backtest base: slim replay + every corpus signer genesis lacks (~3 min)
+# 2. backtest base: slim replay + every corpus signer genesis lacks (78 lines)
 python3 -I scripts/corpus_signers.py -fixed-balance 1000000000000ugnot \
   -corpus data/corpus/failed.jsonl -corpus data/corpus/succeeded.jsonl \
-  -out .cache/fork/corpus_bal.txt
-scripts/fork.sh --base .cache/fork/base-backtest --genesis .cache/fork/genesis_backtest.json \
-  --unit foresight-fork-backtest --extra-balances .cache/fork/corpus_bal.txt
+  -out .cache/fork/corpus_bal_live.txt
+scripts/fork.sh --base .cache/fork/base-backtest-live \
+  --genesis .cache/fork/genesis_backtest_live.json \
+  --unit foresight-fork-backtest-live --extra-balances .cache/fork/corpus_bal_live.txt
 
-# 3. one node on a throw-away copy of the base (same command predict-run.sh uses)
-rm -rf .cache/fork/predict-run
-cp -a --reflink=always .cache/fork/base-backtest .cache/fork/predict-run
-systemd-run --user --unit=foresight-predict --collect --setenv=GOMAXPROCS=3 \
+# 3. one node on a throw-away copy of the base (same shape as predict-run.sh)
+rm -rf .cache/fork/predict-run-live
+cp -a --reflink=always .cache/fork/base-backtest-live .cache/fork/predict-run-live
+systemd-run --user --unit=foresight-predict-live --collect --setenv=GOMAXPROCS=3 \
   --setenv=GNOROOT="$GNOROOT" -p Nice=5 \
-  -p StandardOutput=append:"$PWD/data/backtest/node.log" \
-  -p StandardError=append:"$PWD/data/backtest/node.log" \
-  "$PWD/bin/fsnode" start -data-dir "$PWD/.cache/fork/predict-run" \
-  -genesis "$PWD/.cache/fork/genesis_backtest.json" \
+  -p StandardOutput=append:"$PWD/data/backtest/node-live.log" \
+  -p StandardError=append:"$PWD/data/backtest/node-live.log" \
+  "$PWD/bin/fsnode" start -data-dir "$PWD/.cache/fork/predict-run-live" \
+  -genesis "$PWD/.cache/fork/genesis_backtest_live.json" \
   -skip-genesis-sig-verification -skip-failing-genesis-txs \
   -log-level warn -log-format console
 until curl -s -m1 http://127.0.0.1:26657/status >/dev/null; do sleep 0.5; done
 
 # 4. predict both corpora, resumable; -restart after any base rebuild
-foresight predict -corpus data/corpus/failed.jsonl -out data/backtest/failed.preds.jsonl \
+foresight predict -corpus data/corpus/failed.jsonl -out data/backtest/failed.live.preds.jsonl \
   -node 127.0.0.1:26657 -exports data/tx-exports -heights data/heights.jsonl -timeout 45s -restart
-foresight predict -corpus data/corpus/succeeded.jsonl -out data/backtest/succeeded.preds.jsonl \
+foresight predict -corpus data/corpus/succeeded.jsonl -out data/backtest/succeeded.live.preds.jsonl \
   -node 127.0.0.1:26657 -exports data/tx-exports -heights data/heights.jsonl -timeout 45s -restart
 
 # 5. score both in one confusion matrix
 foresight backtest \
   -truth data/corpus/failed.jsonl -truth data/corpus/succeeded.jsonl \
-  -pred data/backtest/failed.preds.jsonl -pred data/backtest/succeeded.preds.jsonl \
-  -skipped data/backtest/failed.preds.jsonl.skipped.jsonl
+  -pred data/backtest/failed.live.preds.jsonl -pred data/backtest/succeeded.live.preds.jsonl \
+  -skipped data/backtest/failed.live.preds.jsonl.skipped.jsonl
 
 # 6. node down
-systemctl --user stop foresight-predict
+systemctl --user stop foresight-predict-live
 ```
 
-Publish from the rerun: the matrix, precision, recall, false-alarm rate, the
-artifact table, the per-class table and the skip table. Do not quote
-`608/608` or a failures-only precision as a result.
-
-Raw output from the archived run: `data/backtest/failed.preds.jsonl` (775),
-`data/backtest/failed.preds.jsonl.skipped.jsonl` (3),
-`data/backtest/*.table.md`, `data/backtest/timings.txt`. The re-score used to
-write the artifact table above is the `foresight backtest` command in step 5
-with only the failed corpus; it is reproducible without a node.
+Raw output from this run: `data/backtest/failed.live.preds.jsonl` (775),
+`succeeded.live.preds.jsonl` (590), both `.skipped.jsonl`, the scorer output
+saved as `docs/live/2026-12-08/07-backtest.txt`, and `data/backtest/node-live.log`.
+The old failures-only predictions are still in `data/backtest/failed.preds.jsonl`
+(775) and were used for the artifact table; that re-score needs no node.
