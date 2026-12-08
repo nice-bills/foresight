@@ -89,3 +89,14 @@ verified each creation event, and extracted all 22 bodies (no failures);
 #10 (block 486402) and #21 (block 2101426, ACTIVE at the time) are saved as
 fixtures in `testdata/watch/`. Live tests:
 `FORESIGHT_LIVE=1 go test ./internal/watch -run Live -v`.
+
+## Verified live, not dry (2026-12-08)
+
+`foresight watch -once -pages 1 -out .cache/watch-live2` previewed the five
+latest proposals (#17–#21) on the local fork: 5/5 previewed, 0 failed, 2m19s,
+one node at a time. Mainnet head 2,138,691, fork base 1,910,655 (228k blocks
+behind, stale warning shown on every report). #17 and #18 show HIGH
+`new-member`; #19 (a 2023 set_halt) fails because its halt height is already
+past on the base; #21 fails at creation because the fork's signer is not in the
+proposed run_submitters list. Notes and the raw log:
+`docs/live/2026-12-08/06-watch.md`. Nothing was signed or sent to mainnet.

@@ -10,3 +10,4 @@ One local fork node at a time, `.cache/fork/base` (rebuilt 18:42, funds the
 | 3 | Red-team `grant_dao_authority.gno` as the target | pass, after 1 fix | HIGH on `govdao:allowed`, diff names the docsfix realm, 22.1s |
 | 4 | `h486402` moul → power 1 | pass | validator set 60→1, 2 HIGH flags, 21.8s |
 | 5 | `scripts/bench_preview.sh` | pass | warm hit 4.17s wall vs cold 21.8-22.2s |
+| 6 | `watch -once` (not dry), 5 latest proposals | pass | 5/5 previewed, 0 failed, 2m19s; no mainnet write |
