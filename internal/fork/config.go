@@ -19,6 +19,9 @@ import (
 type NodeConfig struct {
 	RPCAddr string // host:port, e.g. "127.0.0.1:26667"
 	P2PAddr string // host:port, e.g. "127.0.0.1:26666"
+	// Moniker is the node's identity: /status reports it, so a run can prove
+	// the port it polls belongs to the node it launched.
+	Moniker string
 
 	// FastBlocks makes blocks as soon as consensus can produce them instead of
 	// waiting TimeoutCommit between blocks, and stops waiting TimeoutPropose
@@ -76,6 +79,7 @@ func PatchConfig(src []byte, c NodeConfig) ([]byte, error) {
 		sawPropose bool
 		sawSkip    bool
 		sawIdle    bool
+		sawName    bool
 	)
 	for _, line := range strings.SplitAfter(string(src), "\n") {
 		trim := strings.TrimSpace(line)
@@ -91,6 +95,9 @@ func PatchConfig(src []byte, c NodeConfig) ([]byte, error) {
 			continue
 		}
 		switch {
+		case section == "" && key == "moniker" && c.Moniker != "":
+			line = "moniker = " + quote(c.Moniker) + "\n"
+			sawName = true
 		case section == "rpc" && key == "laddr" && c.RPCAddr != "":
 			line = "laddr = " + quote("tcp://"+c.RPCAddr) + "\n"
 			sawRPC = true
@@ -122,6 +129,9 @@ func PatchConfig(src []byte, c NodeConfig) ([]byte, error) {
 	}
 	if c.P2PAddr != "" && !sawP2P {
 		missing = append(missing, "[p2p] laddr")
+	}
+	if c.Moniker != "" && !sawName {
+		missing = append(missing, "moniker")
 	}
 	if c.FastBlocks && !(sawSkip && sawCommit && sawPropose && sawIdle) {
 		missing = append(missing, "consensus fast-block keys")
