@@ -188,6 +188,11 @@ const forkLine = "**Fork copy.** Member tiers, YES percentages and validator pow
 // the preview key fee ugnot for the transaction that ran the effect. A row
 // that changed only by that fee disappears; a row that also moved coins keeps
 // the real effect, and the fee is reported in a line below the table.
+//
+// Only the ugnot row can carry the fee. Matching every denom of the address
+// added a ugnot fee to an unrelated token row (S8). Before and After stay the
+// real balances, so the table's Change column is labelled "fee excluded"
+// whenever this is used.
 func (n *Note) ExcludeFee(addr string, fee int64) {
 	if fee <= 0 {
 		return
@@ -195,7 +200,7 @@ func (n *Note) ExcludeFee(addr string, fee int64) {
 	kept := n.Balances[:0]
 	adjusted := false
 	for _, c := range n.Balances {
-		if c.Address == addr {
+		if c.Address == addr && c.Denom == "ugnot" {
 			adjusted = true
 			c.Delta += fee
 			if c.Delta == 0 {
@@ -244,7 +249,13 @@ func (n *Note) Markdown() string {
 	fmt.Fprintf(&b, "- Pages changed: %d\n- Balances changed: %d\n- New packages: %d\n- Realms touched (those that emitted events, else the ones the tx calls or imports): %s\n\n",
 		len(n.Pages), len(n.Balances), len(n.NewPkgs), orNone(n.Outcome.Touched))
 	if len(n.Balances) > 0 {
-		b.WriteString("| Address | Denom | Before | After | Change |\n|---|---|---|---|---|\n")
+		changeHead := "Change"
+		if len(n.Fees) > 0 {
+			// The fee is removed from Change but Before/After are the real
+			// balances, so say what the column is (S8).
+			changeHead = "Change (fee excluded)"
+		}
+		fmt.Fprintf(&b, "| Address | Denom | Before | After | %s |\n|---|---|---|---|---|\n", changeHead)
 		for _, c := range n.Balances {
 			fmt.Fprintf(&b, "| %s | %s | %d | %d | %+d |\n", n.displayAddr(c.Address), c.Denom, c.Before, c.After, c.Delta)
 		}
@@ -253,6 +264,10 @@ func (n *Note) Markdown() string {
 	for _, a := range sortedFeeAddrs(n.Fees) {
 		fmt.Fprintf(&b, "_The Change column for %s excludes the %d ugnot fee the fork charged it to replay the transaction._\n\n",
 			n.displayAddr(a), n.Fees[a])
+	}
+	if len(n.Fees) > 0 {
+		b.WriteString("_Where Before−After still differs from Change, the rest is the chain's storage-deposit charge for the rows the transaction added " +
+			"(refunded if they are removed later); it is not a coin the proposal paid out._\n\n")
 	}
 	for _, p := range n.Pages {
 		fmt.Fprintf(&b, "### %s (%s, +%d −%d)\n\n```diff\n%s```\n\n", p.Key, p.Kind, p.Added, p.Removed, p.Unified)

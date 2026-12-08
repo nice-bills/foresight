@@ -641,6 +641,31 @@ func TestExcludeFeeKeepsTheRealEffect(t *testing.T) {
 		t.Fatalf("fee line missing:\n%s", md)
 	}
 
+	// S8: a token row for the same address must not receive the ugnot fee.
+	withToken := Build("pay", Snapshot{Balances: map[string]map[string]int64{
+		voter: {"ugnot": 5_000_000, "gno.land/r/x:gold": 10},
+	}}, Snapshot{Balances: map[string]map[string]int64{
+		voter: {"ugnot": 4_000_000, "gno.land/r/x:gold": 20},
+	}}, Outcome{Success: true}, nil)
+	withToken.ExcludeFee(voter, 1_000_000)
+	for _, c := range withToken.Balances {
+		if c.Denom == "gno.land/r/x:gold" && (c.Delta != 10 || c.Before != 10 || c.After != 20) {
+			t.Fatalf("token row got the ugnot fee: %+v", c)
+		}
+	}
+	if len(withToken.Balances) != 1 || withToken.Balances[0].Denom != "gno.land/r/x:gold" {
+		t.Fatalf("ugnot fee-only row kept: %+v", withToken.Balances)
+	}
+
+	// The column label has to say the fee was removed, because Before/After
+	// are still the real balances.
+	if md := n.Markdown(); !strings.Contains(md, "Change (fee excluded)") {
+		t.Fatalf("change column not labelled:\n%s", md)
+	}
+	if md := n.Markdown(); !strings.Contains(md, "storage-deposit charge") {
+		t.Fatalf("residual not named:\n%s", md)
+	}
+
 	// A fee and nothing else: the row goes, so the note does not report the
 	// preview's own cost as a balance change.
 	n = Build("noop", before, Snapshot{Balances: map[string]map[string]int64{
