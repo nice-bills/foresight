@@ -129,19 +129,28 @@ func cmdNote(args []string) error {
 
 func cmdBacktest(args []string) error {
 	fs := flag.NewFlagSet("backtest", flag.ExitOnError)
-	tf := fs.String("truth", "data/corpus/failed.jsonl", "what mainnet said (JSONL)")
-	pf := fs.String("pred", "", "Foresight's predictions (JSONL: hash, success, error)")
+	var tru, prd multi
+	fs.Var(&tru, "truth", "what mainnet said (JSONL; repeatable, e.g. failed and succeeded corpora)")
+	fs.Var(&prd, "pred", "Foresight's predictions (JSONL: hash, success, error; repeatable)")
 	skf := fs.String("skipped", "", "skip log from `foresight predict -skips` (optional)")
 	fs.Parse(args)
-	truth, err := backtest.ReadJSONL(*tf)
-	if err != nil {
-		return err
+	if len(tru) == 0 {
+		tru = append(tru, "data/corpus/failed.jsonl")
 	}
-	var preds []backtest.Result
-	if *pf != "" {
-		if preds, err = backtest.ReadJSONL(*pf); err != nil {
+	var truth, preds []backtest.Result
+	for _, p := range tru {
+		rs, err := backtest.ReadJSONL(p)
+		if err != nil {
 			return err
 		}
+		truth = append(truth, rs...)
+	}
+	for _, p := range prd {
+		rs, err := backtest.ReadJSONL(p)
+		if err != nil {
+			return err
+		}
+		preds = append(preds, rs...)
 	}
 	fmt.Print(backtest.Compare(truth, preds).Markdown())
 	if *skf != "" {
@@ -509,6 +518,10 @@ func cmdWatch(args []string) error {
 		Dry:       *dry,
 		MaxPages:  *pages,
 		Log:       watchLogf,
+		MainnetHeight: func() (int64, error) {
+			h, _, err := client.Height()
+			return h, err
+		},
 		Finder: &watch.Finder{
 			Indexer:   watch.NewIndexer(*indexerURL),
 			Chain:     client,
