@@ -48,6 +48,7 @@ import collections
 import json
 import os
 import random
+import socket
 import sys
 import time
 import urllib.error
@@ -91,6 +92,25 @@ class RateLimiter:
         if delta < self.min_interval:
             time.sleep(self.min_interval - delta)
         self.last = time.monotonic()
+
+
+def prefer_ipv4():
+    """Resolve A records first.
+
+    The public indexer is dual-stack and this machine's IPv6 route can
+    black-hole: every urllib request then sits in SYN-SENT until the connect
+    timeout, which turns a 5-minute build into an hour. IPv4 first is a
+    transport preference, not a data change. If a host has no A record the
+    original resolution order is kept.
+    """
+    original = socket.getaddrinfo
+
+    def resolve(host, port, family=0, type=0, proto=0, flags=0):
+        res = original(host, port, family, type, proto, flags)
+        v4 = [r for r in res if r[0] == socket.AF_INET]
+        return v4 or res
+
+    socket.getaddrinfo = resolve
 
 
 def http_json(url, payload, timeout=90):
@@ -336,6 +356,7 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--rps", type=float, default=5.0)
     args = ap.parse_args(argv)
+    prefer_ipv4()
 
     if not os.path.exists(args.failed):
         raise SystemExit("failed corpus not found: %s (run scripts/failed_txs.py first)" % args.failed)
@@ -344,7 +365,7 @@ def main(argv=None):
         raise SystemExit("failed corpus is empty: %s" % args.failed)
     heights = [r.get("height") for r in failed if r.get("height")]
     lo, hi = min(heights), max(heights)
-    print("failed corpus: %d txs, heights %d-%d" % (len(failed), lo, hi))
+    print("failed corpus: %d txs, heights %d-%d" % (len(failed), lo, hi), flush=True)
 
     counts = collections.Counter(stratum_of(r) for r in failed)
     order = [k for k, _ in sorted(counts.items(), key=lambda kv: (-kv[1], stratum_label(kv[0])))]
@@ -353,7 +374,7 @@ def main(argv=None):
         counts = {k: counts[k] for k in order}
     alloc = allocate(counts, args.target, args.cap)
     bands = bands_for(lo, hi, args.bands)
-    print("strata: %d, target %d, bands %d" % (len(order), sum(alloc.values()), len(bands)))
+    print("strata: %d, target %d, bands %d" % (len(order), sum(alloc.values()), len(bands)), flush=True)
 
     limiter = RateLimiter(args.rps)
     rng = random.Random(args.seed)
@@ -405,7 +426,7 @@ def main(argv=None):
                     break
         picked.extend(got)
         coverage.append((key, counts.get(key, 0), need, len(got), attempted))
-        print("  %-70s failed %4d  target %2d  got %2d" % (stratum_label(key)[:70], counts.get(key, 0), need, len(got)))
+        print("  %-70s failed %4d  target %2d  got %2d" % (stratum_label(key)[:70], counts.get(key, 0), need, len(got)), flush=True)
 
     picked.sort(key=lambda r: (r.get("height") or 0, r.get("index") or 0))
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
@@ -415,7 +436,7 @@ def main(argv=None):
 
     summary = os.path.splitext(args.out)[0] + ".summary.md"
     write_summary(summary, failed, picked, coverage, lo, hi, args)
-    print("wrote %s (%d txs) and %s" % (args.out, len(picked), summary))
+    print("wrote %s (%d txs) and %s" % (args.out, len(picked), summary), flush=True)
     return 0
 
 
