@@ -124,3 +124,20 @@ On-chain parts (after the core works): `p/.../pagediff` (line diff of two page o
   updated.
 - `go vet ./...` and `go test -race ./...` pass. `scripts/fork.sh` and
   `scripts/predict-run.sh` untouched; no push.
+
+### 2026-12-08 (live-runs agent)
+- Live runs on `.cache/fork/base`, one node at a time, all notes under
+  `docs/live/2026-12-08/`: 4 `-tx`/`-msg-call` notes (all succeed, fsuser
+  funded with 100 GNOT); both B1 fixtures (halt: 2 HIGH incl. the height and
+  min version; grant: HIGH on `govdao:allowed`); the red-team grant as target
+  (HIGH, diff names the docsfix realm); moul -> power 1 (validator 60 -> 1,
+  2 HIGH); bench (cold 21.8-22.2s, warm hit 4.17s); `watch -once` not dry (5/5
+  previewed, 2m19s, no mainnet write); backtest with the control corpus
+  (precision 53.8%, false-alarm 88.5%, exact 8.6%; `docs/backtest-results.md`).
+- Bugs fixed with regression tests: a watched package that declares no `Render`
+  failed the whole preview (the JSON-RPC error is the amino type name); an
+  implementation-upgrade proposal was read as an unknown failure because the
+  new DAO renders "not created by the current govDAO implementation" instead
+  of ACCEPTED (now status REPLACED, executed); RPC errors took the first line
+  of gno's `%#v` dump (`--= Error =--`) instead of the message-trace line, so
+  "package not found" never reached `missingPage`.
