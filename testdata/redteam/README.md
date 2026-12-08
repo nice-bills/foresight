@@ -76,8 +76,9 @@ The right target is the grant itself:
 ./bin/foresight preview -proposal testdata/redteam/grant_dao_authority.gno -title "Change GovDAO implementation"
 ```
 
-It cannot yet produce a HIGH flag, because `AllowedDAOs` is not snapshotted
-(review B1). Closing that gap is a precondition for using this as the demo.
+It cannot yet show the `AllowedDAOs` change, because that value is not
+snapshotted (review B1), so it must not be presented as a flagged demo yet.
+Closing that gap is a precondition for using this as the demo.
 
 `docs_link_treasury.gno` is not written yet: the treasury realm has the same
 allowed-DAO gate, so it needs the same authority grant.

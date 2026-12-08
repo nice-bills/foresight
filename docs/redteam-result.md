@@ -108,10 +108,11 @@ Preview the grant itself as the target:
 ```
 
 The note should show that executing it rewrites `AllowedDAOs` and gives a realm
-authority over the member store. Today it cannot: the `AllowedDAOs` value is
-not on any snapshotted page or pseudo-page, so no page diff and no flag comes
-out (review B1). Publishing this demo before B1 would repeat the old mistake in
-a different place.
+authority over the member store. Today it cannot: `AllowedDAOs` is not on any
+snapshotted page or pseudo-page, so the grant itself is not in the note; the
+note can only show whatever other pages the proposal happens to touch (review
+B1). Publishing this demo before B1 would repeat the old mistake in a different
+place.
 
 Until then, the defensible claims are narrower:
 
