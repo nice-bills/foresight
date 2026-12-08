@@ -160,7 +160,9 @@ backtest has a "mainnet passed" column. Without it, "always say fail" scores
 - Rows use the same schema as `failed.jsonl` plus `control` and `stratum`, so
   `foresight predict -corpus data/corpus/succeeded.jsonl` works unchanged.
 
-The coverage table and the limits above are written to
+The 2026-12-08 build has **594 rows covering 46 of 55 strata** (9 strata
+have no matching successful transaction), heights 30,841–1,896,463. The
+coverage table and the limits above are written to
 `data/corpus/succeeded.summary.md` next to the corpus. As with every `data/`
 file, neither is committed; rerun the script to rebuild them.
 

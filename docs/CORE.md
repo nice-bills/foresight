@@ -76,9 +76,9 @@ On-chain parts (after the core works): `p/.../pagediff` (line diff of two page o
 ### 2026-12-08 (claims sub-agent)
 
 - **B2 (backtest claims).** `scripts/success_control.py` builds
-  `data/corpus/succeeded.jsonl`: a stratified sample of successful mainnet txs
+  `data/corpus/succeeded.jsonl`: 594 successful mainnet txs in 46 of 55 strata,
   matching `failed.jsonl` by message-type tuple, first realm and height bands,
-  via the read-only tx-indexer. `backtest.Compare` now reports a will-fail
+  via the read-only tx-indexer (9 strata have no successful match). `backtest.Compare` now reports a will-fail
   confusion matrix (precision, recall, false-alarm rate) and marks errors the
   fork creates by construction (`deadline-passed-at-head`,
   `realm-state-not-replayed`, `govdao-member-swap`) as abstentions instead of
