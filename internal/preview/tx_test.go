@@ -480,6 +480,16 @@ func TestTxRunnerExecuteProposalSeesValidatorsAndStatus(t *testing.T) {
 	if n.Outcome.Success || !strings.Contains(n.Outcome.Error, "cannot tell whether the proposal executed") {
 		t.Fatalf("unreadable page reported as %+v", n.Outcome)
 	}
+	// A REPLACED page is an executed implementation swap: success, but the
+	// swap itself is HIGH (S9), and it must not be read as an unknown failure.
+	state.pages["gno.land/r/gov/dao:5"] = "# not available\n\nThis proposal was not created by the current govDAO implementation.\n"
+	n, _, err = r.Tx("execute #5", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !n.Outcome.Success || !hasFlag(n, "dao-impl-replaced") {
+		t.Fatalf("implementation swap: %+v %+v", n.Outcome, n.Flags)
+	}
 	// A real execution changes the validator set, and the note shows it.
 	state.pages["gno.land/r/gov/dao:5"] = "### Stats\n\n- **PROPOSAL HAS BEEN ACCEPTED**\n"
 	signer.effect = func(s *txState) {

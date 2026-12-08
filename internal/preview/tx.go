@@ -327,7 +327,9 @@ func (r *TxRunner) TxCtx(ctx context.Context, title string, raw []byte) (*report
 			break
 		}
 		key := "gno.land/r/gov/dao:" + id
-		proposalStatusOutcome(&out, key, after.Pages[key])
+		if proposalStatusOutcome(&out, key, after.Pages[key]) == "REPLACED" {
+			out.Events = append(out.Events, report.Event{Type: report.ImplReplacedEvent})
+		}
 	}
 	n := report.Build(title, before, after, out, r.Rules)
 

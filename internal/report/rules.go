@@ -62,6 +62,7 @@ func DefaultRules(largeTransfer int64) []Rule {
 	return []Rule{
 		ruleFailed,
 		ruleSensitivePages,
+		ruleImplReplaced,
 		ruleAuthorityEvents,
 		ruleNewMember,
 		ruleRemovedMember,
@@ -90,6 +91,25 @@ func ruleSensitivePages(n *Note) []Flag {
 		out = append(out, Flag{sev, "sensitive-realm", "Changes " + what + " (" + p.Key + ")"})
 	}
 	return out
+}
+
+// ImplReplacedEvent is the synthetic event a preview adds when the executed
+// proposal's page is rendered by a new GovDAO implementation. UpdateImpl emits
+// nothing and ignores an empty allowlist, so with the allowlist text already
+// unchanged the only evidence is the page; the event carries it to the rule.
+const ImplReplacedEvent = "GovDAOImplReplaced"
+
+// ruleImplReplaced flags a proposal that swapped the GovDAO implementation: the
+// DAO instance, and with it every pending proposal, is replaced even when no
+// visible page or allowlist changed (S9 in docs/review-opus-2.md).
+func ruleImplReplaced(n *Note) []Flag {
+	for _, e := range n.Outcome.Events {
+		if e.Type == ImplReplacedEvent {
+			return []Flag{{High, "dao-impl-replaced",
+				"Replaces the GovDAO implementation (the proposal page is rendered by a new DAO instance; pending proposals are orphaned)"}}
+		}
+	}
+	return nil
 }
 
 // ruleAuthorityEvents reads the events the transaction emitted. A parameter or

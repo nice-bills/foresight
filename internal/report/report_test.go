@@ -718,6 +718,19 @@ func TestExcludeFeeKeepsTheRealEffect(t *testing.T) {
 	}
 }
 
+// S9: an implementation swap is HIGH by itself: no page text or allowlist
+// change is needed for every pending proposal to be orphaned.
+func TestRuleImplReplaced(t *testing.T) {
+	n := &Note{Outcome: Outcome{Success: true, Events: []Event{{Type: ImplReplacedEvent}}}}
+	fs := ruleImplReplaced(n)
+	if len(fs) != 1 || fs[0].Severity != High || fs[0].Rule != "dao-impl-replaced" {
+		t.Fatalf("%+v", fs)
+	}
+	if got := ruleImplReplaced(&Note{Outcome: Outcome{Success: true}}); got != nil {
+		t.Fatalf("no event, got %+v", got)
+	}
+}
+
 // A caveat is a known difference between the fork and mainnet. It must be
 // printed before the red flags, so a fork value is not read as chain fact.
 func TestCaveatRendering(t *testing.T) {

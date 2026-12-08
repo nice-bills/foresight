@@ -479,6 +479,9 @@ func TestProposalImplUpgradeIsExecuted(t *testing.T) {
 	if !allowed {
 		t.Fatalf("authority change not flagged: %+v", n.Flags)
 	}
+	if !hasFlag(n, "dao-impl-replaced") {
+		t.Fatalf("implementation swap not flagged by itself: %+v", n.Flags)
+	}
 }
 
 // B1: a halt proposal changes a chain parameter no realm renders. Its event
@@ -850,6 +853,31 @@ func TestSetupProposalFailure(t *testing.T) {
 	s.run.SetupProposals = []string{bodyFile(t)}
 	if _, _, err := s.run.Proposal("x", bodyFile(t)); err == nil || !strings.Contains(err.Error(), "setup") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// S9: with the allowlist text already unchanged, the only evidence of an
+// implementation swap is the page. The note must still be flagged HIGH.
+func TestImplSwapWithNoVisibleDiffIsFlagged(t *testing.T) {
+	s := newRunState(t)
+	s.keys.call = func(key, pkg, fn string, args ...string) fork.TxResult {
+		if fn != "ExecuteProposal" {
+			return fork.TxResult{OK: true}
+		}
+		// The new DAO renders the proposal page; nothing else changes.
+		s.chain.setPage("gno.land/r/gov/dao:7",
+			"# Proposal #7 not available\n\nThis proposal was not created by the current govDAO implementation, so it has no voting status here.\n")
+		return fork.TxResult{OK: true, Height: 1}
+	}
+	n, _, err := s.run.Proposal("swap", bodyFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !n.Outcome.Success {
+		t.Fatalf("a swap reported as failure: %+v", n.Outcome)
+	}
+	if !hasFlag(n, "dao-impl-replaced") {
+		t.Fatalf("the swap has no flag: %+v", n.Flags)
 	}
 }
 
