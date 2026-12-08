@@ -1,6 +1,7 @@
 package preview
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -56,6 +57,9 @@ type Runner struct {
 	// consensus update before the "after" snapshot. Zero means 2.5s, which is
 	// what the fork needs in practice; tests set it small.
 	Settle time.Duration
+	// LockWait is how long a cold run waits for the shared cold-node lock
+	// (another preview may be running). Zero means ColdLockWait.
+	LockWait time.Duration
 
 	// NodeConfig, when set, is applied to the fresh copy after Reset and before
 	// Start (cold path only). The warm pool applies its own config when it
@@ -63,6 +67,29 @@ type Runner struct {
 	NodeConfig *fork.NodeConfig
 
 	approver bool // the first voter has been made a pkg approver on this fork
+}
+
+// ColdLockWait is how long a preview waits for another cold run to finish.
+const ColdLockWait = 5 * time.Minute
+
+// ColdLocker is a Node that owns the shared cold port and can be claimed
+// exclusively for the whole run. fork.Node implements it; warm nodes and test
+// fakes need not. Without the lock a second preview's Reset stops the first
+// one's node mid-run.
+type ColdLocker interface {
+	LockRun(wait time.Duration) (func(), error)
+}
+
+// lockCold takes the cold-node claim when the node supports it.
+func lockCold(n Node, wait time.Duration) (func(), error) {
+	l, ok := n.(ColdLocker)
+	if !ok {
+		return func() {}, nil
+	}
+	if wait <= 0 {
+		wait = ColdLockWait
+	}
+	return l.LockRun(wait)
 }
 
 // Pkg is a package to deploy: a directory and its path.
@@ -95,7 +122,16 @@ type Timings struct {
 	// Warm is set when the run used an already-started node: Reset and NodeUp
 	// are then 0 because neither happened.
 	Warm bool
+
+	t0 time.Time // start of the run; lap measures from here
 }
+
+// start begins the clock a run's laps are measured from.
+func (t *Timings) start() { t.t0 = time.Now() }
+
+// lap records the seconds since start in d, so every timing is a cumulative
+// lap (NodeUp includes Reset, Total includes everything).
+func (t *Timings) lap(d *float64) { *d = time.Since(t.t0).Seconds() }
 
 const (
 	daoListKey    = "gno.land/r/gov/dao:"
@@ -112,9 +148,15 @@ var (
 // created and voted first (that only adds the proposal itself), then the
 // "before" snapshot is taken, then it is executed, then "after".
 func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error) {
+	return r.ProposalCtx(context.Background(), title, bodyFile)
+}
+
+// ProposalCtx is Proposal with cancellation: SIGINT/SIGTERM cancels ctx and
+// the node this run started is stopped instead of being left behind.
+func (r *Runner) ProposalCtx(ctx context.Context, title, bodyFile string) (*report.Note, Timings, error) {
 	var tm Timings
-	t0 := time.Now()
-	lap := func(d *float64) { *d = time.Since(t0).Seconds() }
+	tm.start()
+	lap := tm.lap
 
 	body, err := os.ReadFile(bodyFile)
 	if err != nil {
@@ -129,27 +171,12 @@ func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error)
 		tm.Warm = true
 		c = rpc.New(r.Warm.URL())
 	} else {
-		if err := r.Node.Reset(); err != nil {
+		var cleanup func()
+		c, cleanup, err = setupCold(ctx, r.Node, r.NodeConfig, r.LockWait, 90*time.Second, &tm)
+		if err != nil {
 			return nil, tm, err
 		}
-		if r.NodeConfig != nil {
-			cn, ok := r.Node.(interface{ Configure(fork.NodeConfig) error })
-			if !ok {
-				return nil, tm, fmt.Errorf("NodeConfig set but the node cannot be configured")
-			}
-			if err := cn.Configure(*r.NodeConfig); err != nil {
-				return nil, tm, err
-			}
-		}
-		lap(&tm.Reset)
-		if err := r.Node.Start(90 * time.Second); err != nil {
-			return nil, tm, err
-		}
-		defer r.Node.Stop()
-		c = rpc.New(r.Node.RPCURL())
-	}
-	if !tm.Warm {
-		lap(&tm.NodeUp)
+		defer cleanup()
 	}
 
 	for _, p := range r.Setup {
@@ -158,7 +185,11 @@ func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error)
 		}
 	}
 	for _, b := range r.SetupProposals {
-		if _, err := r.createVoteExecute(b); err != nil {
+		sb, err := os.ReadFile(b)
+		if err != nil {
+			return nil, tm, fmt.Errorf("setup %s: %w", filepath.Base(b), err)
+		}
+		if _, err := createVoteExecuteBody(r.Keys, r.Voters, sb); err != nil {
 			return nil, tm, fmt.Errorf("setup %s: %w", filepath.Base(b), err)
 		}
 	}
@@ -186,7 +217,18 @@ func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error)
 	}
 	pages = append(pages, "gno.land/r/gov/dao:"+pid, memberStorePg, ValidatorsKey)
 	pages = dedup(pages)
-	addrs := r.withoutOwnKeys(plan.Addrs)
+	// Keep the preview's own keys: they are GovDAO members on this fork, so a
+	// payout to one of them is exactly the kind of effect the note is for. They
+	// are also the accounts the fork charges the execute fee, which the note
+	// subtracts again (ExcludeFee). Dropping them used to hide a payout to a
+	// member entirely.
+	addrs := plan.Addrs
+	for _, v := range r.Voters {
+		if a, err := r.Keys.Address(v); err == nil {
+			addrs = append(addrs, a)
+		}
+	}
+	addrs = dedup(addrs)
 
 	before, err := Snapshot(c, pages, addrs)
 	if err != nil {
@@ -221,8 +263,35 @@ func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error)
 		out.Events = append(out.Events, report.Event{Type: e.Type, PkgPath: e.PkgPath})
 	}
 	n := report.Build(title+" (GovDAO #"+pid+" on fork)", before, after, out, r.Rules)
+	r.labelOwnKeys(n)
+	if exec.Height > 0 {
+		// The execute transaction's fee is the preview's replay cost, not the
+		// proposal's effect: take it out of the first voter's change.
+		if a, err := r.Keys.Address(r.Voters[0]); err == nil {
+			n.ExcludeFee(a, fork.CallFeeUGNOT)
+		}
+	}
 	lap(&tm.Total)
 	return n, tm, nil
+}
+
+// labelOwnKeys names the preview's voter addresses in the balance table
+// without calling them the reader's account (that is TxRunner's stand-in).
+func (r *Runner) labelOwnKeys(n *report.Note) {
+	for i, v := range r.Voters {
+		a, err := r.Keys.Address(v)
+		if err != nil {
+			continue
+		}
+		if n.Labels == nil {
+			n.Labels = map[string]string{}
+		}
+		role := "voter"
+		if i == 0 {
+			role = "voter, executes"
+		}
+		n.Labels[a] = "preview key " + v + " (" + role + ")"
+	}
 }
 
 // proposalStatus reads the GovDAO proposal page. The detail page does not print
@@ -267,20 +336,7 @@ func deniedReason(page string) string {
 // then Settle longer. The validator set is updated at the end of the block, so
 // a snapshot taken in the same block as the transaction can miss it.
 func (r *Runner) waitAfter(c *rpc.Client, res fork.TxResult) {
-	if res.Height > 0 {
-		deadline := time.Now().Add(5 * time.Second)
-		for time.Now().Before(deadline) {
-			if h, _, err := c.Height(); err == nil && h > res.Height {
-				break
-			}
-			time.Sleep(100 * time.Millisecond)
-		}
-	}
-	settle := r.Settle
-	if settle <= 0 {
-		settle = 2500 * time.Millisecond
-	}
-	time.Sleep(settle)
+	waitCommitted(c, res.Height, r.Settle)
 }
 
 // deploy puts one setup package on the fork. Under the chain's "inert" code
@@ -348,31 +404,45 @@ func (r *Runner) createVoteExecute(bodyFile string) (string, error) {
 }
 
 func (r *Runner) createVoteExecuteBody(body []byte) (string, error) {
-	pid, res, err := r.createVote(body)
-	if err != nil {
-		return "", err
-	}
-	if pid == "" {
-		return "", fmt.Errorf("creating the proposal fails: %s", res.Error)
-	}
-	ex := r.Keys.Call(r.Voters[0], daoPkgPath, "ExecuteProposal", pid)
-	if !ex.OK {
-		return "", fmt.Errorf("execute proposal %s: %s", pid, ex.Error)
-	}
-	return pid, nil
+	return createVoteExecuteBody(r.Keys, r.Voters, body)
 }
 
 // createVote creates the proposal in body and casts every voter's YES. A
 // creation failure is returned as an empty pid plus the transaction result, so
 // the caller can show it as the preview; other errors are harness problems.
 func (r *Runner) createVote(body []byte) (string, fork.TxResult, error) {
+	return createVote(r.Keys, r.Voters, body, r.logf)
+}
+
+// createVoteExecuteBody is the setup path shared by a proposal preview and a
+// -tx preview (where -setup-proposal models authority that must already hold).
+func createVoteExecuteBody(keys Keys, voters []string, body []byte) (string, error) {
+	pid, res, err := createVote(keys, voters, body, func(string, ...any) {})
+	if err != nil {
+		return "", err
+	}
+	if pid == "" {
+		return "", fmt.Errorf("creating the proposal fails: %s", res.Error)
+	}
+	ex := keys.Call(voters[0], daoPkgPath, "ExecuteProposal", pid)
+	if !ex.OK {
+		return "", fmt.Errorf("execute proposal %s: %s", pid, ex.Error)
+	}
+	return pid, nil
+}
+
+// createVote creates the proposal in body with keys and casts every voter's
+// YES. A creation failure is returned as an empty pid plus the transaction
+// result, so the caller can show it as the preview; other errors are harness
+// problems.
+func createVote(keys Keys, voters []string, body []byte, logf func(string, ...any)) (string, fork.TxResult, error) {
 	file, cleanup, err := shortName(body)
 	if err != nil {
 		return "", fork.TxResult{}, err
 	}
 	defer cleanup()
 
-	create := r.Keys.Run(r.Voters[0], file)
+	create := keys.Run(voters[0], file)
 	if !create.OK {
 		return "", create, nil
 	}
@@ -385,15 +455,15 @@ func (r *Runner) createVote(body []byte) (string, fork.TxResult, error) {
 	if pid == "" {
 		return "", create, fmt.Errorf("no ProposalCreated event; output: %s", create.Raw)
 	}
-	for _, v := range r.Voters {
-		res := r.Keys.Call(v, daoPkgPath, "MustVoteOnProposalSimple", pid, "YES")
+	for _, v := range voters {
+		res := keys.Call(v, daoPkgPath, "MustVoteOnProposalSimple", pid, "YES")
 		if res.OK {
 			continue
 		}
 		if alreadyVoted(res.Error) {
 			// A MsgRun may vote while creating the proposal; the same voter
 			// then cannot vote again.
-			r.logf("vote %s: already voted", v)
+			logf("vote %s: already voted", v)
 			continue
 		}
 		// Ignoring this used to leave the proposal unaccepted, so execution
@@ -445,22 +515,6 @@ func dedup(s []string) []string {
 	return out
 }
 
-func (r *Runner) withoutOwnKeys(addrs []string) []string {
-	own := map[string]bool{}
-	for _, v := range r.Voters {
-		if a, err := r.Keys.Address(v); err == nil {
-			own[a] = true
-		}
-	}
-	var out []string
-	for _, a := range addrs {
-		if !own[a] {
-			out = append(out, a)
-		}
-	}
-	return out
-}
-
 func (r *Runner) logf(f string, a ...any) {
 	if r.Log != nil {
 		r.Log(f, a...)
@@ -496,7 +550,11 @@ func (t Timings) String() string {
 // TxString formats the same timings for an ordinary transaction, where the
 // "setup" lap is signing and the "run" lap is broadcast plus snapshots.
 func (t Timings) TxString() string {
-	return "reset " + strconv.FormatFloat(t.Reset, 'f', 1, 64) + "s, node up " + strconv.FormatFloat(t.NodeUp, 'f', 1, 64) +
-		"s, sign " + strconv.FormatFloat(t.Setup, 'f', 1, 64) + "s, broadcast+snapshots " + strconv.FormatFloat(t.Run, 'f', 1, 64) +
+	head := "reset " + strconv.FormatFloat(t.Reset, 'f', 1, 64) + "s, node up " + strconv.FormatFloat(t.NodeUp, 'f', 1, 64) + "s"
+	if t.Warm {
+		head = "warm node (started before the run)"
+	}
+	return head + ", sign " + strconv.FormatFloat(t.Setup, 'f', 1, 64) +
+		"s, broadcast+snapshots " + strconv.FormatFloat(t.Run, 'f', 1, 64) +
 		"s, total " + strconv.FormatFloat(t.Total, 'f', 1, 64) + "s"
 }

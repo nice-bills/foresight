@@ -126,12 +126,14 @@ func MsgsFromTx(raw []byte) ([]touch.Msg, error) {
 	}
 	var tx struct {
 		Msg []struct {
-			Type    string `json:"@type"`
-			Caller  string `json:"caller"`
-			Creator string `json:"creator"`
-			PkgPath string `json:"pkg_path"`
-			From    string `json:"from_address"`
-			To      string `json:"to_address"`
+			Type    string   `json:"@type"`
+			Caller  string   `json:"caller"`
+			Creator string   `json:"creator"`
+			PkgPath string   `json:"pkg_path"`
+			Func    string   `json:"func"`
+			From    string   `json:"from_address"`
+			To      string   `json:"to_address"`
+			Args    []string `json:"args"`
 			Package *struct {
 				Path  string `json:"path"`
 				Files []struct {
@@ -146,7 +148,7 @@ func MsgsFromTx(raw []byte) ([]touch.Msg, error) {
 	}
 	var out []touch.Msg
 	for _, m := range tx.Msg {
-		tm := touch.Msg{Caller: first(m.Caller, m.Creator, m.From), PkgPath: m.PkgPath, To: m.To}
+		tm := touch.Msg{Caller: first(m.Caller, m.Creator, m.From), PkgPath: m.PkgPath, Func: m.Func, To: m.To, Args: m.Args}
 		switch m.Type {
 		case "/vm.m_call":
 			tm.Type = "call"

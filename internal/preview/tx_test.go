@@ -171,10 +171,11 @@ func TestCallTx(t *testing.T) {
 // --- fakes: the whole flow, no node and no keybase ---
 
 type txState struct {
-	pages    map[string]string
-	balances map[string]int64
-	number   uint64
-	sequence uint64
+	pages      map[string]string
+	balances   map[string]int64
+	validators string
+	number     uint64
+	sequence   uint64
 }
 
 func (s *txState) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -190,6 +191,12 @@ func (s *txState) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"node_info": map[string]any{"network": "fork"},
 			"sync_info": map[string]any{"latest_block_height": "10"},
 		}
+	case "validators":
+		v := stateFields(s.validators)
+		if v == nil {
+			v = []map[string]any{}
+		}
+		result = map[string]any{"validators": v}
 	case "abci_query":
 		data, _ := base64.StdEncoding.DecodeString(req.Params["data"])
 		var out string
@@ -209,6 +216,19 @@ func (s *txState) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"result": result})
 }
 
+// stateFields turns "g1old 60" style lines into the RPC's validator objects.
+func stateFields(spec string) []map[string]any {
+	var out []map[string]any
+	for _, l := range strings.Split(spec, "\n") {
+		f := strings.Fields(l)
+		if len(f) != 2 {
+			continue
+		}
+		out = append(out, map[string]any{"address": f[0], "voting_power": f[1]})
+	}
+	return out
+}
+
 type fakeFork struct {
 	url            string
 	resets, starts int
@@ -225,13 +245,14 @@ type fakeSigner struct {
 	addr             string
 	fail             bool
 	err              string
+	effect           func(*txState) // what the tx does to the fake chain
 	number, sequence uint64
 	txs              [][]byte
 }
 
 func (f *fakeSigner) Address(name string) (string, error) {
-	if name != "fs1" {
-		return "", fmt.Errorf("no key %q", name)
+	if name == "" {
+		return "", fmt.Errorf("no key")
 	}
 	return f.addr, nil
 }
@@ -259,6 +280,12 @@ func (f *fakeSigner) SignAndBroadcast(name, file string, number, sequence uint64
 	if err := json.Unmarshal(raw, &tx); err != nil {
 		return fork.TxResult{}, err
 	}
+	if f.effect != nil {
+		f.effect(f.state)
+		// height 0: the scripted effect models the state change only, so the
+		// next-block wait does not spin on this fake's fixed height.
+		return fork.TxResult{OK: true, GasUsed: 42}, nil
+	}
 	send := ugnot(tx.Msg[0].Send)
 	f.state.balances[f.addr] -= send + ugnot(tx.Fee.GasFee)
 	f.state.balances[testRealmAddr] += send
@@ -278,10 +305,11 @@ func ugnot(s string) int64 {
 func newTxRunner(t *testing.T, signer *fakeSigner) (*TxRunner, *fakeFork, *txState) {
 	t.Helper()
 	state := &txState{
-		pages:    map[string]string{testRealm + ":": "# Reaper\n\nEmpty.\n"},
-		balances: map[string]int64{testSigner: 1000, testRealmAddr: 0},
-		number:   7,
-		sequence: 3,
+		pages:      map[string]string{testRealm + ":": "# Reaper\n\nEmpty.\n"},
+		balances:   map[string]int64{testSigner: 1000, testRealmAddr: 0},
+		validators: "g1old 60\n",
+		number:     7,
+		sequence:   3,
 	}
 	srv := httptest.NewServer(state)
 	t.Cleanup(srv.Close)
@@ -332,7 +360,7 @@ func TestTxRunnerEndToEnd(t *testing.T) {
 		t.Fatalf("state not updated: %d", state.balances[testSigner])
 	}
 	md := n.Markdown()
-	for _, want := range []string{"you (fs1)", testSigner, "Signed on the fork as a stand-in", "-542", "note 1 by " + testSigner} {
+	for _, want := range []string{"stand-in key fs1", testSigner, "Signed on the fork as a stand-in", "-542", "note 1 by " + testSigner} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown missing %q:\n%s", want, md)
 		}
@@ -361,5 +389,109 @@ func TestTxRunnerNoSigner(t *testing.T) {
 	r := &TxRunner{Node: &fakeFork{}, Keys: &fakeSigner{}, Rules: nil}
 	if _, _, err := r.Tx("x", []byte(testTx)); err == nil {
 		t.Fatal("signed without a key")
+	}
+}
+
+// S7: a -msg-call that executes a proposal must watch what a proposal preview
+// watches (the consensus validator set and the member store) and must not call
+// a "succeeded but GovDAO did nothing" transaction a clean success.
+func TestTxRunnerExecuteProposalSeesValidatorsAndStatus(t *testing.T) {
+	signer := &fakeSigner{}
+	r, _, state := newTxRunner(t, signer)
+	state.validators = "g1old 60\n"
+	state.pages["gno.land/r/gov/dao:5"] = "### Stats\n\n- **Proposal is open for votes**\n"
+	signer.effect = func(s *txState) {
+		// ExecuteProposal returns false: the tx succeeds, the validator set is
+		// untouched and the proposal stays open.
+	}
+	raw, err := CallTx("gno.land/r/gov/dao,ExecuteProposal,5", "", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, _, err := r.Tx("execute #5", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.Outcome.Success {
+		t.Fatalf("a no-op ExecuteProposal reported success: %+v", n.Outcome)
+	}
+	if !strings.Contains(n.Outcome.Error, "still open for votes") {
+		t.Fatalf("outcome %+v", n.Outcome)
+	}
+	// A real execution changes the validator set, and the note shows it.
+	state.pages["gno.land/r/gov/dao:5"] = "### Stats\n\n- **PROPOSAL HAS BEEN ACCEPTED**\n"
+	signer.effect = func(s *txState) {
+		s.validators = "g1old 1\n"
+	}
+	n, _, err = r.Tx("execute #5", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !n.Outcome.Success {
+		t.Fatalf("an executed proposal failed: %+v", n.Outcome)
+	}
+	var diff bool
+	for _, p := range n.Pages {
+		if p.Key == ValidatorsKey && strings.Contains(p.Unified, "+ g1old power 1") {
+			diff = true
+		}
+	}
+	if !diff {
+		t.Fatalf("validator change missing from the note:\n%s", n.Markdown())
+	}
+}
+
+// S7: the tx snapshot scope must be the proposal preview's: the consensus
+// validator set, the member store's public page and the page of any proposal
+// the transaction executes. These are not renders of the call target, so the
+// touch plan alone never names them.
+func TestTxPagesCoverProposalScope(t *testing.T) {
+	msgs := []touch.Msg{{Type: "call", PkgPath: "gno.land/r/gov/dao", Func: "ExecuteProposal", Args: []string{"5"}}}
+	pages := txPages(touch.For(msgs).Pages, msgs)
+	want := map[string]bool{ValidatorsKey: false, memberStorePg: false, "gno.land/r/gov/dao:5": false}
+	for _, p := range pages {
+		if _, ok := want[p]; ok {
+			want[p] = true
+		}
+	}
+	for k, ok := range want {
+		if !ok {
+			t.Fatalf("scope misses %q: %v", k, pages)
+		}
+	}
+	// A plain call does not get a proposal page invented for it.
+	if got := txPages([]string{"x:"}, []touch.Msg{{Type: "call", PkgPath: testRealm, Func: "Post"}}); len(got) != 3 {
+		t.Fatalf("plain call pages %v", got)
+	}
+}
+
+// S7: -warm must work for -tx as it does for -proposal: the pre-started node is
+// used as is, with no reset and no start.
+func TestTxRunnerWarmSkipsNodeLifecycle(t *testing.T) {
+	signer := &fakeSigner{}
+	state := &txState{
+		pages:      map[string]string{testRealm + ":": "# Reaper\n\nEmpty.\n"},
+		balances:   map[string]int64{testSigner: 1000},
+		validators: "g1old 60\n",
+		number:     7,
+		sequence:   3,
+	}
+	srv := httptest.NewServer(state)
+	t.Cleanup(srv.Close)
+	signer.state, signer.addr = state, testSigner
+	r := &TxRunner{
+		Node: nil, // any Reset/Start would panic
+		Warm: fakeWarm{url: srv.URL, remote: strings.TrimPrefix(srv.URL, "http://")},
+		Keys: signer, Signer: "fsuser", Settle: time.Millisecond,
+	}
+	_, tm, err := r.Tx("Post a note", []byte(testTx))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tm.Warm || tm.Reset != 0 || tm.NodeUp != 0 {
+		t.Fatalf("warm timings not reported: %+v", tm)
+	}
+	if !strings.Contains(tm.TxString(), "warm") {
+		t.Fatalf("timings string does not say warm: %s", tm.TxString())
 	}
 }
