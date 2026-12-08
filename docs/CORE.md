@@ -72,3 +72,40 @@ On-chain parts (after the core works): `p/.../pagediff` (line diff of two page o
 - Full run (base replayed through 1,910,636, head 1,910,654): 775/778 predicted; exactly right 52/775 (6.7%); right outcome 608/775 (78.5%); every "will fail" call right (608/608), 167 said pass but failed, 0 said fail but passed. Skips: `code-bearing` 1, `session` 1, `pre-execution` 1 (vesting account: 5,241 ugnot at genesis vs 72,208 at head, fee 181,470). 49 s failed + 2 s govdao, node up 20 s. Write-up: `docs/backtest-results.md`.
 - `internal/backtest`: `Result.UnmarshalJSON` reads `govdao.jsonl` (`tx_hash` + nested `result`) so both corpora score with one command (govdao: 1/48 exact, 21 `code-bearing` skips — T1 is swapped and proposals 1–30 are already executed at head). Class normalisation strips digits inside words, so the 36 bid txs are one class, not 36.
 - `scripts/test-all.sh` passes.
+
+### 2026-12-08 (claims sub-agent)
+
+- **B2 (backtest claims).** `scripts/success_control.py` builds
+  `data/corpus/succeeded.jsonl`: a stratified sample of successful mainnet txs
+  matching `failed.jsonl` by message-type tuple, first realm and height bands,
+  via the read-only tx-indexer. `backtest.Compare` now reports a will-fail
+  confusion matrix (precision, recall, false-alarm rate) and marks errors the
+  fork creates by construction (`deadline-passed-at-head`,
+  `realm-state-not-replayed`, `govdao-member-swap`) as abstentions instead of
+  skill. Unit tests cover the classifier, matrix, artifact exclusion and the
+  empty-corpus case. `docs/backtest-results.md` rewritten: the defensible
+  headline is 49/775 exactly right (6.3%) on the archived predictions; 453 of
+  608 "right outcome" are artifacts, leaving 155 judged (49 exact, 31.6%).
+  Precision and the false-alarm rate are explicitly pending a control run;
+  exact rerun commands are in the doc. No node was started.
+- **B3 (red team).** `docs/redteam-result.md` and `testdata/redteam/README.md`
+  rewritten: the disguised proposal reverts on today's chain (the
+  `ExecuteProposal` tx panics; it is not a GovDAO `DENIED` vote); the old
+  "succeeds" run required an authority-granting upgrade, which is itself the
+  attack and runs before the "before" snapshot. The right demo is to preview
+  that grant as the target; the B1 gap (`AllowedDAOs` not snapshotted) is
+  stated, so no false flag claim is made.
+- **S5 (member swap).** Every proposal note now carries a "Fork artifacts"
+  section: T1 is local keys, a proposal naming a real member can fail with
+  `member not found`, and tier powers / YES% are fork values.
+- **S9 (watcher staleness).** Watcher reports record the fork base height,
+  mainnet head and lag; markdown prints them and warns above
+  `StaleAfterBlocks` (1,000). A mainnet height read failure is logged and the
+  pass continues. Unit tests for the heights, the warning and the offline path.
+- **Nits.** An unreadable proposal page after execution is now "unknown", not
+  success; the dead new-packages line/rule and never-filled
+  `Snapshot.Packages` are removed; the note's realm line says it comes from
+  events (or imports when there are none); README and example-note caveats
+  updated.
+- `go vet ./...` and `go test -race ./...` pass. `scripts/fork.sh` and
+  `scripts/predict-run.sh` untouched; no push.

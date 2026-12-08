@@ -9,6 +9,7 @@ Two corpora (see `docs/corpus.md`):
 | corpus | what | how it is used |
 |---|---|---|
 | `data/corpus/failed.jsonl` | 778 transactions that failed on mainnet (hash, height, per-block index, error, gas used) | prediction target |
+| `data/corpus/succeeded.jsonl` | a stratified sample of successful mainnet transactions, same message types, realms and height range | control: supplies the "mainnet passed" column of the confusion matrix |
 | `data/corpus/govdao.jsonl` | 69 GovDAO transactions, with the export file/line of each body | prediction target, mostly skipped (see below) |
 
 The scorer already exists: `foresight backtest -truth A -pred B` prints the hit
@@ -138,12 +139,18 @@ Then score:
 ```sh
 foresight backtest \
   -truth data/corpus/failed.jsonl \
+  -truth data/corpus/succeeded.jsonl \
   -pred data/backtest/failed.preds.jsonl \
+  -pred data/backtest/succeeded.preds.jsonl \
   -skipped data/backtest/failed.preds.jsonl.skipped.jsonl
 ```
 
-The output is the hit-rate table plus a **Not predicted** table grouped by skip
-reason and by what mainnet actually said.
+`-truth` and `-pred` are repeatable, so the failed and success-control corpora
+are scored in one confusion matrix. Scoring a failures-only truth is what the
+first version did: it makes "will fail" precision 100% by construction, because
+there is no row of transactions that passed. The output is the matrix, the
+artifact table, the per-class table and a **Not predicted** table grouped by
+skip reason and by what mainnet actually said.
 
 ## 3. Prediction format
 
@@ -261,6 +268,13 @@ re-runs the proposal body from a local GovDAO member key (`foresight preview`,
 `internal/preview`): that answers "would this proposal body do what its author
 intended on this fork", not "did this exact signed transaction succeed".
 
+The member store is a fork artifact too: every real T1 member was replaced by
+a local test key, so a historical vote by a real member fails with
+`member not found` no matter what it said on mainnet, and a proposal that
+targets a real member previews as a failure. Proposal notes now state this in
+a "Fork artifacts" section (review S5); do not read those failures as a
+judgement about the proposal.
+
 It can still be scored with the same command, without a conversion step:
 `backtest.Result` reads the nested `result{success,error}` and `tx_hash` of
 `govdao.jsonl`. On the backtest base that gives 48/69 predicted (21
@@ -270,34 +284,49 @@ proposals 1–30 are already voted on at head. See `docs/backtest-results.md`.
 ## 6. Measuring honestly
 
 The headline "X of N" is meaningless without its denominator. The backtest
-prints three things, and the report should publish all three:
+prints four things, and the report should publish all four:
 
-1. **Exact hit rate** — outcome and error class match. Per-class rows are
-   already in the table (`out-of-gas`, `vesting-locked`, ...), and that is where
-   the fidelity story lives.
-2. **Outcome-only hit rate** — right about pass/fail, possibly the wrong error.
-3. **Not predicted** — the skip table, by reason and by mainnet's class. These
+1. **The will-fail confusion matrix** — true/false positives and negatives, with
+   precision (of the transactions we said would fail, how many did), recall (of
+   the failures, how many we caught) and the false-alarm rate over successful
+   transactions. A failed corpus alone cannot produce this: "always say fail"
+   scores 100%. The control corpus (`data/corpus/succeeded.jsonl`, built by
+   `scripts/success_control.py`) supplies the "mainnet passed" column.
+2. **Fork artifacts, separately** — a prediction whose failure is produced by
+   the fork rather than by the transaction. These sit in the matrix but are
+   removed from the skill numbers, because a fork that has no pools will always
+   say `no such pool`.
+3. **Exact hit rate** — outcome and error class match. Per-class rows show
+   `Right`, `Artifact` and `Total`, and that is where the fidelity story lives.
+4. **Not predicted** — the skip table, by reason and by mainnet's class. These
    transactions are excluded from both rates. Counting them as "would have
    caught it" would inflate the score, so they never enter `preds.jsonl`.
 
-Rules for reading a run:
+### 6.1 The artifact list is fixed before the run
+
+`backtest.Artifact` classifies an error against this list. It is evidence-based
+and written down before looking at a score, so a class cannot be excused after
+the fact:
+
+| kind | matched errors | why it is not skill |
+|---|---|---|
+| `deadline-passed-at-head` | `transaction expired`, `deadline` | the fork's block time is the run time, so a future deadline at the transaction's height is past at head |
+| `realm-state-not-replayed` | `no such`, `does not exist`, `call Init first`, `expected poolPath`, `requested data not found`, `unknown import path`, `unknown package`, `unknown realm` | the slim replay keeps governance and drops other realm calls, so pools, positions, pad and game state are genesis-era or absent |
+| `govdao-member-swap` | `member not found` | every real T1 member was withdrawn and replaced with the local test keys, so an old vote by a real member fails by construction (docs/review-opus.md S5) |
+
+Anything else is treated as a real judgement, even when it is wrong. An
+artifact prediction is an **abstention** in the skill numbers: it is removed
+from the numerator, and a false alarm still counts in the denominator, so
+excluding artifacts can only lower precision.
+
+### 6.2 Reading a run
 
 - Publish the **fork height** (every prediction records it) and the corpus
   height range. The gap is the main uncertainty.
-- Judge a class only if it is not in the known-unfair list. The list is
-  evidence-based and fixed before looking at the score:
-
-  | class | fair at head? | why |
-  |---|---|---|
-  | `panic:access restricted: ...` | mostly | authorization rarely depends on balances, but moderator lists can change |
-  | `panic:[GNOSWAP-ROUTER-*] transaction expired` | no | fork time is now, not the tx time |
-  | `vesting-locked` | no | the lock schedule has advanced |
-  | `insufficient-coins` | no | balances at head |
-  | `storage-deposit` | no | deposit price and storage size at head |
-  | `nothing revealed` | no | commit/reveal round state |
-  | `out-of-gas` | partly | gas is close to the limit; state changes flip near-misses |
-  | gnoswap pool/position errors | no | pool state at head |
-
+- Publish the artifact count next to the matrix. A "right outcome" number that
+  is mostly artifacts is not a result.
+- Judge a class only if it is not in the artifact list above. The list is
+  evidence-based and fixed before looking at the score.
 - For a fair comparison, rebuild the fork with `scripts/fork.sh --full` and
   report the result for the **last** slice of the corpus (transactions close to
   the fork height), or one fork per height epoch if that is affordable. The
@@ -319,15 +348,19 @@ The two access-restricted transactions and the internal-error one matched
 exactly. All five vesting-locked and all four out-of-gas transactions were from
 heights 58k–87k, 1.82M blocks before the fork, and the report above is exactly
 what the limits predict: locks expired (now pass), and near-limit gas flipped.
-This is the case for the age-bucketed reading, not a score for Foresight.
+The 7 "right outcome" calls were not separated into real hits and artifacts;
+the run predates the artifact classifier, so it is an illustration, not a score.
 
 ### The full-corpus run
 
-On 2026-12-07 the whole 778-transaction corpus was predicted on the backtest base
-(775 predicted, 3 skipped, 49 s): exactly right 52/775 (6.7%), right outcome
-608/775 (78.5%), and every "will fail" call was right. Skips by reason,
-per-class rows, the five caught-before-broadcast examples and the unfair-class
-caveats are in `docs/backtest-results.md`.
+On 2026-12-07 the whole 778-transaction corpus was predicted on the backtest
+base (775 predicted, 3 skipped, 49 s). Re-scored with the artifact classifier,
+the defensible numbers are **exactly right 49/775 (6.3%)**, and 453 of the 608
+"right outcome" calls are fork artifacts, leaving 155 failures the fork could
+actually judge (49 exact, 31.6%). There is no success-control prediction yet,
+so precision, recall and the false-alarm rate are pending a rerun. Details, the
+artifact table and the exact rerun commands are in
+`docs/backtest-results.md`.
 
 ## 7. Known gaps
 
@@ -337,5 +370,9 @@ caveats are in `docs/backtest-results.md`.
   still has its body (`/auth.m_create_session`), so it is skipped as `session`
   rather than failing to decode.
 - `failed.jsonl` has one `MsgAddPackage`; it is skipped as `code-bearing`.
+- A failures-only corpus cannot measure a "will fail" claim. Publish precision
+  and the false-alarm rate only from a run that includes
+  `data/corpus/succeeded.jsonl`; `scripts/success_control.py` builds it against
+  the same strata and height range as `failed.jsonl`.
 - Gas is recorded but not scored. A future scorer could compare gas used, but
   the fork's state drift moves gas by design.

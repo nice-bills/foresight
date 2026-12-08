@@ -106,6 +106,17 @@ func TestConfusionMatrix(t *testing.T) {
 	}
 }
 
+func TestEmptyCorpus(t *testing.T) {
+	s := Compare(nil, nil)
+	if s.Judged() != 0 || s.FailPrecision() != 0 || s.FailRecall() != 0 {
+		t.Fatalf("%+v", s)
+	}
+	md := s.Markdown()
+	if !strings.Contains(md, "Judged: 0") || !strings.Contains(md, "Will-fail confusion matrix") {
+		t.Fatalf("%s", md)
+	}
+}
+
 func TestCompare(t *testing.T) {
 	truth := []Result{
 		{Hash: "a", Success: true},

@@ -9,6 +9,7 @@ never committed):
 | `data/corpus/govdao.jsonl` | 69 GovDAO transactions, with full MsgRun bodies, exact heights, hashes and results |
 | `data/corpus/summary.md` | counts, the 21-proposal table, failure stats |
 | `data/corpus/failed.jsonl` | 778 failed mainnet txs with error, log, gas and messages |
+| `data/corpus/succeeded.jsonl` | success-control sample: successful mainnet txs with the same message-type tuples, realms and height bands as `failed.jsonl` |
 | `data/corpus/indexer_govdao.json` | raw indexer answer, cached so `corpus_build.py` reruns offline |
 | `data/tx-exports/` | sparse clone of gnolang/tx-exports (233 MB, mainnet only) |
 
@@ -18,11 +19,12 @@ Regenerate:
 git clone --filter=blob:none --sparse https://github.com/gnolang/tx-exports data/tx-exports
 git -C data/tx-exports sparse-checkout set mainnet.gno.land extractor
 
-python3 scripts/failed_txs.py      # ~10 s, 8 GraphQL pages, writes failed.jsonl
-python3 scripts/corpus_build.py    # ~2 s offline + ~17 s enrichment
+python3 scripts/failed_txs.py        # ~10 s, 8 GraphQL pages, writes failed.jsonl
+python3 scripts/corpus_build.py      # ~2 s offline + ~17 s enrichment
+python3 scripts/success_control.py   # control corpus, ~5 requests/s
 ```
 
-Both scripts are Python 3 standard library only and cap themselves at 5
+All three scripts are Python 3 standard library only and cap themselves at 5
 requests/second against public endpoints.
 
 ## 1. tx-exports (the tx bodies)
@@ -132,6 +134,30 @@ Quirks that cost time, recorded so nobody rediscovers them:
   `/auth.m_create_session` is affected.
 - The indexer lags the chain head slightly (1912027 at the RPC vs 1910636 at
   the end of the export vs 1908255 for the newest failed tx on 2026-11-29).
+
+### 2.1 Success control (`succeeded.jsonl`)
+
+`scripts/success_control.py` samples **successful** transactions so the
+backtest has a "mainnet passed" column. Without it, "always say fail" scores
+100% and precision says nothing.
+
+- A stratum is `(message-type tuple, first realm)`; each failed transaction
+  falls in one. All 55 strata are sampled, so the control has the same message
+  shapes as the target corpus.
+- Each stratum is queried in 8 equal height bands across the failed corpus's
+  range (26,202–1,908,255), so the time spread matches.
+- Per-stratum targets are proportional with a floor of 2 and a cap of 60; the
+  total is topped up to `--target` (default 650).
+- One indexer page (100 rows) per (stratum, band) is used, so a band with more
+  successes is sampled uniformly over its first page in height order. A stratum
+  with no successful transaction records `got 0`; it is never filled from a
+  different stratum.
+- Rows use the same schema as `failed.jsonl` plus `control` and `stratum`, so
+  `foresight predict -corpus data/corpus/succeeded.jsonl` works unchanged.
+
+The coverage table and the limits above are written to
+`data/corpus/succeeded.summary.md` next to the corpus. As with every `data/`
+file, neither is committed; rerun the script to rebuild them.
 
 ## 3. Chain RPC (fallback, no tx_search)
 
