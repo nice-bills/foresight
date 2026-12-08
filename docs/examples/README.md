@@ -29,4 +29,7 @@ wall time is the whole command.
   chain at proposal time — the fork is state after later proposals.
 
 No note contains a page diff caused by the "Valset at height N" line any more;
-see `normalizePage` in `internal/report/normalize.go`.
+see `normalizePage` in `internal/report/normalize.go`. Notes recorded after
+2026-12-08 also carry one line saying member tiers, YES percentages and
+validator powers are the fork copy's values; these three were recorded before
+that line existed and are left as printed.
