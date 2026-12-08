@@ -161,10 +161,21 @@ func (f *flexUint) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Height returns the latest block height and the chain id.
-func (c *Client) Height() (int64, string, error) {
+// NodeStatus is the part of the node's /status that identifies it: the
+// moniker says which process answers, the network is the chain id.
+type NodeStatus struct {
+	ID      string
+	Moniker string
+	Network string
+	Height  int64
+}
+
+// Status returns the node's identity and latest height.
+func (c *Client) Status() (NodeStatus, error) {
 	var r struct {
 		NodeInfo struct {
+			ID      string `json:"id"`
+			Moniker string `json:"moniker"`
 			Network string `json:"network"`
 		} `json:"node_info"`
 		SyncInfo struct {
@@ -172,10 +183,19 @@ func (c *Client) Height() (int64, string, error) {
 		} `json:"sync_info"`
 	}
 	if err := c.call("status", map[string]any{}, &r); err != nil {
-		return 0, "", err
+		return NodeStatus{}, err
 	}
 	h, err := strconv.ParseInt(r.SyncInfo.Height, 10, 64)
-	return h, r.NodeInfo.Network, err
+	if err != nil {
+		return NodeStatus{}, fmt.Errorf("status: latest_block_height %q: %w", r.SyncInfo.Height, err)
+	}
+	return NodeStatus{ID: r.NodeInfo.ID, Moniker: r.NodeInfo.Moniker, Network: r.NodeInfo.Network, Height: h}, nil
+}
+
+// Height returns the latest block height and the chain id.
+func (c *Client) Height() (int64, string, error) {
+	st, err := c.Status()
+	return st.Height, st.Network, err
 }
 
 // Event is one ABCI event from a block's tx results.
