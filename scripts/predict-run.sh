@@ -46,6 +46,12 @@ NPROC="${FSNODE_GOMAXPROCS:-2}"          # predict runs one query at a time
 NODE_WAIT="${FSNODE_NODE_WAIT:-1800}"    # seconds until RPC must answer
 rss() { ps -o rss= -p "$(pgrep -x fsnode | head -1)" 2>/dev/null | awk '{printf "%.0f MiB", $1/1024}'; }
 
+# The predict node shares port 26657 with preview and watch, so hold the same
+# cold claim they take before touching that port. Keyed on the port's lock
+# (.cache/fork/run.lock), not this script's own data dir.
+exec 9>"$F/run.lock"
+flock -w 300 9 || { echo "another foresight run holds $F/run.lock; wait for it to finish" >&2; exit 1; }
+
 # 1. a throw-away copy of the base, one node on it (read-only simulation traffic)
 systemctl --user stop "$UNIT" 2>/dev/null || true
 rm -rf "$RUN"; cp -a --reflink=always "$BASE" "$RUN"

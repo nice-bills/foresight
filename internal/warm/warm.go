@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/nice-bills/foresight/internal/fork"
+	"github.com/nice-bills/foresight/internal/rpc"
 )
 
 // State of one slot, as recorded in slot.json. It is informational: the flock
@@ -53,6 +54,7 @@ type Meta struct {
 	PID     int    `json:"pid,omitempty"`    // node process, display only
 	Height  int64  `json:"height,omitempty"` // height at hand-out, display only
 	Since   string `json:"since,omitempty"`  // RFC3339, display only
+	Base    string `json:"base,omitempty"`   // identity of the base the node was started on
 	Version int    `json:"version"`          // layout version
 }
 
@@ -87,6 +89,17 @@ type Options struct {
 	// then pays the start).
 	SpawnRefill func(slot int) error
 
+	// BaseID identifies the base state a slot was filled from. A slot whose
+	// Base no longer matches is discarded and refilled, so a node started
+	// before `fork.sh --refresh` never serves the old base. Default: the base
+	// directory's mtime (a rebuild replaces the directory).
+	BaseID func() (string, error)
+
+	// Probe verifies that a slot marked Ready still serves the node the pool
+	// started. Default: /status must answer with the slot's moniker. A slot
+	// that fails is stopped and refilled instead of handed to a preview.
+	Probe func(s *Slot) error
+
 	Poll time.Duration // readiness poll, default 250ms
 	Now  func() time.Time
 }
@@ -104,6 +117,40 @@ func (o *Options) setDefaults() {
 	if o.Log == nil {
 		o.Log = func(string, ...any) {}
 	}
+	if o.BaseID == nil {
+		base := o.Base
+		o.BaseID = func() (string, error) {
+			st, err := os.Stat(base)
+			if err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("%d", st.ModTime().UnixNano()), nil
+		}
+	}
+	if o.Probe == nil {
+		o.Probe = probeNode
+	}
+}
+
+// probeNode is the default Probe: the slot must answer /status as the node
+// this pool started for it. slot.json alone is not trusted: a node killed
+// while idle (OOM on a small box) still reads Ready.
+func probeNode(s *Slot) error {
+	c := rpc.New(s.URL())
+	c.HTTP.Timeout = 2 * time.Second
+	st, err := c.Status()
+	if err != nil {
+		return fmt.Errorf("slot %d does not answer: %w", s.ID, err)
+	}
+	if want := s.Moniker(); st.Moniker != want {
+		return fmt.Errorf("slot %d answers as node %q, not %q", s.ID, st.Moniker, want)
+	}
+	if st.Height <= 0 {
+		// A node that answers /status but has no block cannot serve a preview
+		// (a stuck or half-initialised process).
+		return fmt.Errorf("slot %d reports height %d", s.ID, st.Height)
+	}
+	return nil
 }
 
 // Pool is the set of slots.
@@ -146,6 +193,11 @@ func (s *Slot) RunDir() string  { return filepath.Join(s.Pool.slotDir(s.ID), "ru
 func (s *Slot) LogPath() string { return filepath.Join(s.Pool.slotDir(s.ID), "node.log") }
 func (s *Slot) Unit() string    { return fmt.Sprintf("foresight-warm-%d", s.ID) }
 func (s *Slot) RPC() string     { return s.Meta.RPC }
+
+// Moniker is the identity fork.Node gives the unit this slot starts. The
+// probe requires it back from /status, so a foreign node on the slot's port is
+// never handed out.
+func (s *Slot) Moniker() string { return fork.MonikerFor(s.Unit()) }
 
 // URL is the slot node's JSON-RPC endpoint.
 func (s *Slot) URL() string {
@@ -307,6 +359,14 @@ func (p *Pool) tryAcquire() (*Lease, error) {
 			s.unlock()
 			continue
 		}
+		if err := p.slotReady(s); err != nil {
+			// The state file said "ready" but the node is dead or was started
+			// on a different base. Discard it; the claim pass refills below.
+			p.opts.Log("warm: discarding slot %d: %v", s.ID, err)
+			s.stop()
+			s.unlock()
+			continue
+		}
 		s.Meta.State = Busy
 		if err := s.save(); err != nil {
 			s.unlock()
@@ -339,10 +399,25 @@ func (p *Pool) claim() (*Slot, error) {
 	return nil, nil
 }
 
+// slotReady checks a Ready slot before it is handed out: it must have been
+// filled from the current base and its node must still answer as this slot's
+// process. Both checks exist because slot.json is written by a previous
+// process and is not evidence that anything is running.
+func (p *Pool) slotReady(s *Slot) error {
+	id, err := p.opts.BaseID()
+	if err != nil {
+		return fmt.Errorf("base identity: %w", err)
+	}
+	if s.Meta.Base != id {
+		return fmt.Errorf("started on base %q, pool base is %q", s.Meta.Base, id)
+	}
+	return p.opts.Probe(s)
+}
+
 // refillLocked makes slot s ready: stop leftovers, copy the base, start the
 // node. Caller holds the lock; the caller also unlocks it.
 func (p *Pool) refillLocked(ctx context.Context, s *Slot) error {
-	if s.Meta.State == Ready {
+	if s.Meta.State == Ready && p.slotReady(s) == nil {
 		return nil
 	}
 	rpcAddr, _, _ := fork.SlotAddresses(s.ID)
@@ -363,7 +438,13 @@ func (p *Pool) refillLocked(ctx context.Context, s *Slot) error {
 		s.stop()
 		return fmt.Errorf("warm: start slot %d: %w", s.ID, err)
 	}
+	baseID, err := p.opts.BaseID()
+	if err != nil {
+		s.stop()
+		return fmt.Errorf("warm: base identity: %w", err)
+	}
 	s.Meta.State = Ready
+	s.Meta.Base = baseID
 	return s.save()
 }
 
@@ -381,7 +462,7 @@ func (p *Pool) Refill(ctx context.Context, slot int) error {
 		return nil // a lease or another refill owns it; nothing to do
 	}
 	defer s.unlock()
-	if s.Meta.State == Ready {
+	if s.Meta.State == Ready && p.slotReady(s) == nil {
 		return nil
 	}
 	return p.refillLocked(ctx, s)

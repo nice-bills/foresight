@@ -3,6 +3,7 @@ package report
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -51,9 +52,21 @@ type Note struct {
 	Balances []BalanceChange `json:"balances"`
 	NewPkgs  []string        `json:"new_packages,omitempty"`
 	// Labels renames addresses in the rendered note. A preview that runs on
-	// the fork as a stand-in key sets the key's address to "you (fs1)", so
-	// the reader can see whose balance changed without decoding bech32.
+	// the fork as a stand-in key sets the key's address to "stand-in key
+	// fsuser", so the reader can see whose balance changed without decoding
+	// bech32 — and does not mistake it for their own account. A proposal preview
+	// labels its own voter keys ("preview key fs1") the same way.
 	Labels map[string]string `json:"labels,omitempty"`
+	// StandIn marks a run that signed as a local key because the real sender's
+	// key is not available. Markdown then says, in words, what the stand-in
+	// account is and is not.
+	StandIn bool `json:"stand_in,omitempty"`
+	// StandInBalance is the stand-in's ugnot balance before the run.
+	StandInBalance int64 `json:"stand_in_balance,omitempty"`
+	// Fees is, per address, the transaction fee the fork charged the preview
+	// itself to replay the transaction. ExcludeFee takes it out of the Delta
+	// column, so a fee is never reported as the proposal's effect.
+	Fees map[string]int64 `json:"fees,omitempty"`
 }
 
 // Rule inspects a finished note and returns any flags.
@@ -166,6 +179,35 @@ func sortedKeys(m map[string]bool) []string {
 // power 1,000,000 as mainnet's.
 const forkLine = "**Fork copy.** Member tiers, YES percentages and validator powers are the copy's, not mainnet's."
 
+// ExcludeFee removes the replay cost from the balance rows: the fork charged
+// the preview key fee ugnot for the transaction that ran the effect. A row
+// that changed only by that fee disappears; a row that also moved coins keeps
+// the real effect, and the fee is reported in a line below the table.
+func (n *Note) ExcludeFee(addr string, fee int64) {
+	if fee <= 0 {
+		return
+	}
+	kept := n.Balances[:0]
+	adjusted := false
+	for _, c := range n.Balances {
+		if c.Address == addr {
+			adjusted = true
+			c.Delta += fee
+			if c.Delta == 0 {
+				continue // fee-only noise: the transaction itself moved nothing
+			}
+		}
+		kept = append(kept, c)
+	}
+	n.Balances = kept
+	if adjusted {
+		if n.Fees == nil {
+			n.Fees = map[string]int64{}
+		}
+		n.Fees[addr] += fee
+	}
+}
+
 // Markdown renders the note for humans (and for gnoweb).
 func (n *Note) Markdown() string {
 	var b strings.Builder
@@ -196,6 +238,10 @@ func (n *Note) Markdown() string {
 		}
 		b.WriteString("\n")
 	}
+	for _, a := range sortedFeeAddrs(n.Fees) {
+		fmt.Fprintf(&b, "_The Change column for %s excludes the %d ugnot fee the fork charged it to replay the transaction._\n\n",
+			n.displayAddr(a), n.Fees[a])
+	}
 	for _, p := range n.Pages {
 		fmt.Fprintf(&b, "### %s (%s, +%d −%d)\n\n```diff\n%s```\n\n", p.Key, p.Kind, p.Added, p.Removed, p.Unified)
 	}
@@ -220,8 +266,10 @@ func (n *Note) displayAddr(addr string) string {
 
 // standInLine says, in words, whose account the run charged when the chain
 // copy signed with a local key instead of the transaction's original sender.
+// It is deliberately blunt about the stand-in's balance and the slim fork: a
+// note must not suggest the reader's own account was previewed.
 func (n *Note) standInLine() string {
-	if len(n.Labels) == 0 {
+	if !n.StandIn || len(n.Labels) == 0 {
 		return ""
 	}
 	keys := make([]string, 0, len(n.Labels))
@@ -233,6 +281,27 @@ func (n *Note) standInLine() string {
 	for _, a := range keys {
 		parts = append(parts, n.Labels[a]+" `"+a+"`")
 	}
+	balance := "which is not funded on this fork"
+	if n.StandInBalance > 0 {
+		balance = "funded with " + gnotText(n.StandInBalance) + " on this fork"
+	}
 	return "**Signed on the fork as a stand-in.** " + strings.Join(parts, ", ") +
-		" stands in for the transaction's original sender, so its balance change below is what your account would see."
+		" is an ordinary local test account, not the transaction's sender: it has no GovDAO membership and no run-submitter right, and it is " +
+		balance + ". The fork is slim (only governance history is replayed), so membership-, permission- and balance-gated steps can behave differently from mainnet. " +
+		"Its balance change below is what the sender's account would see only if it started from that balance with the same permissions."
+}
+
+// gnotText renders ugnot as GNOT for prose.
+func gnotText(ugnot int64) string {
+	return strconv.FormatFloat(float64(ugnot)/1e6, 'f', -1, 64) + " GNOT"
+}
+
+// sortedFeeAddrs returns the fee map's addresses in a stable order.
+func sortedFeeAddrs(m map[string]int64) []string {
+	out := make([]string, 0, len(m))
+	for a := range m {
+		out = append(out, a)
+	}
+	sort.Strings(out)
+	return out
 }

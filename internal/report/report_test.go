@@ -310,19 +310,42 @@ func TestCRLFOnlyIsNotAPage(t *testing.T) {
 }
 
 // A preview that ran as a stand-in key labels that address in the note, so the
-// reader knows whose balance moved, and says why the address is not theirs.
+// reader knows whose balance moved, and says plainly that the address is an
+// ordinary test account, not theirs (B5).
 func TestStandInLabel(t *testing.T) {
 	const you = "g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul"
 	before := Snapshot{Balances: map[string]map[string]int64{you: {"ugnot": 1000}}}
 	after := Snapshot{Balances: map[string]map[string]int64{you: {"ugnot": 458}}}
 	n := Build("tip", before, after, Outcome{Success: true}, DefaultRules(1))
-	n.Labels = map[string]string{you: "you (fs1)"}
+	n.Labels = map[string]string{you: "stand-in key fsuser"}
+	n.StandIn = true
+	n.StandInBalance = 1000
 	md := n.Markdown()
-	for _, want := range []string{"you (fs1)", you, "Signed on the fork as a stand-in", "-542"} {
+	for _, want := range []string{"stand-in key fsuser", you, "Signed on the fork as a stand-in",
+		"-542", "funded with 0.001 GNOT", "not the transaction's sender",
+		"what the sender's account would see only if"} {
 		if !strings.Contains(md, want) {
 			t.Fatalf("missing %q:\n%s", want, md)
 		}
 	}
+	// The old wording promised the reader their own account was previewed. It
+	// must never come back.
+	if strings.Contains(md, "what your account would see") {
+		t.Fatalf("note still claims to preview the reader's account:\n%s", md)
+	}
+
+	// A proposal note labels its own voter keys without claiming they are the
+	// reader's account, so it gets no stand-in paragraph.
+	n.StandIn = false
+	n.Labels = map[string]string{you: "preview key fs1 (voter, executes)"}
+	md = n.Markdown()
+	if strings.Contains(md, "stand-in") || strings.Contains(md, "your account") {
+		t.Fatalf("proposal labels read as a stand-in:\n%s", md)
+	}
+	if !strings.Contains(md, "preview key fs1 (voter, executes)") {
+		t.Fatalf("proposal label missing:\n%s", md)
+	}
+
 	// Without a label the note renders exactly as before.
 	n.Labels = nil
 	if strings.Contains(n.Markdown(), "stand-in") {
@@ -589,4 +612,42 @@ func itoa(n int64) string {
 		n /= 10
 	}
 	return string(b[i:])
+}
+
+// S6: the fee the fork charges the preview itself is replay cost, not the
+// proposal's effect. A fee-only row disappears; a row that also moved coins
+// keeps the real effect and names the excluded fee.
+func TestExcludeFeeKeepsTheRealEffect(t *testing.T) {
+	const (
+		voter  = "g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul"
+		member = "g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp"
+	)
+	before := Snapshot{Balances: map[string]map[string]int64{voter: {"ugnot": 5_000_000}, member: {"ugnot": 0}}}
+	after := Snapshot{Balances: map[string]map[string]int64{
+		voter:  {"ugnot": 3_999_900}, // paid 100, charged 1 GNOT fee
+		member: {"ugnot": 100},
+	}}
+	n := Build("pay", before, after, Outcome{Success: true}, nil)
+	n.ExcludeFee(voter, 1_000_000)
+	for _, c := range n.Balances {
+		if c.Address == voter && c.Delta != -100 {
+			t.Fatalf("voter delta = %d, want -100 after the fee is removed", c.Delta)
+		}
+	}
+	if got := n.Fees[voter]; got != 1_000_000 {
+		t.Fatalf("fee = %d", got)
+	}
+	if md := n.Markdown(); !strings.Contains(md, "excludes the 1000000 ugnot fee") {
+		t.Fatalf("fee line missing:\n%s", md)
+	}
+
+	// A fee and nothing else: the row goes, so the note does not report the
+	// preview's own cost as a balance change.
+	n = Build("noop", before, Snapshot{Balances: map[string]map[string]int64{
+		voter: {"ugnot": 4_000_000}, member: {"ugnot": 0},
+	}}, Outcome{Success: true}, nil)
+	n.ExcludeFee(voter, 1_000_000)
+	if len(n.Balances) != 0 {
+		t.Fatalf("fee-only row kept: %+v", n.Balances)
+	}
 }

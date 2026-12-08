@@ -65,7 +65,16 @@ const (
 	// must never be empty: a note that says "The transaction fails: " is worse
 	// than one that admits it could not read the reason.
 	noErrorText = "gnokey reported a failure with no readable error"
+
+	// CallFeeUGNOT is the fee every transaction this package sends pays. The
+	// note subtracts it from the preview key's balance change: it is the cost
+	// of replaying the transaction, not part of what the proposal does.
+	CallFeeUGNOT = 1_000_000
 )
+
+// callFee is CallFeeUGNOT in the form gnokey's -gas-fee takes, so the constant
+// and the flag cannot drift apart.
+var callFee = strconv.Itoa(CallFeeUGNOT) + "ugnot"
 
 // ParseGnokey reads gnokey maketx output.
 func ParseGnokey(out string) TxResult {
@@ -194,13 +203,13 @@ func (k Keys) common() []string {
 // Run sends a MsgRun of file from key. The file must have a short simple
 // name (gnokey uses it as the package file name).
 func (k Keys) Run(key, file string) TxResult {
-	args := append([]string{"maketx", "run", "-gas-fee", "1000000ugnot", "-gas-wanted", "200000000"}, k.common()...)
+	args := append([]string{"maketx", "run", "-gas-fee", callFee, "-gas-wanted", "200000000"}, k.common()...)
 	return k.exec(append(args, key, file)...)
 }
 
 // Call sends a MsgCall from key.
 func (k Keys) Call(key, pkg, fn string, args ...string) TxResult {
-	a := []string{"maketx", "call", "-pkgpath", pkg, "-func", fn, "-gas-fee", "1000000ugnot", "-gas-wanted", "200000000"}
+	a := []string{"maketx", "call", "-pkgpath", pkg, "-func", fn, "-gas-fee", callFee, "-gas-wanted", "200000000"}
 	for _, x := range args {
 		a = append(a, "-args", x)
 	}
@@ -279,7 +288,7 @@ func ParseKeyList(out, name string) (string, error) {
 // AddPkg deploys the package in dir at pkgPath from key.
 func (k Keys) AddPkg(key, dir, pkgPath string) TxResult {
 	args := append([]string{"maketx", "addpkg", "-pkgdir", dir, "-pkgpath", pkgPath,
-		"-gas-fee", "1000000ugnot", "-gas-wanted", "200000000"}, k.common()...)
+		"-gas-fee", callFee, "-gas-wanted", "200000000"}, k.common()...)
 	return k.exec(append(args, key)...)
 }
 
@@ -290,7 +299,7 @@ func (k Keys) AddPkg(key, dir, pkgPath string) TxResult {
 func (k Keys) EnablePkg(key, dir, pkgPath string, height int64) TxResult {
 	args := append([]string{"maketx", "enablepkg", "-pkgdir", dir, "-pkgpath", pkgPath,
 		"-pkg-height", strconv.FormatInt(height, 10),
-		"-gas-fee", "1000000ugnot", "-gas-wanted", "300000000"}, k.common()...)
+		"-gas-fee", callFee, "-gas-wanted", "300000000"}, k.common()...)
 	return k.exec(append(args, key)...)
 }
 

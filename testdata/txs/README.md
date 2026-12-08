@@ -12,9 +12,12 @@ them with the fork's local key.
 
 Each file keeps the original `caller` / `from_address`, its `fee`, and its
 `memo`; `signatures` is `null`. At preview time Foresight replaces the sender
-with the local key `fs1` and signs again, so the note's balance rows are what
-that stand-in account would lose or gain. The original address stays in the
-file and in the note's provenance, and the note labels the stand-in `you (fs1)`.
+with the ordinary local stand-in key `fsuser` (`scripts/standin_key.sh`) and
+signs again, so the note's balance rows are what that account would lose or
+gain. `fsuser` is not a GovDAO member and not a run submitter, and the note says
+so, labels it `stand-in key fsuser`, and names its fork balance. The original
+address stays in the file and in the note's provenance. Details:
+`docs/tx-preview.md`.
 
 These are examples, not regressions: run them on a live fork with
 

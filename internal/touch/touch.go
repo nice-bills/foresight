@@ -16,7 +16,9 @@ type Msg struct {
 	Type    string   // "call", "run", "addpkg", "send"
 	Caller  string   // signer / creator / from
 	PkgPath string   // call target, or addpkg path
+	Func    string   // MsgCall function name
 	To      string   // bank send recipient
+	Args    []string // MsgCall arguments (may name a coin recipient)
 	Files   []string // MsgRun / MsgAddPkg source bodies
 }
 
@@ -87,6 +89,17 @@ var AlwaysAddrs = []string{
 
 var importRe = regexp.MustCompile(`"(gno\.land/r/[A-Za-z0-9_./-]+)"`)
 
+// addrRe matches a bech32 account address in a proposal body or a call
+// argument. A treasury payment names its recipient only as such a literal, so
+// without this the recipient's balance row was missing from the note.
+var addrRe = regexp.MustCompile(`\bg1[a-z0-9]{38}\b`)
+
+// Addresses returns the account addresses named in Gno source or in call
+// arguments.
+func Addresses(s string) []string {
+	return addrRe.FindAllString(s, -1)
+}
+
 // Imports returns realm paths imported (or quoted) by Gno source.
 func Imports(src string) []string {
 	var out []string
@@ -141,6 +154,11 @@ func For(msgs []Msg) Plan {
 		if m.To != "" {
 			addrs[m.To] = true
 		}
+		for _, a := range m.Args {
+			for _, x := range Addresses(a) {
+				addrs[x] = true
+			}
+		}
 		addRealm(m.PkgPath)
 		if m.Type == "addpkg" && m.PkgPath != "" {
 			pkgs[m.PkgPath] = true
@@ -148,6 +166,11 @@ func For(msgs []Msg) Plan {
 		for _, f := range m.Files {
 			for _, r := range Imports(f) {
 				addRealm(r)
+			}
+			// A coin recipient named in the body (e.g. a treasury payment to
+			// a member) is part of the effect, so snapshot its balances.
+			for _, x := range Addresses(f) {
+				addrs[x] = true
 			}
 		}
 	}

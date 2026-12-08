@@ -2,6 +2,7 @@ package preview
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -18,12 +19,7 @@ import (
 
 // ForkNode is the part of fork.Node an ordinary-transaction preview drives:
 // a throw-away chain copy, and the RPC address it answers on.
-type ForkNode interface {
-	Reset() error
-	Start(timeout time.Duration) error
-	Stop()
-	RPCURL() string
-}
+type ForkNode = Node
 
 // ForkSigner is the local keybase. The key stands in for the transaction's
 // original sender: on a chain copy there is no way to hold that person's key.
@@ -36,13 +32,19 @@ type ForkSigner interface {
 // fresh fork copy and writes the same fiscal note a proposal gets.
 type TxRunner struct {
 	Node   ForkNode
+	Warm   WarmNode // optional pre-started node; replaces Reset+Start
 	Keys   ForkSigner
-	Signer string // local key name; "fs1" in the CLI
+	Signer string // local key name; "fsuser" in the CLI
 	Rules  []report.Rule
 	Log    func(format string, a ...any)
 	// Settle is the wait between broadcast and the "after" snapshot, for
 	// end-of-block work that a read at the next height must see. Default 2.5s.
 	Settle time.Duration
+	// LockWait is how long a cold run waits for the shared cold-node lock.
+	// Zero means ColdLockWait.
+	LockWait time.Duration
+	// NodeConfig is applied to the fresh copy after Reset (cold path only).
+	NodeConfig *fork.NodeConfig
 }
 
 const (
@@ -52,6 +54,12 @@ const (
 	// chain's block gas price, 1 ugnot per 1000 gas, so CheckTx accepts it.
 	DefaultGasWanted = 20_000_000
 	DefaultGasFee    = "20000ugnot"
+
+	// DefaultSigner is an ordinary local test account: not a GovDAO member and
+	// not a run submitter on the fork, so a membership- or permission-gated step
+	// fails here the way it would for a stranger, not the way it would for fs1
+	// (a swapped-in T1 member with 1M GNOT). See docs/tx-preview.md.
+	DefaultSigner = "fsuser"
 )
 
 // TxSpec is one transaction prepared to run on the fork: the original sender
@@ -211,12 +219,19 @@ func CallTx(spec, send string, gasWanted int64, gasFee string) ([]byte, error) {
 	})
 }
 
-// Tx previews raw and returns the note. The signer's balance is labelled as
-// "you" because LoadTx made it the account the transaction charges.
+// Tx previews raw and returns the note. It is TxCtx without cancellation.
 func (r *TxRunner) Tx(title string, raw []byte) (*report.Note, Timings, error) {
+	return r.TxCtx(context.Background(), title, raw)
+}
+
+// TxCtx is Tx with cancellation: SIGINT/SIGTERM cancels ctx and the node this
+// run started is stopped instead of being left behind. It runs the same cold
+// path a proposal preview does (shared lock, own-node check) and, optionally,
+// a pre-started warm node.
+func (r *TxRunner) TxCtx(ctx context.Context, title string, raw []byte) (*report.Note, Timings, error) {
 	var tm Timings
-	start := time.Now()
-	lap := func(d *float64) { *d = time.Since(start).Seconds() }
+	tm.start()
+	lap := tm.lap
 
 	if r.Signer == "" {
 		return nil, tm, fmt.Errorf("no signer key")
@@ -233,29 +248,45 @@ func (r *TxRunner) Tx(title string, raw []byte) (*report.Note, Timings, error) {
 	r.logf("preview: %d message(s) from %s, signed on the fork as %s (%s)",
 		len(spec.Msgs), sendersText(spec.Senders), r.Signer, signer)
 
-	if err := r.Node.Reset(); err != nil {
+	var c *rpc.Client
+	if r.Warm != nil {
+		// The lease owner stops the node after we return.
+		tm.Warm = true
+		c = rpc.New(r.Warm.URL())
+	} else {
+		var cleanup func()
+		c, cleanup, err = setupCold(ctx, r.Node, r.NodeConfig, r.LockWait, 90*time.Second, &tm)
+		if err != nil {
+			return nil, tm, err
+		}
+		defer cleanup()
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, tm, err
 	}
-	lap(&tm.Reset)
-	if err := r.Node.Start(90 * time.Second); err != nil {
-		return nil, tm, err
-	}
-	defer r.Node.Stop()
-	lap(&tm.NodeUp)
 
-	c := rpc.New(r.Node.RPCURL())
 	number, sequence, err := c.Account(signer)
 	if err != nil {
+		if strings.Contains(err.Error(), "is not on this chain") {
+			// The key exists in the keybase but the base's genesis predates
+			// it. Say what to do instead of failing with a bare account error.
+			return nil, tm, fmt.Errorf("the stand-in key %s (%s) has no account on this fork: fund it in genesis "+
+				"(scripts/standin_key.sh, then scripts/fork.sh --refresh; see docs/tx-preview.md)", r.Signer, signer)
+		}
 		return nil, tm, fmt.Errorf("account %s on the fork: %w", signer, err)
 	}
-	file, cleanup, err := tempTx(spec.Raw)
+	file, cleanupTx, err := tempTx(spec.Raw)
 	if err != nil {
 		return nil, tm, err
 	}
-	defer cleanup()
+	defer cleanupTx()
 
 	plan := touch.For(spec.Msgs)
-	before, err := Snapshot(c, plan.Pages, plan.Addrs)
+	// The same governance scope a proposal preview watches. A plain realm call
+	// pays one extra query; an ExecuteProposal needs it, because the validator
+	// set and the member store are not renders of the call target.
+	pages := txPages(plan.Pages, spec.Msgs)
+	before, err := Snapshot(c, pages, plan.Addrs)
 	if err != nil {
 		return nil, tm, fmt.Errorf("before: %w", err)
 	}
@@ -266,8 +297,10 @@ func (r *TxRunner) Tx(title string, raw []byte) (*report.Note, Timings, error) {
 	}
 	r.logf("broadcast as %s: ok=%v gas=%d", r.Signer, res.OK, res.GasUsed)
 	lap(&tm.Setup)
-	r.settle()
-	after, err := Snapshot(c, plan.Pages, plan.Addrs)
+	// The validator set is updated at the end of the block: a snapshot taken in
+	// the transaction's own block would miss it.
+	waitCommitted(c, res.Height, r.Settle)
+	after, err := Snapshot(c, pages, plan.Addrs)
 	if err != nil {
 		return nil, tm, fmt.Errorf("after: %w", err)
 	}
@@ -282,17 +315,63 @@ func (r *TxRunner) Tx(title string, raw []byte) (*report.Note, Timings, error) {
 		out.Events = append(out.Events, report.Event{Type: e.Type, PkgPath: e.PkgPath, Attrs: attrsOf(e)})
 	}
 	n := report.Build(title, before, after, out, r.Rules)
-	n.Labels = map[string]string{signer: "you (" + r.Signer + ")"}
+	// A call that executes a proposal can "succeed" while GovDAO does nothing
+	// (ExecuteProposal returns false). Read the proposal page, as the proposal
+	// preview does, so the note does not call that a clean success.
+	applyProposalStatus(n, after, executeProposalIDs(spec.Msgs))
+
+	// The key is a stand-in, not the reader's account: say what it is.
+	n.Labels = map[string]string{signer: "stand-in key " + r.Signer}
+	n.StandIn = true
+	n.StandInBalance = before.Balances[signer]["ugnot"]
 	lap(&tm.Total)
 	return n, tm, nil
 }
 
-func (r *TxRunner) settle() {
-	d := r.Settle
-	if d == 0 {
-		d = 2500 * time.Millisecond
+// txPages is the snapshot scope for an ordinary transaction: the touch plan
+// plus the two governance pages that are not realm renders (the consensus
+// validator set, the member store's public page) and the page of any proposal
+// the transaction executes.
+func txPages(plan []string, msgs []touch.Msg) []string {
+	pages := append(append([]string{}, plan...), ValidatorsKey, memberStorePg)
+	for _, id := range executeProposalIDs(msgs) {
+		pages = append(pages, "gno.land/r/gov/dao:"+id)
 	}
-	time.Sleep(d)
+	return dedup(pages)
+}
+
+// executeProposalIDs returns the proposal ids a MsgCall executes.
+func executeProposalIDs(msgs []touch.Msg) []string {
+	var out []string
+	for _, m := range msgs {
+		if m.PkgPath == daoPkgPath && m.Func == "ExecuteProposal" && len(m.Args) > 0 && m.Args[0] != "" {
+			out = append(out, m.Args[0])
+		}
+	}
+	return out
+}
+
+// applyProposalStatus turns "the transaction succeeded but GovDAO did nothing"
+// into a failure with the reason, reading the proposal page the way the
+// proposal preview does.
+func applyProposalStatus(n *report.Note, after report.Snapshot, ids []string) {
+	if !n.Outcome.Success {
+		return
+	}
+	for _, id := range ids {
+		switch st, why := proposalStatus(after.Pages["gno.land/r/gov/dao:"+id]); st {
+		case "DENIED":
+			n.Outcome.Success = false
+			n.Outcome.Error = "the proposal was not executed: GovDAO marked it DENIED" + why
+			return
+		case "OPEN":
+			n.Outcome.Success = false
+			n.Outcome.Error = "the proposal was not executed: it is still open for votes"
+			return
+		case "ACCEPTED", "EXECUTED":
+			// executed: nothing to correct
+		}
+	}
 }
 
 func (r *TxRunner) logf(f string, a ...any) {

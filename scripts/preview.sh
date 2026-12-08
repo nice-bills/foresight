@@ -4,6 +4,10 @@
 #   scripts/preview.sh --proposal body.gno [--title T] [--page pkg:path]... [--addr g1..]...
 #   scripts/preview.sh --tx body.gno       [--title T] ...      (plain MsgRun from local key fs1)
 #
+# For an arbitrary unsigned MsgCall/MsgSend (and the ordinary, non-member
+# stand-in key fsuser), use `foresight preview -tx|-msg-call` instead: this
+# script's --tx mode signs as fs1, which is a GovDAO T1 member on the fork.
+#
 # --proposal: body.gno is a MsgRun that CREATES the proposal (e.g. a body from data/corpus/govdao.jsonl).
 #             Then the 3 local T1 keys vote YES and fs1 executes it.
 # Output: note markdown on stdout; before/after JSON + timings in .cache/preview/<stamp>/.
@@ -24,6 +28,13 @@ while [ $# -gt 0 ]; do case "$1" in
   *) echo "unknown arg $1" >&2; exit 2;; esac; done
 [ -n "$MODE" ] && [ -f "$BODY" ] || { sed -n 2,10p "$0"; exit 2; }
 [ -d "$F/base" ] || { echo "no $F/base: run scripts/fork.sh first" >&2; exit 1; }
+
+# One cold node at a time: port 26657 and the foresight-preview unit are shared
+# with `foresight preview`, `foresight watch` and predict-run.sh. The flock is
+# the same claim the Go preview takes (.cache/fork/run.lock), so a shell preview
+# and a Go preview can never Reset each other's node mid-run.
+exec 9>"$F/run.lock"
+flock -w 300 9 || { echo "another foresight run holds $F/run.lock; wait for it to finish" >&2; exit 1; }
 
 now() { date +%s%N; }
 T0=$(now); declare -A T

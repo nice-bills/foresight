@@ -103,3 +103,23 @@ func TestSlotAddresses(t *testing.T) {
 		t.Fatalf("%s %s", rpc, p2p)
 	}
 }
+
+// B4: the node identity is the moniker /status reports. Start writes it into
+// the working copy so "the port answers" can be told apart from "my node
+// answers".
+func TestPatchConfigMoniker(t *testing.T) {
+	src := "moniker = \"bills\"\n\n[rpc]\nladdr = \"tcp://127.0.0.1:26657\"\n\n[p2p]\nladdr = \"tcp://0.0.0.0:26656\"\n"
+	out, err := PatchConfig([]byte(src), NodeConfig{Moniker: "foresight-warm-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `moniker = "foresight-warm-1"`) {
+		t.Fatalf("moniker not written:\n%s", out)
+	}
+	// No moniker key: the config is not the one this node expects, so refuse
+	// rather than start a node whose identity cannot be checked.
+	if _, err := PatchConfig([]byte("[rpc]\nladdr = \"x\"\n"), NodeConfig{Moniker: "m"}); err == nil ||
+		!strings.Contains(err.Error(), "moniker") {
+		t.Fatalf("missing moniker key: %v", err)
+	}
+}

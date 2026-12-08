@@ -1,8 +1,10 @@
 package preview
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -683,8 +685,10 @@ func TestNodeStartFailure(t *testing.T) {
 	if _, _, err := s.run.Proposal("x", bodyFile(t)); err == nil || !strings.Contains(err.Error(), "did not start") {
 		t.Fatalf("%v", err)
 	}
-	if s.node.stops != 0 {
-		t.Fatal("a node that never started must not be stopped")
+	// Start failed after systemd-run launched the unit: the run must stop it
+	// rather than leave a half-started ~2GB node behind (S12).
+	if s.node.stops == 0 {
+		t.Fatal("a failed start must still stop the unit it may have launched")
 	}
 }
 
@@ -751,11 +755,60 @@ func TestHelpers(t *testing.T) {
 	}
 }
 
-func TestWithoutOwnKeys(t *testing.T) {
+// S6: a payout to one of the preview's own keys (the fork's GovDAO members)
+// must appear, labelled, and the preview key's fee must not read as the
+// proposal's effect. The body names the recipient only as a g1 literal, the
+// way a treasury payment does.
+func TestProposalKeepsOwnKeyRecipientAndFee(t *testing.T) {
 	s := newRunState(t)
-	got := s.run.withoutOwnKeys([]string{"g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul", "g1other"})
-	if len(got) != 1 || got[0] != "g1other" {
-		t.Fatalf("%v", got)
+	const fs2Addr = "g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp"
+	const fs1Addr = "g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul"
+	body := filepath.Join(t.TempDir(), "pay.gno")
+	src := "package main\n\nfunc main(cur realm) {\n\t// pay " + fs2Addr + " from the treasury\n}\n"
+	if err := os.WriteFile(body, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.chain.balances[fs2Addr] = "1000ugnot"
+	s.chain.balances[fs1Addr] = "5000000ugnot"
+	inner := s.keys.call
+	s.keys.call = func(key, pkg, fn string, args ...string) fork.TxResult {
+		res := inner(key, pkg, fn, args...)
+		if fn != "ExecuteProposal" {
+			return res
+		}
+		// The proposal pays fs2 100 ugnot; the chain charges the executor the
+		// preview fee, which is not part of the effect.
+		s.chain.balances[fs2Addr] = "1100ugnot"
+		s.chain.balances[fs1Addr] = "4000000ugnot"
+		return res
+	}
+	n, _, err := s.run.Proposal("pay", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fs2, fs1 *report.BalanceChange
+	for i := range n.Balances {
+		switch n.Balances[i].Address {
+		case fs2Addr:
+			fs2 = &n.Balances[i]
+		case fs1Addr:
+			fs1 = &n.Balances[i]
+		}
+	}
+	if fs2 == nil || fs2.Delta != 100 {
+		t.Fatalf("the recipient's row is missing or wrong: %+v", n.Balances)
+	}
+	if fs1 != nil {
+		t.Fatalf("a fee-only row for the preview key must be dropped: %+v", *fs1)
+	}
+	if got := n.Fees[fs1Addr]; got != fork.CallFeeUGNOT {
+		t.Fatalf("fee not reported: %v", n.Fees)
+	}
+	md := n.Markdown()
+	for _, want := range []string{"preview key fs2 (voter)", "excludes the 1000000 ugnot fee"} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("note lacks %q:\n%s", want, md)
+		}
 	}
 }
 
@@ -783,5 +836,23 @@ func TestSetupProposalCreationFails(t *testing.T) {
 	s.run.SetupProposals = []string{bodyFile(t)}
 	if _, _, err := s.run.Proposal("x", bodyFile(t)); err == nil || !strings.Contains(err.Error(), "creating the proposal fails") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// S12: a cancelled run (Ctrl-C) returns at once and stops the node this run
+// started instead of running transactions or leaving it up.
+func TestProposalCancelStopsTheNode(t *testing.T) {
+	s := newRunState(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _, err := s.run.ProposalCtx(ctx, "x", bodyFile(t))
+	if err == nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	if s.node.stops == 0 {
+		t.Fatal("a cancelled run left its node running")
+	}
+	if len(s.keys.calls) != 0 {
+		t.Fatalf("a cancelled run still sent transactions: %v", s.keys.calls)
 	}
 }

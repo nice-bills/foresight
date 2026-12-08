@@ -40,7 +40,7 @@ func (r RunnerPreviewer) Preview(ctx context.Context, p Proposal, bodyFile strin
 		title = fmt.Sprintf("GovDAO #%d", p.ID)
 	}
 	run := preview.DefaultRunner(r.Root, r.Log)
-	n, tm, err := run.Proposal(title, bodyFile)
+	n, tm, err := run.ProposalCtx(ctx, title, bodyFile)
 	if err != nil {
 		return Preview{}, err
 	}

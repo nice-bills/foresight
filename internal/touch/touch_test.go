@@ -126,3 +126,41 @@ func TestPlanRecordsDeployTarget(t *testing.T) {
 		t.Fatalf("Pkgs %v", p.Pkgs)
 	}
 }
+
+// S6: a treasury payment names its recipient only as a g1 literal in the body
+// or in a call argument. Without it the note shows the treasury losing coins
+// and no row for whoever received them.
+func TestCoinRecipientsAreSnapshotted(t *testing.T) {
+	const (
+		recipient = "g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp"
+		payer     = "g1manfred47kzduec920z88wfr64ylksmdcedlf5"
+	)
+	// In a MsgRun body.
+	body := `package main
+
+import "gno.land/r/gov/dao/treasury/v0"
+
+func main(cur realm) {
+	treasury.Send(cross(cur), "` + recipient + `", "1000ugnot")
+}
+`
+	p := For([]Msg{{Type: "run", Caller: payer, Files: []string{body}}})
+	if !strings.Contains(strings.Join(p.Addrs, " "), recipient) {
+		t.Fatalf("body recipient missing from %v", p.Addrs)
+	}
+
+	// In a MsgCall argument.
+	p = For([]Msg{{Type: "call", Caller: payer, PkgPath: "gno.land/r/gov/dao/treasury/v0",
+		Func: "Send", Args: []string{recipient, "1000ugnot"}}})
+	if !strings.Contains(strings.Join(p.Addrs, " "), recipient) {
+		t.Fatalf("arg recipient missing from %v", p.Addrs)
+	}
+
+	// Not a coin amount: a malformed or too-short g1 token is not an address.
+	if got := Addresses("g1short and g1" + strings.Repeat("A", 38)); len(got) != 0 {
+		t.Fatalf("false address %v", got)
+	}
+	if got := Addresses("pay " + recipient + " now"); len(got) != 1 || got[0] != recipient {
+		t.Fatalf("%v", got)
+	}
+}

@@ -2,10 +2,15 @@ package warm
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -93,11 +98,13 @@ type harness struct {
 	copier  *fakeCopier
 	spawned []int
 	root    string
+	baseID  string // what BaseID reports; tests change it to model a rebuild
+	probe   func(*Slot) error
 }
 
 func newHarness(t *testing.T, size int, starter *fakeStarter) *harness {
 	t.Helper()
-	h := &harness{starter: starter, copier: &fakeCopier{}, root: t.TempDir()}
+	h := &harness{starter: starter, copier: &fakeCopier{}, root: t.TempDir(), baseID: "base-1"}
 	p, err := New(Options{
 		Root:    filepath.Join(h.root, "warm"),
 		Base:    baseDir(t),
@@ -105,6 +112,13 @@ func newHarness(t *testing.T, size int, starter *fakeStarter) *harness {
 		Starter: starter,
 		Copier:  h.copier,
 		Poll:    10 * time.Millisecond,
+		BaseID:  func() (string, error) { return h.baseID, nil },
+		Probe: func(s *Slot) error {
+			if h.probe != nil {
+				return h.probe(s)
+			}
+			return nil
+		},
 		SpawnRefill: func(slot int) error {
 			h.spawned = append(h.spawned, slot)
 			return nil
@@ -330,4 +344,93 @@ func TestDeadLockHolderDoesNotWedge(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.Release(false)
+}
+
+// S8: slot.json is not evidence that a node is running. A slot marked ready
+// whose node died while idle must be discarded and refilled, not handed out.
+func TestAcquireRefillsSlotWhoseNodeIsGone(t *testing.T) {
+	h := newHarness(t, 1, &fakeStarter{})
+	if err := h.pool.Refill(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	var probes int32
+	h.probe = func(s *Slot) error {
+		if atomic.AddInt32(&probes, 1) == 1 {
+			return errors.New("slot 0 does not answer")
+		}
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	l, err := h.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Release(false)
+	if h.copier.count() != 2 {
+		t.Fatalf("copies = %d, want 2 (the dead slot must be refilled)", h.copier.count())
+	}
+	if stopped, _ := h.starter.counts(); stopped == 0 {
+		t.Fatal("the dead slot's unit was not stopped")
+	}
+}
+
+// S8: a node started before `fork.sh --refresh` serves the old base. The pool
+// must notice the base identity changed and refill instead of handing it out.
+func TestAcquireRefillsSlotStartedOnAnotherBase(t *testing.T) {
+	h := newHarness(t, 1, &fakeStarter{})
+	if err := h.pool.Refill(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	h.baseID = "base-2" // the base was rebuilt after the node started
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	l, err := h.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Release(false)
+	if got := l.Slot.Meta.Base; got != "base-2" {
+		t.Fatalf("slot base = %q, want the current base", got)
+	}
+	if h.copier.count() != 2 {
+		t.Fatalf("copies = %d, want 2 (the stale slot must be refilled)", h.copier.count())
+	}
+}
+
+// probeNode trusts /status, not slot.json: the identity of the answering node
+// must be the one this pool started for the slot.
+func TestProbeNodeChecksMoniker(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		moniker string
+		height  string
+		wantErr bool
+	}{
+		{"own node", "foresight-warm-1", "42", false},
+		{"foreign node", "someone-elses-node", "42", true},
+		{"empty", "", "42", true},
+		{"no block yet", "foresight-warm-1", "0", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{
+					"node_info": map[string]any{"moniker": c.moniker},
+					"sync_info": map[string]any{"latest_block_height": c.height},
+				}})
+			}))
+			defer srv.Close()
+			s := &Slot{ID: 1, Meta: Meta{RPC: strings.TrimPrefix(srv.URL, "http://")}}
+			err := probeNode(s)
+			if c.wantErr != (err != nil) {
+				t.Fatalf("err = %v, wantErr %v", err, c.wantErr)
+			}
+		})
+	}
+	// A slot whose port answers nothing fails the probe rather than looking
+	// ready.
+	s := &Slot{ID: 1, Meta: Meta{RPC: "127.0.0.1:1"}}
+	if err := probeNode(s); err == nil {
+		t.Fatal("a slot with no node must fail the probe")
+	}
 }
