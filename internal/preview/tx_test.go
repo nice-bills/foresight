@@ -171,11 +171,12 @@ func TestCallTx(t *testing.T) {
 // --- fakes: the whole flow, no node and no keybase ---
 
 type txState struct {
-	pages      map[string]string
-	balances   map[string]int64
-	validators string
-	number     uint64
-	sequence   uint64
+	accountMissing bool
+	pages          map[string]string
+	balances       map[string]int64
+	validators     string
+	number         uint64
+	sequence       uint64
 }
 
 func (s *txState) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -207,7 +208,11 @@ func (s *txState) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			addr := strings.TrimPrefix(req.Params["path"], "bank/balances/")
 			out = strconv.FormatInt(s.balances[addr], 10) + "ugnot"
 		case strings.HasPrefix(req.Params["path"], "auth/accounts/"):
-			out = fmt.Sprintf(`{"BaseAccount":{"account_number":"%d","sequence":"%d"}}`, s.number, s.sequence)
+			if s.accountMissing {
+				out = ""
+			} else {
+				out = fmt.Sprintf(`{"BaseAccount":{"account_number":"%d","sequence":"%d"}}`, s.number, s.sequence)
+			}
 		}
 		result = map[string]any{"response": map[string]any{
 			"ResponseBase": map[string]any{"Data": []byte(out)},
@@ -382,6 +387,19 @@ func TestTxRunnerReportsFailure(t *testing.T) {
 	}
 	if len(n.Pages) != 0 || len(n.Balances) != 0 {
 		t.Fatalf("a failed tx changed state: %+v %+v", n.Pages, n.Balances)
+	}
+}
+
+// The base may predate the stand-in key: say what to do, not "account not on
+// this chain" with no context (B5).
+func TestTxRunnerUnfundedStandIn(t *testing.T) {
+	signer := &fakeSigner{}
+	r, _, state := newTxRunner(t, signer)
+	state.accountMissing = true
+	_, _, err := r.Tx("x", []byte(testTx))
+	if err == nil || !strings.Contains(err.Error(), "fund it in genesis") ||
+		!strings.Contains(err.Error(), "standin_key.sh") {
+		t.Fatalf("err = %v", err)
 	}
 }
 

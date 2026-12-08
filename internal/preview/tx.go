@@ -267,6 +267,12 @@ func (r *TxRunner) TxCtx(ctx context.Context, title string, raw []byte) (*report
 
 	number, sequence, err := c.Account(signer)
 	if err != nil {
+		if strings.Contains(err.Error(), "is not on this chain") {
+			// The key exists in the keybase but the base's genesis predates
+			// it. Say what to do instead of failing with a bare account error.
+			return nil, tm, fmt.Errorf("the stand-in key %s (%s) has no account on this fork: fund it in genesis "+
+				"(scripts/standin_key.sh, then scripts/fork.sh --refresh; see docs/tx-preview.md)", r.Signer, signer)
+		}
 		return nil, tm, fmt.Errorf("account %s on the fork: %w", signer, err)
 	}
 	file, cleanupTx, err := tempTx(spec.Raw)
