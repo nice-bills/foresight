@@ -614,7 +614,11 @@ func cmdWatch(args []string) error {
 	root := fs.String("root", ".", "repo root (holds .cache/fork, bin/ and data/local/keys)")
 	maxBlocks := fs.Int("max-blocks", 120, "how far back to scan blocks when the indexer misses a creation")
 	pages := fs.Int("pages", 5, "GovDAO list pages to read")
+	backfill := fs.Int("backfill", 0, "first run only: preview the newest N existing proposals instead of seeding them all (0 seeds all)")
 	fs.Parse(args)
+	if *backfill < 0 {
+		return fmt.Errorf("watch: -backfill must be >= 0")
+	}
 
 	if *statePath == "" {
 		*statePath = filepath.Join(*out, "state.json")
@@ -631,6 +635,7 @@ func cmdWatch(args []string) error {
 		OutDir:    *out,
 		Dry:       *dry,
 		MaxPages:  *pages,
+		Backfill:  *backfill,
 		Log:       watchLogf,
 		MainnetHeight: func() (int64, error) {
 			h, _, err := client.Height()
@@ -652,8 +657,8 @@ func cmdWatch(args []string) error {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
 		defer cancel()
 		sum, err := watch.RunOnce(ctx, o)
-		watchLogf("checked %d: %d new, %d extracted, %d previewed, %d failed, %d skipped",
-			sum.Seen, sum.New, sum.Extracted, sum.Previewed, sum.Failed, sum.Skipped)
+		watchLogf("checked %d: %d seeded, %d new, %d extracted, %d previewed, %d failed, %d skipped",
+			sum.Seen, sum.Seeded, sum.New, sum.Extracted, sum.Previewed, sum.Failed, sum.Skipped)
 		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

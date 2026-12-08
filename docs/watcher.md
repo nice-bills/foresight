@@ -4,6 +4,11 @@
 pulls the transaction that created it, and (unless `-dry`) previews it on the
 local fork. It writes one markdown + JSON pair per proposal.
 
+The first run is a seed, not a replay: proposals that already exist when the
+watcher starts are recorded as seen and are not previewed. Use `-backfill N`
+on that first run to preview the newest N instead. Later runs only preview
+proposals that appear after seeding.
+
 Read-only towards mainnet: `vm/qrender`, `block_results` and the public
 tx-indexer. It never signs or sends a mainnet transaction, and it never
 starts a node itself: previews go through `preview.Runner`, the same path as
@@ -15,6 +20,9 @@ starts a node itself: previews go through `preview.Runner`, the same path as
 # what the deployment looks like in production: poll every minute, preview
 foresight watch -out data/watch
 
+# first run that previews the two newest existing proposals, seeds the rest
+foresight watch -once -backfill 2 -out .cache/watch
+
 # detection + body extraction only (no fork, no node, safe anywhere)
 foresight watch -once -dry -out .cache/watch
 
@@ -24,9 +32,36 @@ foresight watch -once -out .cache/watch
 
 Flags: `-rpc` (mainnet, default `https://rpc.gno.land`), `-indexer`
 (default `https://indexer.gno.land/graphql/query`), `-interval`, `-once`,
-`-dry`, `-out`, `-state` (default `<out>/state.json`), `-root` (repo root
-with `.cache/fork`, `bin/`, `data/local/keys`), `-max-blocks` (fallback block
-scan depth), `-pages` (GovDAO list pages to read, default 5).
+`-dry`, `-out`, `-state` (default `<out>/state.json`), `-backfill` (first run
+only, see below), `-root` (repo root with `.cache/fork`, `bin/`,
+`data/local/keys`), `-max-blocks` (fallback block scan depth), `-pages`
+(GovDAO list pages to read, default 5).
+
+## First run and backfill
+
+A watcher started against mainnet without a state file would otherwise treat
+all 20-plus historic proposals as new and cold-preview each one. Instead, the
+first successful list read seeds the state:
+
+- every proposal already on the list gets a `done` record with `seeded: true`,
+  no body extraction and no preview;
+- the pass log says how many were seeded and that none were previewed;
+- the state file records `seeded: true`, `seeded_at` and `seeded_count`.
+
+`-backfill N` changes that first pass: the newest N proposals are left
+unseeded and processed normally, so exactly those N are previewed (or, with
+`-dry`, have their bodies extracted). Older proposals are still seeded and
+never previewed. A later run ignores `-backfill`; the seed happens once.
+
+After seeding, a pass processes only proposals that have no record yet, plus
+failed records that still have attempts left. Proposals created before the
+seed are therefore never previewed. A state file written before the seeded
+marker existed, but with records in it, is treated as already seeded.
+
+A corrupt or unreadable state file is an error that names the file, not an
+empty state: silently re-seeding would forget every proposal already seen
+(and every failure waiting for a retry). Delete or repair the file explicitly
+to start over.
 
 ## Why the transaction and not the proposal page
 
@@ -47,7 +82,7 @@ the body by height. The scan is bounded by `-max-blocks` (default 120).
 ## Output and state
 
 ```
-<out>/state.json          seen ids, heights, done/attempts, body and report paths
+<out>/state.json          seeded marker, seen ids, heights, done/attempts, body and report paths
 <out>/bodies/<id>.gno     the MsgRun body, ready for `foresight preview -proposal`
 <out>/proposal-<id>.md    header + fiscal note (or "dry run"/error)
 <out>/proposal-<id>.json  same, machine-readable, note digest included
@@ -68,7 +103,9 @@ continues. In dry mode there is no preview, so only the mainnet head appears.
 
 A proposal is "seen" once it has a record. Failures are retried on later
 passes, up to 3 attempts, so a transient indexer error does not lose a
-proposal. `state.json` is written atomically after every proposal.
+proposal. `state.json` is written to a temporary file in the same directory
+and renamed into place after the seed and after every proposal, so a crash
+leaves either the old or the new state, never a half-written one.
 
 ## Boundaries
 
