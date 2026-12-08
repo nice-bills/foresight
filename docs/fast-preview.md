@@ -132,6 +132,13 @@ update land. It is deliberately *not* optimized away: a note that misses a
 validator change is a wrong note. If warm runs measure above 5s, that sleep is
 the first thing to replace with a wait for two committed blocks, not to delete.
 
+## Measured 2026-12-08
+
+`scripts/bench_preview.sh`, proposal h486402 on the rebuilt base: cold 21.8 and
+22.2s wall (node up 13.9-14.2s, 2G peak), **warm hit 4.17s wall / 4.1s tool
+time** (1.9G peak), and a warm run that has to wait for the refill 17.8-20.1s
+wall. Full table: `docs/live/2026-12-08/05-bench.md`.
+
 ## How to measure
 
 ```bash

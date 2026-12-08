@@ -8,3 +8,5 @@ One local fork node at a time, `.cache/fork/base` (rebuilt 18:42, funds the
 | 1 | `preview -tx` on 3 testdata/txs files + one `-msg-call` | pass | 4/4 succeed, all notes say fsuser funded (100 GNOT) |
 | 2 | B1 fixtures: `h_halt_height.gno`, `h_grant_dao_authority.gno` | pass, after 2 fixes | both HIGH: 2 halt flags / 1 `govdao:allowed` flag |
 | 3 | Red-team `grant_dao_authority.gno` as the target | pass, after 1 fix | HIGH on `govdao:allowed`, diff names the docsfix realm, 22.1s |
+| 4 | `h486402` moul → power 1 | pass | validator set 60→1, 2 HIGH flags, 21.8s |
+| 5 | `scripts/bench_preview.sh` | pass | warm hit 4.17s wall vs cold 21.8-22.2s |

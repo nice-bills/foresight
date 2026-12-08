@@ -1,0 +1,20 @@
+mode       run  wall    total   node    setup   run     peak  
+cold       1    21.83   21.7    13.9    16.9    21.6    2G    
+cold       2    22.22   22.1    14.2    17.2    22.0    2G    
+warm       3    4.17    4.1     warm    0.7     3.9     1.9G  
+warm       4    17.81   4.2     warm    0.7     4.1     1.9G  
+warm-burst 5    18.16   4.0     warm    0.7     3.9     1.9G  
+warm-burst 6    20.12   4.7     warm    0.8     4.5     2G    
+
+Reading the numbers:
+  cold        node up is 21-24s (12-17s of app state load before RPC,
+              ~5s of consensus start-up), so total is ~28-31s.
+  warm        the node was ready before the run: total should be under 5s.
+  warm-burst  the previous preview's refill may still be running, so this
+              row pays part of the 21s start. That is the cost of two
+              previews inside one refill window (~25s apart).
+
+To attribute the pre-RPC startup (needs the local gno pprof patch, see
+scripts/gno-local.patch):
+  FORESIGHT_PPROF=127.0.0.1:6060 bin/fsnode start ... &
+  go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=20
