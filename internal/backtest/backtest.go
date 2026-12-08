@@ -351,6 +351,9 @@ func (s Score) Markdown() string {
 	fmt.Fprintf(&b, "\n- Precision (fail calls that really failed): %s\n", rate(s.TruePos, s.TruePos+s.FalsePos))
 	fmt.Fprintf(&b, "- Recall (failures caught): %s\n", rate(s.TruePos, s.TruePos+s.FalseNeg))
 	fmt.Fprintf(&b, "- False-alarm rate (successes called failures): %s\n", rate(s.FalsePos, s.FalsePos+s.TrueNeg))
+	if s.TrueNeg+s.FalsePos == 0 {
+		b.WriteString("\n> No successful transaction was judged. Precision and the false-alarm rate describe the failed corpus only and are not evidence for a \"will fail\" claim; add a success-control corpus.\n")
+	}
 
 	if len(s.Artifacts) > 0 {
 		b.WriteString("\n### Fork artifacts (right outcome, not skill)\n\n")

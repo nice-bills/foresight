@@ -85,8 +85,10 @@ Prerequisites:
   governance transactions, so balance/vesting/storage failures are judged
   against genesis-era balances and the result says nothing about mainnet. The
   **backtest base** keeps the slim replay but adds every corpus signer that has no
-  genesis balance (`scripts/corpus_signers.py` → `gentrim -extra-balances`), which
-  stops them failing in the ante handler with `unknown address error`. See
+  genesis balance (`scripts/corpus_signers.py -corpus failed -corpus succeeded`
+  → `gentrim -extra-balances`), which stops them failing in the ante handler
+  with `unknown address error`. Include the control corpus in that list, or its
+  fresh-key successes never reach the "mainnet passed" column. See
   `docs/backtest-results.md`. A full fork (`scripts/fork.sh --full`) is closer
   still, and is the only base where the non-governance realms exist.
 - the node must allow code execution queries: `allow_code_execution = true`
@@ -325,6 +327,9 @@ excluding artifacts can only lower precision.
   height range. The gap is the main uncertainty.
 - Publish the artifact count next to the matrix. A "right outcome" number that
   is mostly artifacts is not a result.
+- The scorer prints a warning when no successful transaction was judged;
+  precision and the false-alarm rate are then describing the failed corpus
+  only, not a "will fail" claim.
 - Judge a class only if it is not in the artifact list above. The list is
   evidence-based and fixed before looking at the score.
 - For a fair comparison, rebuild the fork with `scripts/fork.sh --full` and

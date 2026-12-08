@@ -118,6 +118,9 @@ func TestEmptyCorpus(t *testing.T) {
 	if !strings.Contains(md, "Judged: 0") || !strings.Contains(md, "Will-fail confusion matrix") {
 		t.Fatalf("%s", md)
 	}
+	if !strings.Contains(md, "not evidence for a") {
+		t.Fatalf("a failures-only score must say precision is not evidence:\n%s", md)
+	}
 }
 
 func TestCompare(t *testing.T) {
