@@ -3,6 +3,7 @@ package watch
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -27,6 +28,7 @@ type Record struct {
 
 	Dry      bool   `json:"dry"`
 	Done     bool   `json:"done"`
+	Seeded   bool   `json:"seeded,omitempty"` // recorded as already present on the first run
 	Attempts int    `json:"attempts"`
 	Error    string `json:"error,omitempty"`
 	Digest   string `json:"digest,omitempty"`
@@ -37,12 +39,23 @@ type Record struct {
 
 // State is the watcher's memory, kept in one JSON file.
 type State struct {
-	Version   int             `json:"version"`
-	UpdatedAt time.Time       `json:"updated_at"`
-	Proposals map[int]*Record `json:"proposals"`
+	Version   int       `json:"version"`
+	UpdatedAt time.Time `json:"updated_at"`
+	// Seeded is set after the first successful list read. Existing proposals
+	// are then already records, so later passes only see proposals that
+	// appeared afterwards. A state file without the marker but with records
+	// predates seeding and is treated as seeded.
+	Seeded   bool      `json:"seeded,omitempty"`
+	SeededAt time.Time `json:"seeded_at,omitempty"`
+	// SeededCount is how many existing proposals the first run recorded as
+	// seen without previewing them. Informational.
+	SeededCount int             `json:"seeded_count,omitempty"`
+	Proposals   map[int]*Record `json:"proposals"`
 }
 
-// LoadState reads path. A missing file is an empty state, not an error.
+// LoadState reads path. A missing file is an empty state, not an error. A
+// corrupt file is an error naming the path, never a silent empty state: a
+// re-seed would otherwise hide every proposal that was already seen.
 func LoadState(path string) (*State, error) {
 	s := &State{Version: 1, Proposals: map[int]*Record{}}
 	b, err := os.ReadFile(path)
@@ -50,10 +63,10 @@ func LoadState(path string) (*State, error) {
 		return s, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("watch: read state %s: %w", path, err)
 	}
 	if err := json.Unmarshal(b, s); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("watch: parse state %s: %w", path, err)
 	}
 	if s.Proposals == nil {
 		s.Proposals = map[int]*Record{}

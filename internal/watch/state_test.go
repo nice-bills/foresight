@@ -3,6 +3,7 @@ package watch
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -46,8 +47,41 @@ func TestLoadStateCorrupt(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadState(path); err == nil {
+	_, err := LoadState(path)
+	if err == nil {
 		t.Fatal("want error")
+	}
+	if !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "state") {
+		t.Fatalf("error must name the state file: %v", err)
+	}
+}
+
+func TestLoadStateSeededMarkerRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	s, err := LoadState(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Seeded {
+		t.Fatal("missing state must not be seeded")
+	}
+	s.Seeded = true
+	s.SeededAt = time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	s.SeededCount = 3
+	s.Put(&Record{ID: 7, Seeded: true, Done: true})
+	if err := s.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadState(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Seeded || got.SeededCount != 3 || !got.SeededAt.Equal(s.SeededAt) {
+		t.Fatalf("%+v", got)
+	}
+	r, _ := got.Get(7)
+	if !r.Seeded || !r.Done {
+		t.Fatalf("%+v", r)
 	}
 }
 
