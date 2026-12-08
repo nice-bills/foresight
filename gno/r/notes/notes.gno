@@ -41,7 +41,7 @@ const (
 	MaxBody     = 16000
 	MaxFlags    = 20
 	MaxFlagLen  = 300
-	DigestLen   = 64 // hex sha256 of the full JSON report / of the fork state
+	DigestLen   = 64 // hex sha256 of the canonical report subset / of the fork state
 	MaxVersions = 50 // versions per (proposal, publisher); history is kept
 )
 
@@ -67,7 +67,7 @@ type Note struct {
 	Verdict    Verdict  // succeeds or fails
 	Flags      []string // "high: Changes the validator set"
 	Body       string   // markdown fiscal note, including page diffs
-	Digest     string   // sha256 of the full JSON report, for re-run comparison
+	Digest     string   // sha256 of the canonical report subset (outcome, flags, page diffs, balance deltas; not title or heights)
 }
 
 // Series is one publisher's history of notes on one proposal.

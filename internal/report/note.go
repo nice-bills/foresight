@@ -74,9 +74,10 @@ func Build(title string, before, after Snapshot, out Outcome, rules []Rule) *Not
 		a, aok := before.Pages[k]
 		b, bok := after.Pages[k]
 		if aok && bok {
-			// a page that only moved its "at height N" line, or re-encoded an
-			// inline image, did not change
-			a, b = normalizePage(a), normalizePage(b)
+			// a page that only moved its "at height N" line (N being this
+			// snapshot's own height), or re-encoded an inline image, did not
+			// change
+			a, b = normalizePage(a, before.Height), normalizePage(b, after.Height)
 			if a == b {
 				continue
 			}
@@ -179,7 +180,7 @@ func (n *Note) Markdown() string {
 		b.WriteString("\n")
 	}
 	b.WriteString("## Fiscal note\n\n")
-	fmt.Fprintf(&b, "- Pages changed: %d\n- Balances changed: %d\n- New packages: %d\n- Realms touched: %s\n\n",
+	fmt.Fprintf(&b, "- Pages changed: %d\n- Balances changed: %d\n- New packages: %d\n- Realms touched (those that emitted events, else the ones the tx calls or imports): %s\n\n",
 		len(n.Pages), len(n.Balances), len(n.NewPkgs), orNone(n.Outcome.Touched))
 	if len(n.Balances) > 0 {
 		b.WriteString("| Address | Denom | Before | After | Change |\n|---|---|---|---|---|\n")

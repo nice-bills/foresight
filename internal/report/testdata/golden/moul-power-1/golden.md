@@ -12,7 +12,7 @@
 - Pages changed: 3
 - Balances changed: 0
 - New packages: 0
-- Realms touched: gno.land/r/sys/validators/v0
+- Realms touched (those that emitted events, else the ones the tx calls or imports): gno.land/r/sys/validators/v0
 
 ### chain:validators (changed, +1 −1)
 

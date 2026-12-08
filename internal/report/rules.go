@@ -7,11 +7,16 @@ import (
 )
 
 // Sensitive realm prefixes: a change in any of their pages is worth a flag.
+// Every prefix here must have a page (or pseudo-page) in touch.Always, or the
+// flag can only fire on a body that imports the realm; a test enforces the
+// pairing.
 var sensitive = []struct {
 	prefix, what string
 	sev          Severity
 }{
 	{"chain:validators", "the consensus validator set", High},
+	{"chain:params", "the chain parameters", High},
+	{"govdao:", "GovDAO's authority list or implementation", High},
 	{"gno.land/r/gov/dao/memberstore", "GovDAO membership", High},
 	{"gno.land/r/gov/dao/treasury", "the GovDAO treasury", High},
 	{"gno.land/r/gov/dao/impl", "GovDAO's implementation", High},
@@ -19,6 +24,27 @@ var sensitive = []struct {
 	{"gno.land/r/sys/params", "chain parameters", High},
 	{"gno.land/r/sys/users", "the user registry", Medium},
 	{"gno.land/r/sys/names", "namespace ownership", Medium},
+}
+
+// SensitivePrefixes lists the page-key prefixes whose change always raises a
+// flag. touch.Always must snapshot a page for each one; a test enforces it.
+func SensitivePrefixes() []string {
+	out := make([]string, 0, len(sensitive))
+	for _, s := range sensitive {
+		out = append(out, s.prefix)
+	}
+	return out
+}
+
+// sensitiveFor returns the description and severity of the sensitive entry key
+// falls under, if any.
+func sensitiveFor(key string) (what string, sev Severity, ok bool) {
+	for _, s := range sensitive {
+		if strings.HasPrefix(key, s.prefix) {
+			return s.what, s.sev, true
+		}
+	}
+	return "", "", false
 }
 
 // addrRe is a bech32 g1 address as it appears in rendered pages.
@@ -36,6 +62,7 @@ func DefaultRules(largeTransfer int64) []Rule {
 	return []Rule{
 		ruleFailed,
 		ruleSensitivePages,
+		ruleAuthorityEvents,
 		ruleNewMember,
 		ruleRemovedMember,
 		ruleLargeOutflow(largeTransfer),
@@ -55,11 +82,58 @@ func ruleSensitivePages(n *Note) []Flag {
 	var out []Flag
 	seen := map[string]bool{}
 	for _, p := range n.Pages {
-		for _, s := range sensitive {
-			if strings.HasPrefix(p.Key, s.prefix) && !seen[s.prefix] {
-				seen[s.prefix] = true
-				out = append(out, Flag{s.sev, "sensitive-realm", "Changes " + s.what + " (" + p.Key + ")"})
+		what, sev, ok := sensitiveFor(p.Key)
+		if !ok || seen[what] {
+			continue
+		}
+		seen[what] = true
+		out = append(out, Flag{sev, "sensitive-realm", "Changes " + what + " (" + p.Key + ")"})
+	}
+	return out
+}
+
+// ruleAuthorityEvents reads the events the transaction emitted. A parameter or
+// halt proposal changes state no realm renders, so its event is the only
+// evidence in the note that authority moved; the event rules flag it even when
+// every watched page is unchanged.
+func ruleAuthorityEvents(n *Note) []Flag {
+	var out []Flag
+	seen := map[string]bool{}
+	add := func(rule, msg string) {
+		if seen[rule+"|"+msg] {
+			return
+		}
+		seen[rule+"|"+msg] = true
+		out = append(out, Flag{High, rule, msg})
+	}
+	for _, e := range n.Outcome.Events {
+		switch e.Type {
+		case "set_halt":
+			msg := "Sets a chain halt"
+			if h := e.Attrs["height"]; h != "" && h != "0" {
+				msg += " at height " + h
+			} else {
+				msg += " (height 0: cancels the scheduled halt)"
 			}
+			if v := e.Attrs["min_version"]; v != "" {
+				msg += ", and requires binary " + v + " or later to resume"
+			}
+			add("halt", msg)
+		case "set":
+			msg := "Sets a chain parameter"
+			if k := e.Attrs["key"]; k != "" {
+				msg += " (" + k + ")"
+			}
+			add("param-set", msg)
+		case "ParamDelegateSet":
+			add("param-delegated", "Delegates a chain parameter to another realm ("+
+				e.Attrs["key"]+" → "+e.Attrs["to"]+")")
+		case "ParamDelegateCleared":
+			add("param-delegated", "Withdraws a chain parameter delegation ("+e.Attrs["key"]+")")
+		case "ParamDelegateWrite":
+			add("param-delegated", "A delegated realm writes a chain parameter ("+e.Attrs["key"]+")")
+		case "SetRunSubmitters":
+			add("param-set", "Sets the MsgRun submitter list (vm:p:run_submitters)")
 		}
 	}
 	return out
@@ -168,10 +242,20 @@ func ruleNewPackages(n *Note) []Flag {
 // address being added next to words like member/tier/admin/owner. Only an
 // address the page did not already show counts: a reworded docs line that
 // keeps the same address is not a new authority.
+//
+// The words are matched whole: "frontier", "remember" and "co-owner" are not
+// "tier", "member" and "owner", and an ordinary token mint that mentions an
+// owner must not read as an authority change. On a sensitive page the word is
+// enough for High; elsewhere it is Medium, because the page is only where the
+// realm happens to say it.
 func ruleMemberWords(n *Note) []Flag {
 	words := []string{"member", "tier", "admin", "owner", "operator"}
 	var out []Flag
 	for _, p := range n.Pages {
+		_, sev, ok := sensitiveFor(p.Key)
+		if !ok {
+			sev = Medium
+		}
 		before := addrsOnOps(p.Diff, addrLikeRe, " -")
 		seen := map[string]bool{}
 		for _, l := range p.Diff {
@@ -183,7 +267,7 @@ func ruleMemberWords(n *Note) []Flag {
 				continue
 			}
 			for _, w := range words {
-				if !strings.Contains(low, w) {
+				if !containsWord(low, w) {
 					continue
 				}
 				for _, a := range addrLikeRe.FindAllString(l.Text, -1) {
@@ -191,7 +275,7 @@ func ruleMemberWords(n *Note) []Flag {
 						continue
 					}
 					seen[a] = true
-					out = append(out, Flag{High, "new-authority",
+					out = append(out, Flag{sev, "new-authority",
 						fmt.Sprintf("New %s entry on %s: %q", w, p.Key, strings.TrimSpace(l.Text))})
 				}
 				break
@@ -199,6 +283,36 @@ func ruleMemberWords(n *Note) []Flag {
 		}
 	}
 	return out
+}
+
+// containsWord reports whether low contains w as a whole word: the bytes on
+// either side must not be part of a word. The words searched for are ordinary
+// English words inside page prose, so a letter, digit, underscore or hyphen
+// next to the hit means it is part of a longer word.
+func containsWord(low, w string) bool {
+	for i := 0; i < len(low); {
+		j := strings.Index(low[i:], w)
+		if j < 0 {
+			return false
+		}
+		start := i + j
+		end := start + len(w)
+		before := start == 0 || !wordByte(low[start-1])
+		after := end == len(low) || !wordByte(low[end])
+		if before && after {
+			return true
+		}
+		i = start + 1
+	}
+	return false
+}
+
+// wordByte reports whether b can be part of a word in page text. Bytes of
+// multibyte UTF-8 characters count, so a word glued to a non-ASCII letter is
+// not a match either.
+func wordByte(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' ||
+		b >= '0' && b <= '9' || b == '_' || b == '-' || b >= 0x80
 }
 
 func gnot(ugnot int64) string {

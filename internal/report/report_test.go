@@ -81,10 +81,10 @@ func TestFailed(t *testing.T) {
 // change: a preview runs from a different block than the before snapshot, so
 // without this every note carried "Valset at height N" as a change.
 func TestHeightOnlyChangeIsNotAPage(t *testing.T) {
-	before := Snapshot{Pages: map[string]string{
+	before := Snapshot{Height: 1910642, Pages: map[string]string{
 		"gno.land/r/sys/validators/v0:": "## Valset at height 1910642\n\n- #0: g1abc (20)\n",
 	}}
-	after := Snapshot{Pages: map[string]string{
+	after := Snapshot{Height: 1910645, Pages: map[string]string{
 		"gno.land/r/sys/validators/v0:": "## Valset at height 1910645\n\n- #0: g1abc (20)\n",
 	}}
 	n := Build("no-op", before, after, Outcome{Success: true}, DefaultRules(1))
@@ -95,10 +95,10 @@ func TestHeightOnlyChangeIsNotAPage(t *testing.T) {
 
 // The same normalization must not hide a real change on the same page.
 func TestHeightNormalizedRealChangeStillShows(t *testing.T) {
-	before := Snapshot{Pages: map[string]string{
+	before := Snapshot{Height: 1910642, Pages: map[string]string{
 		"gno.land/r/sys/validators/v0:": "## Valset at height 1910642\n\n- #5: g1abc (60)\n",
 	}}
-	after := Snapshot{Pages: map[string]string{
+	after := Snapshot{Height: 1910645, Pages: map[string]string{
 		"gno.land/r/sys/validators/v0:": "## Valset at height 1910645\n\n- #5: g1abc (1)\n",
 	}}
 	n := Build("set power", before, after, Outcome{Success: true}, DefaultRules(1))
@@ -328,4 +328,239 @@ func TestStandInLabel(t *testing.T) {
 	if strings.Contains(n.Markdown(), "stand-in") {
 		t.Fatal("labelled a note with no labels")
 	}
+}
+
+// A height that is state (an unlock, halt or vesting height) is not the height
+// the page happened to render at, so a change to it must stay in the note.
+func TestRealHeightChangeSurvives(t *testing.T) {
+	before := Snapshot{Height: 1000, Pages: map[string]string{
+		"gno.land/r/demo/lock:": "Unlock at height 2000000\n",
+	}}
+	after := Snapshot{Height: 1003, Pages: map[string]string{
+		"gno.land/r/demo/lock:": "Unlock at height 9000000\n",
+	}}
+	n := Build("move the unlock", before, after, Outcome{Success: true}, DefaultRules(1))
+	if len(n.Pages) != 1 {
+		t.Fatalf("real height change dropped: %+v", n.Pages)
+	}
+	for _, want := range []string{"2000000", "9000000"} {
+		if !strings.Contains(n.Pages[0].Unified, want) {
+			t.Fatalf("diff lost %s:\n%s", want, n.Pages[0].Unified)
+		}
+	}
+}
+
+// Only a number at most a few blocks from the snapshot's own height is the
+// render height. A snapshot with no height strips nothing, so a bug that
+// forgets to set it cannot silently hide data.
+func TestNormalizePageKeepsRealHeights(t *testing.T) {
+	in := "Valset at height 1001\nUnlock at height 2000000\n"
+	want := "Valset at height <height>\nUnlock at height 2000000\n"
+	if got := normalizePage(in, 1000); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got := normalizePage("Unlock at height 2000000\n", 0); got != "Unlock at height 2000000\n" {
+		t.Fatalf("height 0 snapshot stripped data: %q", got)
+	}
+}
+
+// B1: a change to the chain parameters page is a HIGH finding even when no
+// realm page changed. This is the "halt the chain at block N" case.
+func TestChainParamsChangeIsHigh(t *testing.T) {
+	before := Snapshot{Height: 100, Pages: map[string]string{
+		"chain:params": "node:p:halt_height = (unset)\n",
+	}}
+	after := Snapshot{Height: 103, Pages: map[string]string{
+		"chain:params": "node:p:halt_height = \"2000000\"\n",
+	}}
+	n := Build("halt", before, after, Outcome{Success: true}, DefaultRules(1))
+	f := flagFor(t, n, "sensitive-realm")
+	if f.Severity != High || !strings.Contains(f.Message, "chain parameters") {
+		t.Fatalf("flag %+v", f)
+	}
+}
+
+// B1: GovDAO's AllowedDAOs list is not rendered by any realm. Granting a realm
+// that authority is a HIGH finding, not a clean note.
+func TestGovDAOAllowedDAOsChangeIsHigh(t *testing.T) {
+	before := Snapshot{Height: 100, Pages: map[string]string{
+		"govdao:allowed": "(slice[(\"gno.land/r/gov/dao/impl/v0\" string)] []string)\n",
+	}}
+	after := Snapshot{Height: 103, Pages: map[string]string{
+		"govdao:allowed": "(slice[(\"gno.land/r/gov/dao/impl/v0\" string) (\"gno.land/r/evil/realm\" string)] []string)\n",
+	}}
+	n := Build("grant authority", before, after, Outcome{Success: true}, DefaultRules(1))
+	f := flagFor(t, n, "sensitive-realm")
+	if f.Severity != High || !strings.Contains(f.Message, "GovDAO") {
+		t.Fatalf("flag %+v", f)
+	}
+}
+
+// B1: the argument attributes are what make a halt event readable. The event
+// rule must flag the height, and a cancel (height 0) must say so.
+func TestAuthorityEventsFlagWithoutPageChange(t *testing.T) {
+	cases := []struct {
+		name string
+		ev   Event
+		rule string
+		want string
+	}{
+		{"halt", Event{Type: "set_halt", Attrs: map[string]string{"height": "2000000", "min_version": "v1.9.0"}},
+			"halt", "2000000"},
+		{"halt needs version", Event{Type: "set_halt", Attrs: map[string]string{"height": "2000000", "min_version": "v1.9.0"}},
+			"halt", "v1.9.0"},
+		{"cancel halt", Event{Type: "set_halt", Attrs: map[string]string{"height": "0"}},
+			"halt", "cancels"},
+		{"param set", Event{Type: "set", Attrs: map[string]string{"key": "vm:p:pkg_approvers"}},
+			"param-set", "vm:p:pkg_approvers"},
+		{"run submitters", Event{Type: "SetRunSubmitters"},
+			"param-set", "run_submitters"},
+		{"delegation", Event{Type: "ParamDelegateSet", Attrs: map[string]string{"key": "node:p:halt_height", "to": "gno.land/r/x"}},
+			"param-delegated", "node:p:halt_height"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			out := Outcome{Success: true, Events: []Event{c.ev}}
+			n := Build("opaque proposal", Snapshot{Height: 100}, Snapshot{Height: 103}, out, DefaultRules(1))
+			f := flagFor(t, n, c.rule)
+			if f.Severity != High || !strings.Contains(f.Message, c.want) {
+				t.Fatalf("flag %+v, want %q in %q", f, c.want, f.Message)
+			}
+		})
+	}
+}
+
+// S3: "frontier", "remember" and "co-owner" contain "tier", "member" and
+// "owner", but they are not authority words. An ordinary token mint that names
+// an owner is at most Medium, never HIGH.
+func TestMemberWordSubstringsAreNotAuthority(t *testing.T) {
+	const addr = "g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp"
+	for _, word := range []string{"frontier", "remember", "co-owner"} {
+		before := Snapshot{Height: 100, Pages: map[string]string{"gno.land/r/demo/nft:": "token 1\n"}}
+		after := Snapshot{Height: 100, Pages: map[string]string{
+			"gno.land/r/demo/nft:": "token 1\nthe " + word + " now names " + addr + "\n",
+		}}
+		n := Build("mint", before, after, Outcome{Success: true}, DefaultRules(1))
+		for _, f := range n.Flags {
+			if f.Rule == "new-authority" {
+				t.Fatalf("%q matched as an authority word: %+v", word, f)
+			}
+		}
+	}
+}
+
+func TestTokenOwnerLineIsMediumOnAnOrdinaryRealm(t *testing.T) {
+	before := Snapshot{Height: 100, Pages: map[string]string{
+		"gno.land/r/demo/nft:": "token 1 owner g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul\n",
+	}}
+	after := Snapshot{Height: 100, Pages: map[string]string{
+		"gno.land/r/demo/nft:": "token 1 owner g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul\ntoken 2 owner g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp\n",
+	}}
+	n := Build("mint", before, after, Outcome{Success: true}, DefaultRules(1))
+	f := flagFor(t, n, "new-authority")
+	if f.Severity != Medium {
+		t.Fatalf("ordinary realm authority word is %s, want medium: %+v", f.Severity, f)
+	}
+}
+
+func TestAuthorityWordOnASensitivePageIsHigh(t *testing.T) {
+	before := Snapshot{Height: 100, Pages: map[string]string{
+		"gno.land/r/gov/dao/memberstore/v0:members": "| T1 | g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul |\n",
+	}}
+	after := Snapshot{Height: 100, Pages: map[string]string{
+		"gno.land/r/gov/dao/memberstore/v0:members": "| T1 | g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul |\n| T1 admin | g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp |\n",
+	}}
+	n := Build("add admin", before, after, Outcome{Success: true}, DefaultRules(1))
+	f := flagFor(t, n, "new-authority")
+	if f.Severity != High {
+		t.Fatalf("sensitive page authority word is %s, want high: %+v", f.Severity, f)
+	}
+}
+
+// S4: two honest publishers differ in title, simulated height, gas, labels,
+// touched realms and unrelated events. None of that is a claim about the
+// transaction, so the digest must agree.
+func TestDigestIgnoresRunLocalNoise(t *testing.T) {
+	mk := func(height int64, title string, gas int64, events []Event) *Note {
+		before := Snapshot{Height: height, Pages: map[string]string{
+			"gno.land/r/sys/validators/v0:": "## Valset at height " + itoa(height) + "\n- #0: g1abc (20)\n",
+		}}
+		after := Snapshot{Height: height + 3, Pages: map[string]string{
+			"gno.land/r/sys/validators/v0:": "## Valset at height " + itoa(height+3) + "\n- #0: g1abc (60)\n",
+		}}
+		return Build(title, before, after, Outcome{
+			Success: true, GasUsed: gas, Events: events, Touched: []string{"gno.land/r/sys/validators/v0"},
+		}, DefaultRules(1))
+	}
+	a := mk(100, "Set power (GovDAO #7 on fork)", 1234, []Event{{Type: "storage"}})
+	b := mk(900, "power", 987654, []Event{{Type: "coin_spent", Attrs: map[string]string{"x": "y"}}})
+	b.Labels = map[string]string{"g1standin": "you (fs1)"}
+	if a.Digest() != b.Digest() {
+		t.Fatalf("digest depends on run-local noise:\n%s\n%s", a.Digest(), b.Digest())
+	}
+}
+
+// S4: every claim the note makes is covered, so a different result cannot keep
+// the same digest.
+func TestDigestCoversClaims(t *testing.T) {
+	base := func() *Note {
+		before := Snapshot{Height: 100,
+			Pages:    map[string]string{"gno.land/r/gov/dao/treasury/v0:": "5000\n"},
+			Balances: map[string]map[string]int64{"g1x": {"ugnot": 1000}}}
+		after := Snapshot{Height: 103,
+			Pages:    map[string]string{"gno.land/r/gov/dao/treasury/v0:": "4000\n"},
+			Balances: map[string]map[string]int64{"g1x": {"ugnot": 900}}}
+		return Build("pay", before, after, Outcome{Success: true}, DefaultRules(1))
+	}
+	d0 := base().Digest()
+	mutations := map[string]func(*Note){
+		"page text":  func(n *Note) { n.Pages[0].Unified += "\n+one more line\n" },
+		"page count": func(n *Note) { n.Pages[0].Added++ },
+		"flags":      func(n *Note) { n.Flags = append(n.Flags, Flag{High, "x", "y"}) },
+		"balances":   func(n *Note) { n.Balances[0].After++ },
+		"outcome":    func(n *Note) { n.Outcome.Success = false },
+	}
+	for name, mutate := range mutations {
+		n := base()
+		mutate(n)
+		if got := n.Digest(); got == d0 {
+			t.Fatalf("%s change kept the digest %s", name, got)
+		}
+	}
+}
+
+// S4: the error's stack trace is not a claim; its first line is.
+func TestDigestUsesOnlyTheFirstErrorLine(t *testing.T) {
+	mk := func(trace string) *Note {
+		return Build("run", Snapshot{Height: 100}, Snapshot{Height: 103},
+			Outcome{Error: "boom\n" + trace}, DefaultRules(1))
+	}
+	if mk("at frame one").Digest() != mk("at frame two").Digest() {
+		t.Fatal("digest includes the stack trace")
+	}
+}
+
+func flagFor(t *testing.T, n *Note, rule string) Flag {
+	t.Helper()
+	for _, f := range n.Flags {
+		if f.Rule == rule {
+			return f
+		}
+	}
+	t.Fatalf("no %q flag in %+v", rule, n.Flags)
+	return Flag{}
+}
+
+func itoa(n int64) string {
+	if n == 0 {
+		return "0"
+	}
+	var b [20]byte
+	i := len(b)
+	for n > 0 {
+		i--
+		b[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(b[i:])
 }

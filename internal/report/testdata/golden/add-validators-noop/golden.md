@@ -7,7 +7,7 @@
 - Pages changed: 1
 - Balances changed: 0
 - New packages: 0
-- Realms touched: gno.land/r/sys/validators/v0
+- Realms touched (those that emitted events, else the ones the tx calls or imports): gno.land/r/sys/validators/v0
 
 ### gno.land/r/gov/dao:31 (changed, +1 −1)
 

@@ -11,7 +11,7 @@
 - Pages changed: 1
 - Balances changed: 2
 - New packages: 0
-- Realms touched: gno.land/r/gov/dao/treasury/v0
+- Realms touched (those that emitted events, else the ones the tx calls or imports): gno.land/r/gov/dao/treasury/v0
 
 | Address | Denom | Before | After | Change |
 |---|---|---|---|---|
