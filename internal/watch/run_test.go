@@ -291,7 +291,7 @@ func TestRunOnceRecordsBaseHeightAndLag(t *testing.T) {
 		t.Fatalf("heights: %+v", out)
 	}
 	md, _ := os.ReadFile(filepath.Join(dir, "proposal-21.md"))
-	if !strings.Contains(string(md), "Fork base: 1910636") || !strings.Contains(string(md), "mainnet head 1910700: 64 blocks behind") {
+	if !strings.Contains(string(md), "Fork height: 1910636") || !strings.Contains(string(md), "mainnet head 1910700: 64 blocks behind") {
 		t.Fatalf("markdown:\n%s", md)
 	}
 	if strings.Contains(string(md), "Stale base") {
@@ -334,7 +334,7 @@ func TestRunOnceMainnetHeightErrorDoesNotFailPass(t *testing.T) {
 		t.Fatalf("%+v", sum)
 	}
 	md, _ := os.ReadFile(filepath.Join(dir, "proposal-21.md"))
-	if !strings.Contains(string(md), "Fork base: 1910636 (mainnet head not read)") {
+	if !strings.Contains(string(md), "Fork height: 1910636 (mainnet head not read)") {
 		t.Fatalf("markdown:\n%s", md)
 	}
 }

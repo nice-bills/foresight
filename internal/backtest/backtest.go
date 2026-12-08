@@ -366,7 +366,7 @@ func (s Score) Markdown() string {
 		if s.ArtifactFP > 0 {
 			fmt.Fprintf(&b, "\nOf %d false alarms, %d were artifact errors.\n", s.FalsePos, s.ArtifactFP)
 		}
-		fmt.Fprintf(&b, "\n**Skill-only, artifacts as abstentions: precision %s, recall %s.**\n",
+		fmt.Fprintf(&b, "\n**Skill-only precision (artifact false alarms still in the denominator): %s; skill-only recall: %s.**\n",
 			rate(s.SkillTP, s.SkillTP+s.FalsePos), rate(s.SkillTP, s.TruePos+s.FalseNeg))
 		fmt.Fprintf(&b, "Exact error class, judged failures only: %s.\n", rate(s.ExactFail, s.SkillTP))
 	}
@@ -375,7 +375,15 @@ func (s Score) Markdown() string {
 	for k := range s.PerClass {
 		keys = append(keys, k)
 	}
-	sort.Slice(keys, func(i, j int) bool { return s.PerClass[keys[i]].Total > s.PerClass[keys[j]].Total })
+	sort.Slice(keys, func(i, j int) bool {
+		a, b := s.PerClass[keys[i]], s.PerClass[keys[j]]
+		if a.Total != b.Total {
+			return a.Total > b.Total
+		}
+		// Tie-break by name: without it, equal totals came out in map order
+		// and the recorded table was not byte-for-byte reproducible (N13).
+		return keys[i] < keys[j]
+	})
 	b.WriteString("\n### Per class\n\n")
 	b.WriteString("`Right` = same outcome and class among judged predictions. `Artifact` = right outcome but a fork artifact, excluded from `Right`.\n\n")
 	b.WriteString("| What mainnet said | Right | Artifact | Total |\n|---|---:|---:|---:|\n")

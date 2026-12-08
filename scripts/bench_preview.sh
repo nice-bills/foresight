@@ -19,7 +19,7 @@
 # path uses foresight-warm-<n> and ports 26667/26677/..., never foresight-preview.
 #
 # "warm" rows pre-fill the pool first, so they measure a hit: the pool spent its
-# ~21s in the background, before the run. "warm-burst" rows run back to back
+# ~14s node start in the background, before the run. "warm-burst" rows run back to back
 # with no wait in between: that is the case where the next refill has not
 # finished yet, so the second one waits for it. Both numbers are honest; the
 # first is what a human or the watcher sees when previews are minutes apart.
@@ -123,11 +123,13 @@ fi
 
 echo
 echo "Reading the numbers:"
-echo "  cold        node up is 21-24s (12-17s of app state load before RPC,";
-echo "              ~5s of consensus start-up), so total is ~28-31s."
-echo "  warm        the node was ready before the run: total should be under 5s."
+echo "  cold        node up was measured at 13.9-14.2s on this box (11-17s of"
+echo "              app state load before RPC plus ~1-5s of consensus start-up),"
+echo "              so a cold run's total was 21.8-22.2s."
+echo "  warm        the node was ready before the run: total should be under 5s"
+echo "              (a hit measured 4.17s)."
 echo "  warm-burst  the previous preview's refill may still be running, so this"
-echo "              row pays part of the 21s start. That is the cost of two"
+echo "              row pays part of the start. That is the cost of two"
 echo "              previews inside one refill window (~25s apart)."
 echo
 echo "To attribute the pre-RPC startup (needs the local gno pprof patch, see"

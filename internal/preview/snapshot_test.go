@@ -189,7 +189,10 @@ func TestMissingPagePredicate(t *testing.T) {
 			t.Fatalf("%q must be missing", msg)
 		}
 	}
-	for _, msg := range []string{"boom while rendering", "out of gas", "response size too large"} {
+	for _, msg := range []string{"boom while rendering", "out of gas", "response size too large",
+		// N3: a render that panics with "member not found" is a failure to
+		// render, not the page disappearing.
+		"member not found: T1"} {
 		if missingPage(errors.New(msg)) {
 			t.Fatalf("%q must be a real error", msg)
 		}

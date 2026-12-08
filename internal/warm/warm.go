@@ -444,6 +444,15 @@ func (p *Pool) refillLocked(ctx context.Context, s *Slot) error {
 		return err
 	}
 	p.opts.Log("warm: refilling slot %d", s.ID)
+	// Read the base identity BEFORE the copy (N8): a fork.sh --refresh between
+	// the copy and the start would otherwise tag an old-base node with the new
+	// id, and every later lease would trust it. Read first, so the mismatch is
+	// detected by slotReady instead.
+	baseID, err := p.opts.BaseID()
+	if err != nil {
+		s.stop()
+		return fmt.Errorf("warm: base identity: %w", err)
+	}
 	if err := p.opts.Copier.Copy(p.opts.Base, s.RunDir()); err != nil {
 		s.stop()
 		return fmt.Errorf("warm: copy base: %w", err)
@@ -451,11 +460,6 @@ func (p *Pool) refillLocked(ctx context.Context, s *Slot) error {
 	if err := p.opts.Starter.Start(ctx, s); err != nil {
 		s.stop()
 		return fmt.Errorf("warm: start slot %d: %w", s.ID, err)
-	}
-	baseID, err := p.opts.BaseID()
-	if err != nil {
-		s.stop()
-		return fmt.Errorf("warm: base identity: %w", err)
 	}
 	s.Meta.State = Ready
 	s.Meta.Base = baseID

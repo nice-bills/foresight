@@ -140,6 +140,12 @@ func ruleAuthorityEvents(n *Note) []Flag {
 			}
 			add("halt", msg)
 		case "set":
+			// Only the params realm sets a chain parameter. Any realm can emit
+			// an event named "set"; requiring the emitter's path stops a game
+			// from being reported as a chain-parameter change (N4).
+			if e.PkgPath != "gno.land/r/sys/params" {
+				continue
+			}
 			msg := "Sets a chain parameter"
 			if k := e.Attrs["key"]; k != "" {
 				msg += " (" + k + ")"
@@ -266,15 +272,15 @@ func ruleNewPackages(n *Note) []Flag {
 // The words are matched whole: "frontier", "remember" and "co-owner" are not
 // "tier", "member" and "owner", and an ordinary token mint that mentions an
 // owner must not read as an authority change. On a sensitive page the word is
-// enough for High; elsewhere it is Medium, because the page is only where the
-// realm happens to say it.
+// High; elsewhere it is Info, because "token 2 owner g1..." is ordinary realm
+// text, not a sign that authority moved.
 func ruleMemberWords(n *Note) []Flag {
 	words := []string{"member", "tier", "admin", "owner", "operator"}
 	var out []Flag
 	for _, p := range n.Pages {
 		_, sev, ok := sensitiveFor(p.Key)
 		if !ok {
-			sev = Medium
+			sev = Info
 		}
 		before := addrsOnOps(p.Diff, addrLikeRe, " -")
 		seen := map[string]bool{}

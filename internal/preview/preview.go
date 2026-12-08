@@ -147,8 +147,8 @@ func queryPage(c *rpc.Client, key string) (string, error) {
 func missingPage(err error) bool {
 	m := strings.ToLower(err.Error())
 	for _, s := range []string{
-		"not found",      // package not found: <pkg>
-		"does not exist", // account/realm does not exist
+		"package not found", // the node's message for a missing package
+		"does not exist",    // account/realm does not exist
 		"unknown package",
 		"unknown import path",
 		"no such package",

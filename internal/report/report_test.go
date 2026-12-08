@@ -439,7 +439,7 @@ func TestAuthorityEventsFlagWithoutPageChange(t *testing.T) {
 			"halt", "v1.9.0"},
 		{"cancel halt", Event{Type: "set_halt", Attrs: map[string]string{"height": "0"}},
 			"halt", "cancels"},
-		{"param set", Event{Type: "set", Attrs: map[string]string{"key": "vm:p:pkg_approvers"}},
+		{"param set", Event{Type: "set", PkgPath: "gno.land/r/sys/params", Attrs: map[string]string{"key": "vm:p:pkg_approvers"}},
 			"param-set", "vm:p:pkg_approvers"},
 		{"run submitters", Event{Type: "SetRunSubmitters"},
 			"param-set", "run_submitters"},
@@ -477,7 +477,7 @@ func TestMemberWordSubstringsAreNotAuthority(t *testing.T) {
 	}
 }
 
-func TestTokenOwnerLineIsMediumOnAnOrdinaryRealm(t *testing.T) {
+func TestTokenOwnerLineIsInfoOnAnOrdinaryRealm(t *testing.T) {
 	before := Snapshot{Height: 100, Pages: map[string]string{
 		"gno.land/r/demo/nft:": "token 1 owner g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul\n",
 	}}
@@ -486,9 +486,35 @@ func TestTokenOwnerLineIsMediumOnAnOrdinaryRealm(t *testing.T) {
 	}}
 	n := Build("mint", before, after, Outcome{Success: true}, DefaultRules(1))
 	f := flagFor(t, n, "new-authority")
-	if f.Severity != Medium {
-		t.Fatalf("ordinary realm authority word is %s, want medium: %+v", f.Severity, f)
+	if f.Severity != Info {
+		t.Fatalf("ordinary realm authority word is %s, want info: %+v", f.Severity, f)
 	}
+}
+
+// N4: an event named "set" from any other realm is not a chain parameter.
+func TestSetEventNeedsTheParamsRealm(t *testing.T) {
+	foreign := Build("game", Snapshot{}, Snapshot{}, Outcome{Success: true, Events: []Event{
+		{Type: "set", PkgPath: "gno.land/r/demo/game", Attrs: map[string]string{"key": "score"}},
+	}}, DefaultRules(1))
+	if hasRule(foreign, "param-set") {
+		t.Fatalf("a foreign set event flagged as a chain parameter: %+v", foreign.Flags)
+	}
+	params := Build("halt", Snapshot{}, Snapshot{}, Outcome{Success: true, Events: []Event{
+		{Type: "set", PkgPath: "gno.land/r/sys/params", Attrs: map[string]string{"key": "vm:p:storage_price"}},
+	}}, DefaultRules(1))
+	f := flagFor(t, params, "param-set")
+	if f.Severity != High {
+		t.Fatalf("params set not HIGH: %+v", f)
+	}
+}
+
+func hasRule(n *Note, rule string) bool {
+	for _, f := range n.Flags {
+		if f.Rule == rule {
+			return true
+		}
+	}
+	return false
 }
 
 func TestAuthorityWordOnASensitivePageIsHigh(t *testing.T) {

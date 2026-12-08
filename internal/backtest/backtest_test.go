@@ -147,6 +147,25 @@ func TestCompare(t *testing.T) {
 	}
 }
 
+// N13: per-class rows with equal totals must print in a fixed order, or the
+// recorded scorer output is not reproducible byte for byte.
+func TestPerClassTieBreakIsByName(t *testing.T) {
+	s := Score{PerClass: map[string]*ClassRow{
+		"zeta":  {Total: 5, Right: 1},
+		"alpha": {Total: 5, Right: 2},
+		"mid":   {Total: 9, Right: 3},
+	}}
+	first := s.Markdown()
+	for i := 0; i < 20; i++ {
+		if got := s.Markdown(); got != first {
+			t.Fatalf("run %d differs:\n%s\n---\n%s", i, first, got)
+		}
+	}
+	if strings.Index(first, "| alpha |") > strings.Index(first, "| zeta |") {
+		t.Fatalf("tied rows are not name-ordered:\n%s", first)
+	}
+}
+
 func TestDecodeCorpusLine(t *testing.T) {
 	rs, err := Decode(strings.NewReader(`{"source":"indexer","height":26202,"hash":"x","success":false,"gas_used":9,"error":"access restricted"}` + "\n"))
 	if err != nil || len(rs) != 1 || rs[0].Height != 26202 || rs[0].Error != "access restricted" {

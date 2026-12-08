@@ -28,9 +28,11 @@ type Output struct {
 	Preview    json.RawMessage `json:"preview,omitempty"`
 	Digest     string          `json:"digest,omitempty"`
 	Error      string          `json:"error,omitempty"`
-	// BaseHeight is the fork height the preview ran at; MainnetHeight is
-	// mainnet's head when the pass started, and LagBlocks is their difference.
-	// They are zero when unknown (dry run, failed preview, offline head).
+	// BaseHeight is the fork height the preview ran at (the "before"
+	// snapshot's height, a few blocks past the pristine base on a warm node);
+	// MainnetHeight is mainnet's head when the pass started, and LagBlocks is
+	// their difference. They are zero when unknown (dry run, failed preview,
+	// offline head). The key keeps its name so recorded JSON stays readable.
 	BaseHeight    int64 `json:"base_height,omitempty"`
 	MainnetHeight int64 `json:"mainnet_height,omitempty"`
 	LagBlocks     int64 `json:"lag_blocks,omitempty"`
@@ -52,11 +54,11 @@ func (o *Output) Markdown(previewMD string) string {
 	}
 	fmt.Fprintf(&b, "- Detected: %s\n", o.DetectedAt.Format(time.RFC3339))
 	if o.BaseHeight > 0 && o.MainnetHeight > 0 {
-		fmt.Fprintf(&b, "- Fork base: %d (mainnet head %d: %d blocks behind)\n", o.BaseHeight, o.MainnetHeight, o.LagBlocks)
+		fmt.Fprintf(&b, "- Fork height: %d (mainnet head %d: %d blocks behind)\n", o.BaseHeight, o.MainnetHeight, o.LagBlocks)
 	} else if o.MainnetHeight > 0 {
-		fmt.Fprintf(&b, "- Fork base height not recorded (mainnet head %d)\n", o.MainnetHeight)
+		fmt.Fprintf(&b, "- Fork height not recorded (mainnet head %d)\n", o.MainnetHeight)
 	} else if o.BaseHeight > 0 {
-		fmt.Fprintf(&b, "- Fork base: %d (mainnet head not read)\n", o.BaseHeight)
+		fmt.Fprintf(&b, "- Fork height: %d (mainnet head not read)\n", o.BaseHeight)
 	}
 	b.WriteString("\n")
 

@@ -24,6 +24,7 @@ type fakeStarter struct {
 	delay   time.Duration
 	fail    error
 	ports   []string
+	onStart func()
 }
 
 func (f *fakeStarter) Start(ctx context.Context, s *Slot) error {
@@ -45,6 +46,9 @@ func (f *fakeStarter) Start(ctx context.Context, s *Slot) error {
 	f.started++
 	f.ports = append(f.ports, s.Meta.RPC)
 	s.Meta.Height = 1910638
+	if f.onStart != nil {
+		f.onStart()
+	}
 	return nil
 }
 
@@ -246,6 +250,29 @@ func TestAcquireDiscardsStaleBusySlot(t *testing.T) {
 	}
 	if stopped, _ := starter.counts(); stopped != 1 {
 		t.Fatalf("stale node was not stopped (%d)", stopped)
+	}
+}
+
+// N8: the base identity is read before the copy. A fork.sh --refresh during
+// Start must not relabel an old-base node as the new base, or every later
+// lease trusts state the node does not have.
+func TestRefillTagsTheBaseItCopied(t *testing.T) {
+	starter := &fakeStarter{}
+	h := newHarness(t, 1, starter)
+	starter.onStart = func() { h.baseID = "base-2" }
+	if err := h.pool.Refill(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	s, ok, err := h.pool.lockTry(0)
+	if err != nil || !ok {
+		t.Fatal(err)
+	}
+	defer s.unlock()
+	if s.Meta.Base != "base-1" {
+		t.Fatalf("slot tagged %q, want the base it copied (base-1)", s.Meta.Base)
+	}
+	if err := h.pool.slotReady(s); err == nil {
+		t.Fatal("a slot filled before the refresh looked ready")
 	}
 }
 
