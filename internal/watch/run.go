@@ -23,6 +23,11 @@ type Options struct {
 	// MaxAttempts is how often a proposal whose extraction or preview
 	// failed is retried. Default 3.
 	MaxAttempts int
+	// Backfill is used on the first run only (when the state has not been
+	// seeded yet): preview the newest N existing proposals instead of
+	// recording every existing proposal as already seen. Zero seeds all of
+	// them, which previews nothing until a proposal appears afterwards.
+	Backfill int
 	// MainnetHeight, when set, reports mainnet's head once per pass. Each
 	// report then shows the fork base's height and how many blocks behind it
 	// is, with a warning above StaleAfterBlocks. An error leaves the line out
@@ -35,6 +40,7 @@ type Options struct {
 // Summary counts one pass.
 type Summary struct {
 	Seen      int // proposals on the list pages
+	Seeded    int // existing proposals recorded as seen on the first run
 	New       int // processed for the first time (or retried)
 	Extracted int // creation body found and written
 	Previewed int // report written
@@ -68,6 +74,16 @@ func RunOnce(ctx context.Context, o *Options) (Summary, error) {
 		return sum, err
 	}
 	sum.Seen = len(ps)
+	// The first successful list read is the seed: record the proposals that
+	// already exist as seen so a new watcher does not preview the whole
+	// history (or preview the latest N with -backfill). Persist the seed
+	// before processing so a crash cannot turn the backfill into a full
+	// history preview on the next run.
+	seeded, err := o.seedIfNeeded(ps)
+	if err != nil {
+		return sum, err
+	}
+	sum.Seeded = seeded
 	// Read mainnet's head once per pass: it is the same for every report and
 	// a failed read must not stop the pass.
 	var head int64
@@ -252,6 +268,61 @@ func (o *Options) logf(format string, a ...any) {
 	}
 }
 
+// seedIfNeeded records the proposals that already exist when the state has
+// never been seeded. It returns how many were recorded as seen without being
+// processed. Proposals selected by Backfill are left unrecorded so the normal
+// loop handles them. A legacy state file with records but no seeded marker is
+// treated as seeded: its records are the seed, and re-seeding would hide
+// anything that failed.
+func (o *Options) seedIfNeeded(ps []Proposal) (int, error) {
+	if o.State.Seeded {
+		return 0, nil
+	}
+	if len(o.State.Proposals) > 0 {
+		o.State.Seeded = true
+		return 0, o.saveState()
+	}
+	n := o.Backfill
+	if n < 0 {
+		n = 0
+	}
+	if n > len(ps) {
+		n = len(ps)
+	}
+	keep := make(map[int]bool, n)
+	for _, p := range ps[len(ps)-n:] {
+		keep[p.ID] = true
+	}
+	now := o.now()
+	seeded := 0
+	for _, p := range ps {
+		if keep[p.ID] {
+			continue
+		}
+		o.State.Put(&Record{
+			ID: p.ID, Title: p.Title, Status: p.Status,
+			DetectedAt: now, UpdatedAt: now, Done: true, Seeded: true,
+		})
+		seeded++
+	}
+	o.State.Seeded = true
+	o.State.SeededAt = now
+	o.State.SeededCount = seeded
+	if n > 0 {
+		o.logf("watch: first run: seeded %d existing proposals as seen; previewing the newest %d", seeded, n)
+	} else {
+		o.logf("watch: first run: seeded %d existing proposals as seen; previewing none (use -backfill N to preview the newest N)", seeded)
+	}
+	return seeded, o.saveState()
+}
+
+func (o *Options) saveState() error {
+	if o.StatePath == "" {
+		return nil
+	}
+	return o.State.Save(o.StatePath)
+}
+
 // Run polls until ctx is cancelled, one pass immediately and then every
 // interval.
 func Run(ctx context.Context, o *Options, interval time.Duration) error {
@@ -266,8 +337,8 @@ func Run(ctx context.Context, o *Options, interval time.Duration) error {
 		case err != nil:
 			o.logf("watch: %v", err)
 		default:
-			o.logf("watch: %d proposals on the list, %d new, %d extracted, %d previewed, %d failed, %d skipped",
-				sum.Seen, sum.New, sum.Extracted, sum.Previewed, sum.Failed, sum.Skipped)
+			o.logf("watch: %d proposals on the list, %d seeded, %d new, %d extracted, %d previewed, %d failed, %d skipped",
+				sum.Seen, sum.Seeded, sum.New, sum.Extracted, sum.Previewed, sum.Failed, sum.Skipped)
 		}
 		select {
 		case <-ctx.Done():
