@@ -580,6 +580,63 @@ func TestProposalCreationFails(t *testing.T) {
 	if !strings.Contains(n.Outcome.Error, "done directly by a user") {
 		t.Fatalf("original error lost: %q", n.Outcome.Error)
 	}
+	// X1: this path used to skip every caveat and the height, so the watcher's
+	// note for the live proposal #21 was a bare HIGH "FAILS".
+	if len(n.Caveats) != 1 || n.Caveats[0] != memberSwapCaveat {
+		t.Fatalf("caveats = %q, want only the membership caveat", n.Caveats)
+	}
+	if n.Height != s.chain.height {
+		t.Fatalf("note height = %d, want the fork height %d", n.Height, s.chain.height)
+	}
+	if !hasFlag(n, "fails") {
+		t.Fatalf("a creation failure must stay a HIGH fails flag: %+v", n.Flags)
+	}
+}
+
+// A creation failure that the member swap caused says so, so the reader is not
+// told the proposal fails on mainnet. This is the recorded shape of #21.
+func TestProposalCreationFailsOnForkPrecondition(t *testing.T) {
+	s := newRunState(t)
+	s.keys.run = func(key, file string) fork.TxResult {
+		return fork.TxResult{OK: false, Error: "refusing to propose a run_submitters allowlist that omits the proposer " +
+			"g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul: a non-empty list that names nobody who can create a proposal cannot be changed back"}
+	}
+	n, _, err := s.run.Proposal("allowlist", bodyFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(n.Caveats) != 2 || n.Caveats[0] != memberSwapCaveat || n.Caveats[1] != creationForkCaveat {
+		t.Fatalf("caveats = %q, want the membership and fork-only creation caveats", n.Caveats)
+	}
+	if !strings.Contains(n.Markdown(), "Creation failed on a fork-only precondition") {
+		t.Fatalf("markdown lacks the fork-only caveat:\n%s", n.Markdown())
+	}
+}
+
+func TestForkOnlyCreationFailure(t *testing.T) {
+	local := []string{"g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul"}
+	for _, c := range []struct {
+		msg  string
+		want bool
+	}{
+		{"member not found: T1", true},
+		{"refusing to propose a run_submitters allowlist that omits the proposer g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul", true},
+		{"proposal creation must be done directly by a user", false},
+		{"insufficient funds", false},
+	} {
+		if got := forkOnlyCreationFailure(c.msg, local); got != c.want {
+			t.Errorf("%q: got %v, want %v", c.msg, got, c.want)
+		}
+	}
+}
+
+func hasFlag(n *report.Note, rule string) bool {
+	for _, f := range n.Flags {
+		if f.Rule == rule {
+			return true
+		}
+	}
+	return false
 }
 
 func TestProposalMissingCreatedEvent(t *testing.T) {

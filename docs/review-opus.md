@@ -1,14 +1,13 @@
 # Core review (Opus), 2026-12-07, HEAD 87b1c4f
 
-> **Status 2026-12-08 (branch `t3/fix-claims`).** B2, B3, S5, S9's staleness
-> signal and the Nits are addressed: `docs/backtest-results.md` now headlines
-> only the artifact-adjusted number and marks the old claims withdrawn,
-> `docs/redteam-result.md` and `testdata/redteam/README.md` say the disguised
-> proposal reverts and name the authority grant as the attack, proposal notes
-> carry the member-swap caveat, and `foresight watch` reports base height,
-> mainnet head and lag. S9's first-run seeding and the shared cold port (B4)
-> are not done. B1, B4, B5, S1–S4, S6–S8 and S10–S12 remain open. Nothing in
-> this review was re-judged; only the listed findings changed.
+> **Status 2026-12-08: superseded.** [docs/review-opus-2.md](review-opus-2.md)
+> re-checked every finding below against HEAD `a6ca1dc` and is the document to
+> read for the current state. Every blocker (B1–B5) and every should-fix item
+> (S1–S12) from this round is fixed; the narrow gaps this round left (B4's
+> `fork.sh` and the shared unit/port, S4's digest, S5's creation-failure path,
+> S7's tx status order, S9's seeding and S12's `-once` signal) are tracked as
+> findings in that file and fixed with regression tests. Nothing in this
+> review was re-judged; only the code and docs it names changed.
 
 Tests: `scripts/test-all.sh` passes (vet, go test, both gno packages). `go test -race ./...` passes.
 No node was started. Every "proved" item below was reproduced offline with `foresight note` on hand-made snapshots, or with a script over `data/`.

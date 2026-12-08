@@ -147,6 +147,14 @@ const (
 	memberSwapCaveat = "GovDAO membership is a fork artifact: the real mainnet T1 members were replaced by local test keys, " +
 		"so a proposal that targets a real member (withdraw, change tier, pay) can fail here with `member not found`, " +
 		"and member tiers, powers and YES PERCENT are fork values, not mainnet's."
+
+	// creationForkCaveat is added when the creation transaction fails because of
+	// the member swap itself — the error names a local test key, a member the
+	// swap removed, or the chain's own run_submitters guard — rather than
+	// because of the proposal body. Without it, live proposal #21 reads as a
+	// bare HIGH "FAILS" although on mainnet it would be created normally.
+	creationForkCaveat = "Creation failed on a fork-only precondition: the error names a local test key or a member the member swap replaced, " +
+		"so the same body can be created on mainnet. This note is not a prediction that the proposal fails."
 )
 
 var (
@@ -215,9 +223,18 @@ func (r *Runner) ProposalCtx(ctx context.Context, title, bodyFile string) (*repo
 		return nil, tm, err
 	}
 	if pid == "" {
-		// the proposal cannot even be created: that is the preview
-		n := report.Build(title, report.Snapshot{}, report.Snapshot{},
+		// The proposal cannot even be created: that is the preview. Take a
+		// height first, so the note and the watcher's base/lag lines are
+		// filled, and carry the fork caveats the executed path carries: this
+		// path is where the member swap is most often the cause.
+		beforeHeight, _, _ := c.Height()
+		n := report.Build(title, report.Snapshot{Height: beforeHeight}, report.Snapshot{Height: beforeHeight},
 			report.Outcome{Success: false, Error: "creating the proposal fails: " + create.Error, GasUsed: create.GasUsed}, r.Rules)
+		n.Caveats = append(n.Caveats, memberSwapCaveat)
+		if forkOnlyCreationFailure(create.Error, r.localAddresses()) {
+			n.Caveats = append(n.Caveats, creationForkCaveat)
+		}
+		lap(&tm.Total)
 		return n, tm, nil
 	}
 	lap(&tm.Setup)
@@ -322,6 +339,35 @@ func (r *Runner) labelOwnKeys(n *report.Note) {
 		}
 		n.Labels[a] = "preview key " + v + " (" + role + ")"
 	}
+}
+
+// forkOnlyCreationFailure reports whether a creation error is caused by the
+// fork's local membership rather than by the body itself. The chain's
+// run_submitters guard names the (local) proposer address, and a body that
+// names a real mainnet member fails with `member not found`.
+func forkOnlyCreationFailure(msg string, localAddrs []string) bool {
+	m := strings.ToLower(msg)
+	if strings.Contains(m, "member not found") || strings.Contains(m, "run_submitters") {
+		return true
+	}
+	for _, a := range localAddrs {
+		if a != "" && strings.Contains(msg, a) {
+			return true
+		}
+	}
+	return false
+}
+
+// localAddresses returns the preview keys' addresses, for telling a fork-only
+// creation failure from a real one.
+func (r *Runner) localAddresses() []string {
+	out := make([]string, 0, len(r.Voters))
+	for _, v := range r.Voters {
+		if a, err := r.Keys.Address(v); err == nil {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // proposalStatus reads the GovDAO proposal page. The detail page does not print

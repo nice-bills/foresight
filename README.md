@@ -2,10 +2,23 @@
 
 See what a Gno transaction or GovDAO proposal changes before anyone signs it.
 
-Status: the core is built and unit-tested; there is no UI. It has not yet been
-run live against a node for `-tx`, `-msg-call`, `-warm` or non-dry `watch`; the
-open blockers are in [docs/review-opus.md](docs/review-opus.md). Do not read a
-green test suite as a live demo.
+Status (2026-12-08): the core is built, unit-tested and run live on a local
+fork. There is no UI yet. Live runs, one node at a time, all recorded in
+[docs/live/2026-12-08/](docs/live/2026-12-08/README.md):
+
+| Ran live | Result |
+|---|---|
+| `preview -tx` on 3 real mainnet txs and `-msg-call` | 4/4 succeed; the stand-in key is funded with 100 GNOT |
+| halt proposal | 2 HIGH flags, naming the halt height and minimum version |
+| authority grant, and the red-team grant as the target | HIGH on `govdao:allowed` |
+| moul proposal | validator power 60 → 1, 2 HIGH flags, 21.8 s |
+| `preview -warm` (`scripts/bench_preview.sh`) | warm hit 4.17 s wall; cold 21.8-22.2 s (node up 13.9-14.2 s) |
+| `watch -once` (not dry), 5 latest proposals | 5/5 previewed, 0 failed, 2m19 s |
+| backtest with a 594-tx success control | precision 53.8%, false-alarm rate 88.5%, exactly right 8.6% |
+
+The review that produced those fixes is [docs/review-opus-2.md](docs/review-opus-2.md);
+[docs/review-opus.md](docs/review-opus.md) is the earlier round and is
+superseded by it.
 
 What exists:
 
@@ -23,14 +36,14 @@ What exists:
   extracts the creating transaction's body and previews it. Each report shows
   the fork height it ran at against mainnet's head. See
   [docs/watcher.md](docs/watcher.md).
-- **Warm pool** — `foresight preview -warm` is designed to skip the 21-24 s node
-  start. Expected ~3.5-5 s per preview; not yet measured live
+- **Warm pool** — `foresight preview -warm` skips the cold node start: a warm
+  hit was measured at 4.17 s wall against 21.8-22.2 s cold
   ([docs/fast-preview.md](docs/fast-preview.md)).
 
 Known limits worth reading before trusting a note: the fork is a slim replay
-(non-governance realms and balances are not historical), GovDAO T1 is replaced
-by local test keys — every proposal note states this caveat — and a preview of
-an authority grant is not yet flagged (B1).
+(non-governance realms and balances are not historical), and GovDAO T1 is
+replaced by local test keys — every proposal note states this caveat, including
+a note for a proposal that cannot be created on the fork.
 
 More:
 
