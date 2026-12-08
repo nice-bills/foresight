@@ -20,6 +20,10 @@ type Preview struct {
 	Markdown string
 	JSON     []byte
 	Digest   string
+	// BaseHeight is the fork's height when the "before" snapshot was taken,
+	// i.e. how far along the copied chain the preview ran. Zero when the
+	// previewer did not report it (dry mode or a failed preview).
+	BaseHeight int64
 }
 
 // RunnerPreviewer is the real Previewer: it hands the body to the existing
@@ -54,5 +58,5 @@ func (r RunnerPreviewer) Preview(ctx context.Context, p Proposal, bodyFile strin
 	if err != nil {
 		return Preview{}, err
 	}
-	return Preview{Markdown: n.Markdown(), JSON: js, Digest: digest}, nil
+	return Preview{Markdown: n.Markdown(), JSON: js, Digest: digest, BaseHeight: n.Height}, nil
 }
