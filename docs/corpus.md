@@ -146,8 +146,13 @@ backtest has a "mainnet passed" column. Without it, "always say fail" scores
   shapes as the target corpus.
 - Each stratum is queried in 8 equal height bands across the failed corpus's
   range (26,202–1,908,255), so the time spread matches.
-- Per-stratum targets are proportional with a floor of 2 and a cap of 60; the
-  total is topped up to `--target` (default 650).
+- Per-stratum targets are proportional with a floor of 2 and a cap of 200 (the
+  largest failed stratum has 232 rows); the total is topped up to `--target`
+  (default 700). The cap does not truncate the largest stratum's share. The
+  top-up gives small strata more rows than their share, so the sample is
+  stratified for **coverage**, not a proportional reweighting of mainnet. The
+  per-stratum `failed` and `got` columns in `succeeded.summary.md` are what a
+  weighted score would need.
 - One indexer page (100 rows) per (stratum, band) is used, so a band with more
   successes is sampled uniformly over its first page in height order. A stratum
   with no successful transaction records `got 0`; it is never filled from a

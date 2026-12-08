@@ -16,7 +16,9 @@ realm). For every stratum this script asks the public tx-indexer for successful
 transactions of the same shape, in the same height range as the failed corpus
 (so the time spread matches), split into equal height bands. The per-stratum
 target is proportional to the failed stratum, with a floor of 2 and a cap of
-60, and the total is topped up to `--target` (default 650).
+200 (the largest failed stratum has 232 rows), and the total is topped up to
+`--target` (default 700). The cap is high enough not to truncate the largest
+stratum's share; sparse strata still cannot fill theirs.
 
 Limits, stated so the corpus is read honestly:
 
@@ -32,7 +34,7 @@ Limits, stated so the corpus is read honestly:
 
 Usage
 -----
-    python3 scripts/success_control.py                 # all strata, ~650 txs
+    python3 scripts/success_control.py                 # all strata, ~700 txs
     python3 scripts/success_control.py --target 50     # smoke test
     python3 scripts/success_control.py --limit-strata 3 --target 20
 
@@ -348,9 +350,9 @@ def main(argv=None):
     ap.add_argument("--failed", default=DEFAULT_FAILED, help="failed corpus to mirror (default: %(default)s)")
     ap.add_argument("--out", default=DEFAULT_OUT, help="output JSONL (default: %(default)s)")
     ap.add_argument("--indexer-url", default=INDEXER_URL)
-    ap.add_argument("--target", type=int, default=650, help="approx. total sample size")
+    ap.add_argument("--target", type=int, default=700, help="approx. total sample size")
     ap.add_argument("--bands", type=int, default=8, help="height bands used to spread the sample")
-    ap.add_argument("--cap", type=int, default=60, help="max sample from one stratum")
+    ap.add_argument("--cap", type=int, default=200, help="max sample from one stratum")
     ap.add_argument("--limit-strata", type=int, default=0, help="only the N largest strata (smoke tests)")
     ap.add_argument("--page", type=int, default=100, help="indexer rows per (stratum, band)")
     ap.add_argument("--seed", type=int, default=1)
