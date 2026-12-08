@@ -14,8 +14,8 @@ import (
 // deliberately excludes everything that differs between two honest publishers:
 //
 //   - the title: free text, and it carries the fork-local proposal id;
-//   - the simulated height and gas used: warm nodes mint idle blocks, so the
-//     height moves between runs;
+//   - the simulated height (warm nodes mint idle blocks, so it moves between
+//     runs) and the gas used (a harness measurement, not a claim);
 //   - labels: they name the publisher's own stand-in key;
 //   - events (and with them their attributes, such as a halt height) and the
 //     touched-realm list: events are for the rules, not for the claim, and the
