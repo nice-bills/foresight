@@ -30,11 +30,12 @@ while [ $# -gt 0 ]; do case "$1" in
 [ -d "$F/base" ] || { echo "no $F/base: run scripts/fork.sh first" >&2; exit 1; }
 
 # One cold node at a time: port 26657 and the foresight-preview unit are shared
-# with `foresight preview`, `foresight watch` and predict-run.sh. The flock is
-# the same claim the Go preview takes (.cache/fork/run.lock), so a shell preview
-# and a Go preview can never Reset each other's node mid-run.
-exec 9>"$F/run.lock"
-flock -w 300 9 || { echo "another foresight run holds $F/run.lock; wait for it to finish" >&2; exit 1; }
+# with `foresight preview`, `foresight watch`, predict-run.sh and fork.sh. The
+# flock is the same machine-wide claim the Go preview takes (one lock per port,
+# not per checkout), so no run can Reset another's node mid-run.
+LOCK="$(cold_lock_path 26657)"
+exec 9>"$LOCK"
+flock -w 300 9 || { echo "another foresight run holds $LOCK; wait for it to finish" >&2; exit 1; }
 
 now() { date +%s%N; }
 T0=$(now); declare -A T

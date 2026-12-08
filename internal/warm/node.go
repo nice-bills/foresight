@@ -49,6 +49,7 @@ type NodeStarter struct {
 // copy), then waits for RPC and a new block.
 func (s NodeStarter) Start(ctx context.Context, sl *Slot) error {
 	rpcAddr, p2pAddr, _ := fork.SlotAddresses(sl.ID)
+	sl.Meta.Moniker = fork.NewMoniker(sl.Unit())
 	n := &fork.Node{
 		Root:    s.Layout.RepoRoot, // for GNOROOT, i.e. .cache/gno
 		Base:    s.Layout.Base,
@@ -58,6 +59,7 @@ func (s NodeStarter) Start(ctx context.Context, sl *Slot) error {
 		Unit:    sl.Unit(),
 		RPC:     "http://" + rpcAddr,
 		Log:     sl.LogPath(),
+		Name:    sl.Meta.Moniker,
 	}
 	if err := n.Configure(fork.NodeConfig{
 		RPCAddr: rpcAddr, P2PAddr: p2pAddr,

@@ -182,6 +182,13 @@ type fakeRunnerNode struct {
 	failReset    error
 	failStart    error
 	failStartMsg string
+	ownErr       error
+	checkedSince int64
+}
+
+func (n *fakeRunnerNode) CheckOwn(since int64) error {
+	n.checkedSince = since
+	return n.ownErr
 }
 
 func (n *fakeRunnerNode) Reset() error {
@@ -801,6 +808,20 @@ func TestMakeApproverAddressError(t *testing.T) {
 	s.run.Setup = []Pkg{{Dir: "/realm", Path: "gno.land/r/x/y"}}
 	if _, _, err := s.run.Proposal("deploy", bodyFile(t)); err == nil || !strings.Contains(err.Error(), "approve deploys") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// S6: a node that another process took over mid-run must fail the preview
+// before the "after" snapshot, instead of describing the other chain.
+func TestProposalRechecksTheNodeBeforeAfter(t *testing.T) {
+	s := newRunState(t)
+	s.node.ownErr = errors.New("another node took the port")
+	_, _, err := s.run.Proposal("x", bodyFile(t))
+	if err == nil || !strings.Contains(err.Error(), "another node took the port") {
+		t.Fatalf("err = %v", err)
+	}
+	if s.node.checkedSince == 0 {
+		t.Fatal("CheckOwn was not called before the after snapshot")
 	}
 }
 

@@ -45,17 +45,18 @@ const (
 	Busy     State = "busy"     // leased to a preview
 )
 
-const layoutVersion = 1
+const layoutVersion = 2
 
 // Meta is the slot.json payload.
 type Meta struct {
 	State   State  `json:"state"`
-	RPC     string `json:"rpc,omitempty"`    // host:port
-	PID     int    `json:"pid,omitempty"`    // node process, display only
-	Height  int64  `json:"height,omitempty"` // height at hand-out, display only
-	Since   string `json:"since,omitempty"`  // RFC3339, display only
-	Base    string `json:"base,omitempty"`   // identity of the base the node was started on
-	Version int    `json:"version"`          // layout version
+	RPC     string `json:"rpc,omitempty"`     // host:port
+	Moniker string `json:"moniker,omitempty"` // identity the node must report back
+	PID     int    `json:"pid,omitempty"`     // node process, display only
+	Height  int64  `json:"height,omitempty"`  // height at hand-out, display only
+	Since   string `json:"since,omitempty"`   // RFC3339, display only
+	Base    string `json:"base,omitempty"`    // identity of the base the node was started on
+	Version int    `json:"version"`           // layout version
 }
 
 // Starter starts and stops the node for a slot. The real implementation drives
@@ -194,10 +195,16 @@ func (s *Slot) LogPath() string { return filepath.Join(s.Pool.slotDir(s.ID), "no
 func (s *Slot) Unit() string    { return fmt.Sprintf("foresight-warm-%d", s.ID) }
 func (s *Slot) RPC() string     { return s.Meta.RPC }
 
-// Moniker is the identity fork.Node gives the unit this slot starts. The
-// probe requires it back from /status, so a foreign node on the slot's port is
-// never handed out.
-func (s *Slot) Moniker() string { return fork.MonikerFor(s.Unit()) }
+// Moniker is the identity the node this slot starts must report back. The
+// nonce is recorded when the node starts, so a restart under the same unit is
+// not mistaken for the previous process; a slot without one (written by an
+// older layout, which load() discards) falls back to the unit name.
+func (s *Slot) Moniker() string {
+	if s.Meta.Moniker != "" {
+		return s.Meta.Moniker
+	}
+	return fork.MonikerFor(s.Unit())
+}
 
 // URL is the slot node's JSON-RPC endpoint.
 func (s *Slot) URL() string {
@@ -208,13 +215,20 @@ func (s *Slot) URL() string {
 }
 
 // lockTry takes the slot's flock without waiting. ok is false when another
-// process holds it (a refill or a live lease).
+// process holds it (a refill or a live lease). The lock is machine-wide and
+// keyed by the slot's port, not kept in this checkout's pool dir: every clone
+// uses the same slot ports and unit names (S6).
 func (p *Pool) lockTry(i int) (s *Slot, ok bool, err error) {
 	dir := p.slotDir(i)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, false, err
 	}
-	f, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0o644)
+	rpcAddr, _, _ := fork.SlotAddresses(i)
+	path := fork.MachineLockPath("http://" + rpcAddr)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, false, err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return nil, false, err
 	}
@@ -223,7 +237,7 @@ func (p *Pool) lockTry(i int) (s *Slot, ok bool, err error) {
 		if errors.Is(err, syscall.EWOULDBLOCK) {
 			return nil, false, nil
 		}
-		return nil, false, fmt.Errorf("warm: lock slot %d: %w", i, err)
+		return nil, false, fmt.Errorf("warm: lock slot %d (%s): %w", i, path, err)
 	}
 	s = &Slot{ID: i, Pool: p, file: f}
 	if err := s.load(); err != nil {

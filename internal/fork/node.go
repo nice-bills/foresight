@@ -2,12 +2,15 @@ package fork
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,15 +40,34 @@ type Node struct {
 	status   func() (rpc.NodeStatus, error)
 }
 
-// Default returns the repo's standard layout.
+// Default returns the repo's standard layout. The node gets a per-run moniker:
+// the unit and port are shared by every checkout, so the unit alone cannot
+// prove which process answers.
 func Default(root string) *Node {
 	f := filepath.Join(root, ".cache/fork")
-	return &Node{
+	n := &Node{
 		Root: root, Base: filepath.Join(f, "base"), Run: filepath.Join(f, "run"),
 		Genesis: filepath.Join(f, "genesis_full.json"), Bin: filepath.Join(root, "bin/fsnode"),
 		Unit: "foresight-preview", RPC: "http://127.0.0.1:26657", Log: filepath.Join(f, "preview-node.log"),
 		LogLevel: os.Getenv("FORESIGHT_NODE_LOG"),
 	}
+	n.Name = NewMoniker(n.Unit)
+	return n
+}
+
+// NewMoniker is a unique identity for one node process: <unit>-<nonce>. Two
+// checkouts (or a restarted run) use the same unit and port, so a nonce is the
+// part that says "the process this run started", not merely "this unit".
+func NewMoniker(unit string) string {
+	return MonikerFor(unit) + "-" + nonce()
+}
+
+func nonce() string {
+	var b [4]byte
+	if _, err := rand.Read(b[:]); err == nil {
+		return hex.EncodeToString(b[:])
+	}
+	return strconv.FormatInt(time.Now().UnixNano(), 36)
 }
 
 // MonikerFor is the node identity a unit's process reports in /status (its
@@ -165,6 +187,28 @@ func (n *Node) waitOwnNode(ctx context.Context, timeout time.Duration) error {
 		}
 	}
 	return fmt.Errorf("node did not start making blocks within %s (see %s)", timeout, n.Log)
+}
+
+// CheckOwn proves the node on this run's port is still the one this run
+// started, and that its height has not gone backwards. Start checks identity
+// once; a second checkout (or a leftover process on the same unit) can take
+// the port mid-run, and a fresh node would restart from the base height. Call
+// it before the "after" snapshot so a lost node fails the run instead of
+// describing another chain (S6).
+func (n *Node) CheckOwn(since int64) error {
+	st, err := n.nodeStatus()
+	if err != nil {
+		return fmt.Errorf("node on %s: %w", n.Remote(), err)
+	}
+	if st.Moniker != n.Moniker() {
+		return fmt.Errorf("port %s now answers as node %q, not this run's %q: another node took the port",
+			n.Remote(), st.Moniker, n.Moniker())
+	}
+	if st.Height < since {
+		return fmt.Errorf("node on %s reports height %d, below this run's snapshot height %d: the chain was replaced mid-run",
+			n.Remote(), st.Height, since)
+	}
+	return nil
 }
 
 // nodeStatus reads the identity of whatever answers on the port.

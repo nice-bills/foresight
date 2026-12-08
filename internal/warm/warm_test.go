@@ -104,6 +104,9 @@ type harness struct {
 
 func newHarness(t *testing.T, size int, starter *fakeStarter) *harness {
 	t.Helper()
+	// Slot locks are machine-wide and keyed by port; keep tests away from the
+	// real runtime dir and from each other.
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	h := &harness{starter: starter, copier: &fakeCopier{}, root: t.TempDir(), baseID: "base-1"}
 	p, err := New(Options{
 		Root:    filepath.Join(h.root, "warm"),

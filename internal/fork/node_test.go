@@ -24,6 +24,14 @@ func TestDefaultLayout(t *testing.T) {
 	if n.Bin != "/repo/bin/fsnode" || n.Log != "/repo/.cache/fork/preview-node.log" {
 		t.Fatalf("%+v", n)
 	}
+	// S6: the unit is shared by every checkout, so each run's moniker carries
+	// its own nonce.
+	if !strings.HasPrefix(n.Name, MonikerFor(n.Unit)+"-") || n.Name == MonikerFor(n.Unit) {
+		t.Fatalf("moniker %q has no per-run nonce", n.Name)
+	}
+	if other := Default("/repo"); other.Name == n.Name {
+		t.Fatalf("two runs share the moniker %q", n.Name)
+	}
 }
 
 // Reset must replace the working copy with the pristine base, including on a
@@ -122,6 +130,29 @@ func fakeSystemd(t *testing.T, n *Node, moniker, runDir string, heights ...int64
 		return rpc.NodeStatus{Moniker: moniker, Height: h}, nil
 	}
 	return &calls
+}
+
+// S6: CheckOwn fails the run when the port now answers as another node, or
+// the chain went backwards under the run.
+func TestCheckOwn(t *testing.T) {
+	n := testNode(t)
+	n.status = func() (rpc.NodeStatus, error) {
+		return rpc.NodeStatus{Moniker: n.Moniker(), Height: 100}, nil
+	}
+	if err := n.CheckOwn(100); err != nil {
+		t.Fatalf("own node at its height: %v", err)
+	}
+	err := n.CheckOwn(101)
+	if err == nil || !strings.Contains(err.Error(), "below this run's snapshot height") {
+		t.Fatalf("height going backwards: %v", err)
+	}
+	n.status = func() (rpc.NodeStatus, error) {
+		return rpc.NodeStatus{Moniker: "somebody-else", Height: 5}, nil
+	}
+	err = n.CheckOwn(1)
+	if err == nil || !strings.Contains(err.Error(), "another node took the port") {
+		t.Fatalf("foreign node: %v", err)
+	}
 }
 
 // B4: the happy path proves the launched unit, on this data dir, is the node

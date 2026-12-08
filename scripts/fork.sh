@@ -48,6 +48,16 @@ if [ "$FULL" == 1 ]; then SLIM=(); TOPUP=(); GOGC_V=50; KEEP_ALL=0; fi
 if [ "$KEEP_ALL" == 1 ]; then GOGC_V=50; fi
 if [ -d "$BASE" ] && [ "$REFRESH" == 0 ]; then echo "base exists: $BASE (use --refresh to rebuild)"; exit 0; fi
 
+# --- one cold node at a time -------------------------------------------------------------------
+# The build node shares port 26657 (and the unit/port with preview, watch and
+# predict, whichever --unit is used). Take the same machine-wide claim they take
+# before touching the port or the base, so a preview can never copy or read the
+# base while this script replaces it, and this script never trusts a preview
+# node's /status for its own build.
+LOCK="$(cold_lock_path 26657)"
+exec 9>"$LOCK"
+flock -w 300 9 || { echo "another foresight run holds $LOCK; stop it and retry" >&2; exit 1; }
+
 # --- node memory guard -------------------------------------------------------------------------
 # A keep-all-balances genesis makes the node hold 3.26M accounts: ~5 GB RSS and a long
 # commit of the first block. Run it under a Go soft heap cap and a cgroup ceiling so it
@@ -116,6 +126,22 @@ gentrim -genesis .cache/dl/genesis.json.gz "${ADDRS[@]}" \
 # --- 5. replay: InitChain executes every tx ----------------------------------------------------
 D="$ROOT/$F/node-build"; rm -rf "$D"; mkdir -p "$D"; BLOG="$F/build-$(basename "$BASE").log"
 cp -r data/local/node/secrets data/local/node/config "$D/"
+# The build node must be identifiable: the port may answer from a leftover
+# process, and a height above LAST_H from another chain would end both wait
+# loops at once and let this script replace the base with a dead dir. Give this
+# build its own moniker and require it back from /status before trusting a
+# height.
+MONIKER="foresight-fork-$(basename "$BASE")-$$"
+MONIKER="${MONIKER//[^a-zA-Z0-9-]/-}"
+CFG="$D/config/config.toml"
+if grep -qE '^moniker[[:space:]]*=' "$CFG"; then
+  sed -i "s|^moniker[[:space:]]*=.*|moniker = \"$MONIKER\"|" "$CFG"
+else
+  printf 'moniker = "%s"\n' "$MONIKER" >> "$CFG"
+fi
+status_field() { curl -s -m2 localhost:26657/status 2>/dev/null | jq -r "$1 // empty" 2>/dev/null; }
+node_is_ours() { [ "$(status_field '.result.node_info.moniker')" = "$MONIKER" ]; }
+node_height() { status_field '.result.sync_info.latest_block_height'; }
 systemctl --user stop "$UNIT" 2>/dev/null || true
 systemd-run --user --unit="$UNIT" --collect \
   --setenv=GOMAXPROCS="$NPROC" --setenv=GOGC="$GOGC_V" --setenv=GOMEMLIMIT="$GOMEMLIMIT_V" --setenv=GNOROOT="$GNOROOT" \
@@ -125,7 +151,7 @@ systemd-run --user --unit="$UNIT" --collect \
   -skip-genesis-sig-verification -skip-failing-genesis-txs -log-level info -log-format console
 echo "unit $UNIT: InitChain can take minutes for a big genesis (gomemlimit=$GOMEMLIMIT_V, MemoryHigh=$MEM_HIGH, MemoryMax=$MEM_MAX)"
 t0=$(date +%s); i=0
-until curl -s -m2 localhost:26657/status >/dev/null; do
+until H=$(node_height) && [ -n "$H" ] && node_is_ours; do
   systemctl --user is-active --quiet "$UNIT" || { echo "node died, see $BLOG"; exit 1; }
   elapsed=$(( $(date +%s) - t0 ))
   if [ "$elapsed" -gt "$INITCHAIN_WAIT" ]; then
@@ -140,7 +166,7 @@ grep 'Genesis replay report' "$BLOG" | cut -c1-300
 # With every balance kept the *first* commit writes millions of accounts and can take minutes on
 # its own; an empty /status reply during it is a busy node, not a dead one.
 t1=$(date +%s); i=0
-until H=$(curl -s -m5 localhost:26657/status | jq -r '.result.sync_info.latest_block_height' 2>/dev/null) && [ -n "$H" ] && [ "$H" -gt "$LAST_H" ] 2>/dev/null; do
+until H=$(node_height) && [ -n "$H" ] && [ "$H" -gt "$LAST_H" ] 2>/dev/null && node_is_ours; do
   systemctl --user is-active --quiet "$UNIT" || { echo "node died before committing, see $BLOG"; exit 1; }
   elapsed=$(( $(date +%s) - t1 ))
   if [ "$elapsed" -gt "$BLOCK_WAIT" ]; then

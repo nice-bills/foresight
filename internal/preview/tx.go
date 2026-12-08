@@ -300,6 +300,11 @@ func (r *TxRunner) TxCtx(ctx context.Context, title string, raw []byte) (*report
 	// The validator set is updated at the end of the block: a snapshot taken in
 	// the transaction's own block would miss it.
 	waitCommitted(c, res.Height, r.Settle)
+	if r.Warm == nil {
+		if err := checkStillOwned(r.Node, before.Height); err != nil {
+			return nil, tm, err
+		}
+	}
 	after, err := Snapshot(c, pages, plan.Addrs)
 	if err != nil {
 		return nil, tm, fmt.Errorf("after: %w", err)

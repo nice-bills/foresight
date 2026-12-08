@@ -5,3 +5,16 @@ export GOMAXPROCS=4
 export GOGC=50
 export GOPROXY="https://proxy.golang.org,direct"
 export GNOROOT=/home/bills/code/foresight/.cache/gno
+
+# cold_lock_path [port] prints the machine-wide claim for the cold node's RPC
+# port. Keyed by port, not by checkout: every clone uses the same unit and
+# port, so a per-clone lock let one clone Reset another's node mid-run.
+# Keep this identical to fork.MachineLockPath in Go (internal/fork/lock.go).
+cold_lock_path() {
+  local port="${1:-26657}"
+  if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+    printf '%s/foresight-%s.lock' "$XDG_RUNTIME_DIR" "$port"
+  else
+    printf '%s/foresight-%s-%s.lock' "${TMPDIR:-/tmp}" "$(id -u)" "$port"
+  fi
+}

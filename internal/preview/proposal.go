@@ -92,6 +92,23 @@ func lockCold(n Node, wait time.Duration) (func(), error) {
 	return l.LockRun(wait)
 }
 
+// CheckOwned is a Node that can prove it still owns the port at a later point
+// in the run. fork.Node implements it; warm nodes are checked by the pool's
+// lease and test fakes need not.
+type CheckOwned interface {
+	CheckOwn(since int64) error
+}
+
+// checkStillOwned re-checks ownership before the "after" snapshot. Identity is
+// only checked at Start, and another checkout's node (same unit, same port)
+// can take over; its fresh chain would produce a wrong note (S6).
+func checkStillOwned(n Node, since int64) error {
+	if o, ok := n.(CheckOwned); ok {
+		return o.CheckOwn(since)
+	}
+	return nil
+}
+
 // Pkg is a package to deploy: a directory and its path.
 type Pkg struct{ Dir, Path string }
 
@@ -271,6 +288,11 @@ func (r *Runner) ProposalCtx(ctx context.Context, title, bodyFile string) (*repo
 	RecordPackages(&before, c, setupPaths(r.Setup))
 	exec := r.Keys.Call(r.Voters[0], daoPkgPath, "ExecuteProposal", pid)
 	r.waitAfter(c, exec)
+	if r.Warm == nil {
+		if err := checkStillOwned(r.Node, before.Height); err != nil {
+			return nil, tm, err
+		}
+	}
 	after, err := Snapshot(c, pages, addrs)
 	if err != nil {
 		return nil, tm, err

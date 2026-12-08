@@ -3,6 +3,7 @@ package preview
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -238,12 +239,18 @@ type fakeFork struct {
 	url            string
 	resets, starts int
 	stopped        bool
+	ownErr         error
+	checkedSince   int64
 }
 
 func (f *fakeFork) Reset() error              { f.resets++; return nil }
 func (f *fakeFork) Start(time.Duration) error { f.starts++; return nil }
 func (f *fakeFork) Stop()                     { f.stopped = true }
 func (f *fakeFork) RPCURL() string            { return f.url }
+func (f *fakeFork) CheckOwn(since int64) error {
+	f.checkedSince = since
+	return f.ownErr
+}
 
 type fakeSigner struct {
 	state            *txState
@@ -387,6 +394,20 @@ func TestTxRunnerReportsFailure(t *testing.T) {
 	}
 	if len(n.Pages) != 0 || len(n.Balances) != 0 {
 		t.Fatalf("a failed tx changed state: %+v %+v", n.Pages, n.Balances)
+	}
+}
+
+// S6: the tx path re-checks node ownership before the after snapshot too.
+func TestTxRunnerRechecksTheNodeBeforeAfter(t *testing.T) {
+	signer := &fakeSigner{}
+	r, chain, _ := newTxRunner(t, signer)
+	chain.ownErr = errors.New("another node took the port")
+	_, _, err := r.Tx("x", []byte(testTx))
+	if err == nil || !strings.Contains(err.Error(), "another node took the port") {
+		t.Fatalf("err = %v", err)
+	}
+	if chain.checkedSince == 0 {
+		t.Fatal("CheckOwn was not called before the after snapshot")
 	}
 }
 
