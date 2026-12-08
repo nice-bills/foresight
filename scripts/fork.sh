@@ -45,7 +45,23 @@ while [ $# -gt 0 ]; do case "$1" in
 esac; done
 SLIM=(--slim); TOPUP=(-topup "$F/replay.jsonl.topup"); GOGC_V=100
 if [ "$FULL" == 1 ]; then SLIM=(); TOPUP=(); GOGC_V=50; KEEP_ALL=0; fi
+if [ "$KEEP_ALL" == 1 ]; then GOGC_V=50; fi
 if [ -d "$BASE" ] && [ "$REFRESH" == 0 ]; then echo "base exists: $BASE (use --refresh to rebuild)"; exit 0; fi
+
+# --- node memory guard -------------------------------------------------------------------------
+# A keep-all-balances genesis makes the node hold 3.26M accounts: ~5 GB RSS and a long
+# commit of the first block. Run it under a Go soft heap cap and a cgroup ceiling so it
+# spills into swap instead of taking the desktop down with it. Measured on this 10 GB box:
+# InitChain 5m17s, peak RSS 5.3 GB, first commit several minutes; RPC answers only after
+# InitChain, so wait and watch RSS in the log, never a short curl timeout.
+GOMEMLIMIT_V="${FSNODE_GOMEMLIMIT:-5GiB}"
+MEM_HIGH="${FSNODE_MEMORY_HIGH:-5500M}"
+MEM_MAX="${FSNODE_MEMORY_MAX:-7000M}"
+SWAP_MAX="${FSNODE_MEMORY_SWAP_MAX:-8G}"
+NPROC="${FSNODE_GOMAXPROCS:-4}"
+INITCHAIN_WAIT="${FSNODE_INITCHAIN_WAIT:-1800}"  # seconds until RPC must answer
+BLOCK_WAIT="${FSNODE_BLOCK_WAIT:-900}"          # seconds until the first block must commit
+rss() { ps -o rss= -p "$(pgrep -x fsnode | head -1)" 2>/dev/null | awk '{printf "%.0f MiB", $1/1024}'; }
 
 # --- 0. test keys (addresses of fs1..fs3 in data/local/keys) -----------------------------------
 KEYHOME="$ROOT/data/local/keys"
@@ -100,22 +116,39 @@ gentrim -genesis .cache/dl/genesis.json.gz "${ADDRS[@]}" \
 D="$ROOT/$F/node-build"; rm -rf "$D"; mkdir -p "$D"; BLOG="$F/build-$(basename "$BASE").log"
 cp -r data/local/node/secrets data/local/node/config "$D/"
 systemctl --user stop "$UNIT" 2>/dev/null || true
-systemd-run --user --unit="$UNIT" --collect --setenv=GOMAXPROCS=3 --setenv=GOGC=$GOGC_V --setenv=GNOROOT="$GNOROOT" -p Nice=5 \
+systemd-run --user --unit="$UNIT" --collect \
+  --setenv=GOMAXPROCS="$NPROC" --setenv=GOGC="$GOGC_V" --setenv=GOMEMLIMIT="$GOMEMLIMIT_V" --setenv=GNOROOT="$GNOROOT" \
+  -p Nice=5 -p MemoryHigh="$MEM_HIGH" -p MemoryMax="$MEM_MAX" -p MemorySwapMax="$SWAP_MAX" \
   -p StandardOutput=append:"$ROOT/$BLOG" -p StandardError=append:"$ROOT/$BLOG" \
   "$ROOT/bin/fsnode" start -data-dir "$D" -genesis "$ROOT/$GENESIS" \
   -skip-genesis-sig-verification -skip-failing-genesis-txs -log-level info -log-format console
-t0=$(date +%s)
+echo "unit $UNIT: InitChain can take minutes for a big genesis (gomemlimit=$GOMEMLIMIT_V, MemoryHigh=$MEM_HIGH, MemoryMax=$MEM_MAX)"
+t0=$(date +%s); i=0
 until curl -s -m2 localhost:26657/status >/dev/null; do
   systemctl --user is-active --quiet "$UNIT" || { echo "node died, see $BLOG"; exit 1; }
+  elapsed=$(( $(date +%s) - t0 ))
+  if [ "$elapsed" -gt "$INITCHAIN_WAIT" ]; then
+    echo "no RPC after ${elapsed}s (rss $(rss)), see $BLOG"; systemctl --user stop "$UNIT"; exit 1
+  fi
+  i=$((i + 1)); [ $((i % 3)) -eq 0 ] && echo "  ${elapsed}s: RPC not up yet, rss $(rss)"
   sleep 20
 done
-echo "replay done in $(( $(date +%s) - t0 ))s"
+echo "replay done in $(( $(date +%s) - t0 ))s (rss $(rss))"
 grep 'Genesis replay report' "$BLOG" | cut -c1-300
-# let it commit a couple of blocks, then stop cleanly and keep the data dir as the pristine base
+# Let it commit a couple of blocks, then stop cleanly and keep the data dir as the pristine base.
+# With every balance kept the *first* commit writes millions of accounts and can take minutes on
+# its own; an empty /status reply during it is a busy node, not a dead one.
+t1=$(date +%s); i=0
 until H=$(curl -s -m5 localhost:26657/status | jq -r '.result.sync_info.latest_block_height' 2>/dev/null) && [ -n "$H" ] && [ "$H" -gt "$LAST_H" ] 2>/dev/null; do
   systemctl --user is-active --quiet "$UNIT" || { echo "node died before committing, see $BLOG"; exit 1; }
-  sleep 2
+  elapsed=$(( $(date +%s) - t1 ))
+  if [ "$elapsed" -gt "$BLOCK_WAIT" ]; then
+    echo "no committed block after ${elapsed}s (rss $(rss)), see $BLOG"; systemctl --user stop "$UNIT"; exit 1
+  fi
+  i=$((i + 1)); [ $((i % 6)) -eq 0 ] && echo "  ${elapsed}s: waiting for the first commit, rss $(rss)"
+  sleep 5
 done
+echo "first block $H committed in $(( $(date +%s) - t1 ))s (rss $(rss))"
 systemctl --user stop "$UNIT"
 rm -rf "$BASE"; mkdir -p "$(dirname "$BASE")"; mv "$D" "$BASE"
 du -sh "$BASE"

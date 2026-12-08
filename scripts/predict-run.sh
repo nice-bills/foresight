@@ -34,18 +34,37 @@ LOG="$OUT/node.log"
 NODE=127.0.0.1:26657
 now() { date +%s; }
 
+# The prediction node loads the same state as the build node. Keep the same memory guard:
+# a Go soft heap cap plus a cgroup ceiling, so a keep-all-balances base spills to swap
+# instead of freezing the desktop. Node startup has to replay the handshake and can take
+# minutes on a big base; RPC silence during it is not a failure.
+GOMEMLIMIT_V="${FSNODE_GOMEMLIMIT:-5GiB}"
+MEM_HIGH="${FSNODE_MEMORY_HIGH:-5500M}"
+MEM_MAX="${FSNODE_MEMORY_MAX:-7000M}"
+SWAP_MAX="${FSNODE_MEMORY_SWAP_MAX:-8G}"
+NPROC="${FSNODE_GOMAXPROCS:-2}"          # predict runs one query at a time
+NODE_WAIT="${FSNODE_NODE_WAIT:-1800}"    # seconds until RPC must answer
+rss() { ps -o rss= -p "$(pgrep -x fsnode | head -1)" 2>/dev/null | awk '{printf "%.0f MiB", $1/1024}'; }
+
 # 1. a throw-away copy of the base, one node on it (read-only simulation traffic)
 systemctl --user stop "$UNIT" 2>/dev/null || true
 rm -rf "$RUN"; cp -a --reflink=always "$BASE" "$RUN"
 : > "$LOG"
-systemd-run --user --unit="$UNIT" --collect --setenv=GOMAXPROCS=3 --setenv=GNOROOT="$GNOROOT" -p Nice=5 \
+systemd-run --user --unit="$UNIT" --collect \
+  --setenv=GOMAXPROCS="$NPROC" --setenv=GOGC=50 --setenv=GOMEMLIMIT="$GOMEMLIMIT_V" --setenv=GNOROOT="$GNOROOT" \
+  -p Nice=5 -p MemoryHigh="$MEM_HIGH" -p MemoryMax="$MEM_MAX" -p MemorySwapMax="$SWAP_MAX" \
   -p StandardOutput=append:"$ROOT/$LOG" -p StandardError=append:"$ROOT/$LOG" \
   "$ROOT/bin/fsnode" start -data-dir "$ROOT/$RUN" -genesis "$ROOT/$GENESIS" \
   -skip-genesis-sig-verification -skip-failing-genesis-txs -log-level warn -log-format console >/dev/null
-t0=$(now)
-until curl -s -m1 "http://$NODE/status" >/dev/null; do
+t0=$(now); i=0
+until curl -s -m2 "http://$NODE/status" >/dev/null; do
   systemctl --user is-active --quiet "$UNIT" || { echo "node died, see $LOG" >&2; exit 1; }
-  sleep 0.5
+  elapsed=$(( $(now) - t0 ))
+  if [ "$elapsed" -gt "$NODE_WAIT" ]; then
+    echo "no RPC after ${elapsed}s (rss $(rss)), see $LOG" >&2; systemctl --user stop "$UNIT"; exit 1
+  fi
+  i=$((i + 1)); [ $((i % 12)) -eq 0 ] && echo "  ${elapsed}s: RPC not up yet, rss $(rss)"
+  sleep 5
 done
 echo "node up from $BASE in $(( $(now) - t0 ))s; height $(curl -s "http://$NODE/status" | jq -r .result.sync_info.latest_block_height)"
 
