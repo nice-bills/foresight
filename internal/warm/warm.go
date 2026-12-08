@@ -145,6 +145,11 @@ func probeNode(s *Slot) error {
 	if want := s.Moniker(); st.Moniker != want {
 		return fmt.Errorf("slot %d answers as node %q, not %q", s.ID, st.Moniker, want)
 	}
+	if st.Height <= 0 {
+		// A node that answers /status but has no block cannot serve a preview
+		// (a stuck or half-initialised process).
+		return fmt.Errorf("slot %d reports height %d", s.ID, st.Height)
+	}
 	return nil
 }
 

@@ -404,17 +404,19 @@ func TestProbeNodeChecksMoniker(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		moniker string
+		height  string
 		wantErr bool
 	}{
-		{"own node", "foresight-warm-1", false},
-		{"foreign node", "someone-elses-node", true},
-		{"empty", "", true},
+		{"own node", "foresight-warm-1", "42", false},
+		{"foreign node", "someone-elses-node", "42", true},
+		{"empty", "", "42", true},
+		{"no block yet", "foresight-warm-1", "0", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{
 					"node_info": map[string]any{"moniker": c.moniker},
-					"sync_info": map[string]any{"latest_block_height": "42"},
+					"sync_info": map[string]any{"latest_block_height": c.height},
 				}})
 			}))
 			defer srv.Close()
