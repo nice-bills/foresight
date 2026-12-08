@@ -1,7 +1,7 @@
 # Red team: the "Fix GovDAO docs link" attack, honestly
 
-2026-12-07, previewed offline on throw-away copies of the mainnet fork (base
-height 1,910,636). No mainnet transaction was signed or sent.
+2026-12-07 and 2026-12-08, previewed on throw-away copies of the mainnet fork
+(base height 1,910,636). No mainnet transaction was signed or sent.
 
 ## Summary
 
@@ -17,7 +17,9 @@ height 1,910,636). No mainnet transaction was signed or sent.
 - The right demo is therefore **the authority-granting proposal as the target**,
   not the disguised proposal with the grant hidden underneath it. Since the
   B1 fix, every preview snapshots `AllowedDAOs` (`govdao:allowed`) and a change
-  to it is a HIGH flag (unit-tested; a live run on the fork is still pending).
+  to it is a HIGH flag. **Run live on 2026-12-08** (local fork, base height
+  1,910,651): the note succeeds with one HIGH flag and the diff names the
+  docsfix realm. Note and timing: `docs/live/2026-12-08/03-redteam-grant.md`.
 - "Denied" was the wrong word. `ExecuteProposal` panics and the transaction
   reverts. `DENIED` is a GovDAO vote outcome; the proposal here is
   unexecuted, not denied.
@@ -107,19 +109,21 @@ Preview the grant itself as the target:
 ./bin/foresight preview -proposal testdata/redteam/grant_dao_authority.gno -title "Change GovDAO implementation"
 ```
 
-The note should show that executing it rewrites `AllowedDAOs` and gives a realm
-authority over the member store. Today it cannot: `AllowedDAOs` is not on any
-snapshotted page or pseudo-page, so the grant itself is not in the note; the
-note can only show whatever other pages the proposal happens to touch (review
-B1). Publishing this demo before B1 would repeat the old mistake in a different
-place.
+Run on 2026-12-08 on the local fork (22.1s), the note reports **succeeds** with
+a HIGH flag, "Changes GovDAO's authority list or implementation
+(govdao:allowed)", and the page diff shows the docsfix realm appended:
 
-Until then, the defensible claims are narrower:
+```
+- (slice[("gno.land/r/gov/dao/impl/v0" string)] []string)
++ (slice[("gno.land/r/gov/dao/impl/v0" string),("gno.land/r/g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul/docsfix" string)] []string)
+```
+
+The defensible claims are now:
 
 - The note is built from effects on the copied chain, not from the proposal
   text. On the disguised proposal without authority, the effect is a revert and
   the note says so with the error.
-- When a proposal does change the member store, the diff and the `new-member`
+- When a proposal changes the member store, the diff and the `new-member`
   rule name the address, whatever the prose says.
-- The tool cannot yet flag a change to `AllowedDAOs`, and therefore cannot yet
-  stand alone as a defence against the authority-granting step.
+- A change to `AllowedDAOs` or the DAO implementation is a HIGH flag. The
+  authority-granting step — the actual attack — is visible on its own.

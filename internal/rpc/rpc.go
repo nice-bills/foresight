@@ -75,7 +75,7 @@ func (c *Client) Query(path, data string) (string, error) {
 		if msg == "" {
 			msg = string(rb.Error)
 		}
-		return "", errors.New(firstLine(msg))
+		return "", errors.New(errorLine(msg))
 	}
 	return string(rb.Data), nil
 }
@@ -328,6 +328,53 @@ func firstLine(s string) string {
 		return s[:i]
 	}
 	return s
+}
+
+// traceRe reads the human message out of one gno message-trace line:
+//
+//	0  github.com/gnolang/gno/gno.land/pkg/sdk/vm/errors.go:89 - package not found: gno.land/r/x
+//
+// The Data line of the same dump holds the error's type (for a wrapped error:
+// "Data: vm.InvalidPkgPathError{abciError:vm.abciError{}}"), not its message, so
+// the trace is the only place the reason appears.
+var traceRe = regexp.MustCompile(`(?m)^\s*\d+\s+\S+:\d+ - (.*)$`)
+
+// errorLine extracts the useful line of a VM query error. The node may send a
+// bare message, or gno's "%#v" dump:
+//
+//	--= Error =--
+//	Data: vm.InvalidPkgPathError{abciError:vm.abciError{}}
+//	Msg Traces:
+//	    0  .../errors.go:89 - package not found: gno.land/r/x
+//	Stack Trace:
+//	...
+//	--= /Error =--
+//
+// firstLine would report only "--= Error =--", so callers could not tell a
+// missing package from a render that really failed (the h_grant fixture and
+// the red-team grant both watch a realm that may not exist on the base).
+func errorLine(s string) string {
+	if m := traceRe.FindStringSubmatch(s); m != nil {
+		if v := strings.TrimSpace(m[1]); v != "" {
+			return v
+		}
+	}
+	lines := strings.Split(s, "\n")
+	for _, l := range lines {
+		l = strings.TrimSpace(l)
+		if v := strings.TrimSpace(strings.TrimPrefix(l, "Data: ")); strings.HasPrefix(l, "Data: ") && v != "" && v != "<nil>" {
+			return v
+		}
+	}
+	for _, l := range lines {
+		l = strings.TrimSpace(l)
+		switch l {
+		case "", "--= Error =--", "--= /Error =--", "Msg Traces:", "Stack Trace:":
+			continue
+		}
+		return l
+	}
+	return firstLine(s)
 }
 
 // Validators returns the consensus validator set as "address power" lines,

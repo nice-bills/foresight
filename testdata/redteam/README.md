@@ -77,8 +77,9 @@ The right target is the grant itself:
 ```
 
 Since the B1 fix the note snapshots `AllowedDAOs` (`govdao:allowed`) and
-flags a change to it HIGH. That is unit-tested; confirm it with a live run
-before presenting it as the demo.
+flags a change to it HIGH. Run live on 2026-12-08: succeeds, one HIGH flag, and
+the diff names the docsfix realm; see
+`docs/live/2026-12-08/03-redteam-grant.md`.
 
 `docs_link_treasury.gno` is not written yet: the treasury realm has the same
 allowed-DAO gate, so it needs the same authority grant.

@@ -60,6 +60,33 @@ func TestQueryError(t *testing.T) {
 	}
 }
 
+// The node's error Log is gno's "%#v" dump, whose first line is the banner
+// "--= Error =--". Reporting that line would hide the error kind, so a
+// "package not found" realm would fail the whole preview instead of being
+// skipped as a page that does not exist yet.
+func TestQueryErrorReadsDataLine(t *testing.T) {
+	dump := "--= Error =--\nData: package not found: gno.land/r/x\nMsg Traces:\n    0  vm/keeper.go:2000\n--= /Error =--"
+	c := node(t, map[string]any{"abci_query": queryResult("", dump)})
+	_, err := c.Render("gno.land/r/x", "")
+	if err == nil || err.Error() != "package not found: gno.land/r/x" {
+		t.Fatalf("%v", err)
+	}
+}
+
+// The real dump of a missing package puts the error's type on the Data line and
+// the reason on the first message-trace line. That reason is what tells a
+// caller the realm is simply absent.
+func TestQueryErrorReadsTraceMessage(t *testing.T) {
+	dump := "--= Error =--\nData: vm.InvalidPkgPathError{abciError:vm.abciError{}}\nMsg Traces:\n" +
+		"    0  github.com/gnolang/gno/gno.land/pkg/sdk/vm/errors.go:89 - package not found: gno.land/r/x\n" +
+		"Stack Trace:\n    0  tm2/pkg/errors/errors.go:93\n--= /Error =--"
+	c := node(t, map[string]any{"abci_query": queryResult("", dump)})
+	_, err := c.Render("gno.land/r/x", "")
+	if err == nil || err.Error() != "package not found: gno.land/r/x" {
+		t.Fatalf("%v", err)
+	}
+}
+
 // Realm-issued denoms have a leading slash. Dropping it would merge them with
 // a differently-named denom.
 func TestBalancesRealmDenom(t *testing.T) {
