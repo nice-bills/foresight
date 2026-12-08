@@ -3,6 +3,7 @@ package preview
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/nice-bills/foresight/internal/fork"
@@ -25,13 +26,29 @@ func startNode(ctx context.Context, n Node, timeout time.Duration) error {
 
 // stopOnCancel calls stop when ctx is cancelled, so Ctrl-C/SIGTERM does not
 // leave the ~2GB node this run started behind. The returned func detaches the
-// callback before the run's own Stop, so a later cancel cannot call it twice.
+// callback before the run's own Stop and waits for it to finish, so the two
+// Stops are never concurrent (context.AfterFunc's stop does not wait).
 func stopOnCancel(ctx context.Context, stop func()) func() {
 	if ctx == nil || ctx.Done() == nil {
 		return func() {}
 	}
-	cancel := context.AfterFunc(ctx, stop)
-	return func() { cancel() }
+	detach := make(chan struct{})
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		select {
+		case <-ctx.Done():
+			stop()
+		case <-detach:
+		}
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			close(detach)
+			<-exited
+		})
+	}
 }
 
 // setupCold is the cold path shared by a proposal preview and an ordinary// transaction preview: claim the shared cold node for the whole run, reset the
