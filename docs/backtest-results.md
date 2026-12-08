@@ -184,11 +184,12 @@ score: an error that the fork can produce by construction is an abstention.
 ## GovDAO corpus (not a fair judge, reported for completeness)
 
 `data/corpus/govdao.jsonl`, 69 transactions. 48 predicted, 21 `MsgRun` skipped
-as `code-bearing`; 1 exact, 1 right outcome. The 47 misses are the known
-limits: the fork's T1 was swapped to local keys and proposals 1–30 are already
-voted on and executed at head, so a historical "success" vote simulates as
-`member not found` or `proposal already executed`. Every one of those
-`member not found` predictions is an artifact of the swap, not a judgement.
+as `code-bearing`. Re-scored with the artifact split: 1 right outcome but **0
+exact**, 47 false alarms (29 of them artifacts). The only exact-looking match
+was `member not found`, which the T1 swap guarantees, so it is an abstention,
+not a hit. The fork's T1 is local keys and proposals 1–30 are already voted on
+and executed at head, so a historical "success" vote also simulates as
+`proposal already executed`.
 That corpus is judged by `foresight preview` (`internal/preview`), which re-runs
 the proposal body from a local member key; proposal notes now state the
 member-store limit themselves (review S5).

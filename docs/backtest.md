@@ -281,8 +281,10 @@ judgement about the proposal.
 It can still be scored with the same command, without a conversion step:
 `backtest.Result` reads the nested `result{success,error}` and `tx_hash` of
 `govdao.jsonl`. On the backtest base that gives 48/69 predicted (21
-`code-bearing` skips), 1/48 exact, because the fork's T1 is swapped and
-proposals 1–30 are already voted on at head. See `docs/backtest-results.md`.
+`code-bearing` skips); the one exact match is `member not found`, which the T1
+swap guarantees, so after artifact exclusion it is 0/48 exact and 47 false
+alarms (29 of them artifacts). Proposals 1–30 are also already voted on at
+head. See `docs/backtest-results.md`.
 
 ## 6. Measuring honestly
 
