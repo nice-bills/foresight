@@ -36,12 +36,15 @@ func TestArtifact(t *testing.T) {
 	cases := map[string]ArtifactKind{
 		"":                                  ArtifactNone,
 		"out of gas in location: CPUCycles": ArtifactNone,
+		"vesting locked coins error":        ArtifactNone,
+		"insufficient balance":              ArtifactNone,
 		"[GNOSWAP-ROUTER-003] transaction expired || transaction too": ArtifactDeadline,
 		"deadline has passed": ArtifactDeadline,
 		"no such pool":        ArtifactState,
 		"expected poolPath(gno.land/r/gnoland/wugnot.wugnot:gno.land/)": ArtifactState,
 		"pad: call Init first":                                  ArtifactState,
 		"[GNOSWAP-GNFT-004] token does not exist || token 1411": ArtifactState,
+		"[GNOSWAP-POSITION-012] position does not exist":        ArtifactState,
 		"[GNOSWAP-STAKER-013] requested data not found":         ArtifactState,
 		"member not found":                                      ArtifactMemberSwap,
 	}

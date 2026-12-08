@@ -324,7 +324,14 @@ func ratio(a, b int) float64 {
 	return float64(a) / float64(b)
 }
 
-func pct(f float64) float64 { return 100 * f }
+// rate renders "a / b (x%)", or "a / b (n/a)" when there is no denominator.
+// A control-only corpus must not print "0.0%" for an undefined precision.
+func rate(a, b int) string {
+	if b == 0 {
+		return fmt.Sprintf("%d / %d (n/a)", a, b)
+	}
+	return fmt.Sprintf("%d / %d (%.1f%%)", a, b, 100*float64(a)/float64(b))
+}
 
 // Markdown renders the score as the table Foresight publishes.
 func (s Score) Markdown() string {
@@ -334,19 +341,16 @@ func (s Score) Markdown() string {
 	fmt.Fprintf(&b, "- Transactions: %d (%d not predicted)\n", s.Total, s.Missing)
 	fmt.Fprintf(&b, "- Judged: %d\n", judged)
 	if judged > 0 {
-		fmt.Fprintf(&b, "- **Exactly right (outcome and error kind): %d / %d (%.1f%%)**\n", s.Exact, judged, pct(ratio(s.Exact, judged)))
-		fmt.Fprintf(&b, "- Right about pass/fail: %d / %d (%.1f%%)\n", s.TruePos+s.TrueNeg, judged, pct(ratio(s.TruePos+s.TrueNeg, judged)))
+		fmt.Fprintf(&b, "- **Exactly right (outcome and error kind): %s**\n", rate(s.Exact, judged))
+		fmt.Fprintf(&b, "- Right about pass/fail: %s\n", rate(s.TruePos+s.TrueNeg, judged))
 	}
 	b.WriteString("\n### Will-fail confusion matrix\n\n")
 	b.WriteString("| | mainnet failed | mainnet passed |\n|---|---:|---:|\n")
 	fmt.Fprintf(&b, "| **Foresight said fail** | %d | %d |\n", s.TruePos, s.FalsePos)
 	fmt.Fprintf(&b, "| **Foresight said pass** | %d | %d |\n", s.FalseNeg, s.TrueNeg)
-	fmt.Fprintf(&b, "\n- Precision (fail calls that really failed): %d / %d (%.1f%%)\n",
-		s.TruePos, s.TruePos+s.FalsePos, pct(s.FailPrecision()))
-	fmt.Fprintf(&b, "- Recall (failures caught): %d / %d (%.1f%%)\n",
-		s.TruePos, s.TruePos+s.FalseNeg, pct(s.FailRecall()))
-	fmt.Fprintf(&b, "- False-alarm rate (successes called failures): %d / %d (%.1f%%)\n",
-		s.FalsePos, s.FalsePos+s.TrueNeg, pct(s.FalseAlarmRate()))
+	fmt.Fprintf(&b, "\n- Precision (fail calls that really failed): %s\n", rate(s.TruePos, s.TruePos+s.FalsePos))
+	fmt.Fprintf(&b, "- Recall (failures caught): %s\n", rate(s.TruePos, s.TruePos+s.FalseNeg))
+	fmt.Fprintf(&b, "- False-alarm rate (successes called failures): %s\n", rate(s.FalsePos, s.FalsePos+s.TrueNeg))
 
 	if len(s.Artifacts) > 0 {
 		b.WriteString("\n### Fork artifacts (right outcome, not skill)\n\n")
@@ -358,11 +362,9 @@ func (s Score) Markdown() string {
 		if s.ArtifactFP > 0 {
 			fmt.Fprintf(&b, "\nOf %d false alarms, %d were artifact errors.\n", s.FalsePos, s.ArtifactFP)
 		}
-		fmt.Fprintf(&b, "\n**Skill-only, artifacts as abstentions: precision %d / %d (%.1f%%), recall %d / %d (%.1f%%).**\n",
-			s.SkillTP, s.SkillTP+s.FalsePos, pct(s.SkillPrecision()),
-			s.SkillTP, s.TruePos+s.FalseNeg, pct(s.SkillRecall()))
-		fmt.Fprintf(&b, "Exact error class, judged failures only: %d / %d (%.1f%%).\n",
-			s.ExactFail, s.SkillTP, pct(ratio(s.ExactFail, s.SkillTP)))
+		fmt.Fprintf(&b, "\n**Skill-only, artifacts as abstentions: precision %s, recall %s.**\n",
+			rate(s.SkillTP, s.SkillTP+s.FalsePos), rate(s.SkillTP, s.TruePos+s.FalseNeg))
+		fmt.Fprintf(&b, "Exact error class, judged failures only: %s.\n", rate(s.ExactFail, s.SkillTP))
 	}
 
 	keys := make([]string, 0, len(s.PerClass))
