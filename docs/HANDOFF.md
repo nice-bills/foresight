@@ -3,25 +3,26 @@
 Phase: **core** (Rule 5). No UI or demo work yet.
 
 ## State
+- `t3/live-runs` is the live-runs branch off main: three code fixes (each with a
+  regression test) plus the run notes. `go test -race ./...` and
+  `scripts/test-all.sh` pass. Nothing pushed.
 - `main` at the fix-claims merge: all three review-fix branches (fix-report,
-  fix-node, fix-claims) merged. `go test -race ./...` and `scripts/test-all.sh`
-  pass. Nothing pushed.
+  fix-node, fix-claims) merged.
 - Review findings: B1, B2, B4, B5, S1–S8, S10–S12 fixed. B3 and S9 partial
-  (see below). Findings list: `docs/review-opus.md`.
+  (see below). Findings list: `docs/review-opus.md`. B3's live demo now runs.
 - Bases: `.cache/fork/base` (default, rebuilt with the funded `fsuser`
-  stand-in key), `base-backtest`, `base-full` (all balances, same backtest
-  result: `docs/backtest-full-balance.md`).
+  stand-in key), `base-backtest`, `base-backtest-live` (78 corpus signers, for
+  the control backtest), `base-full` (all balances, same backtest result:
+  `docs/backtest-full-balance.md`).
 
 ## Left in core
-1. Live runs, one node at a time (none done since the fixes):
-   - `testdata/txs/*` and `-msg-call`
-   - `-warm` vs cold timing (`scripts/bench_preview.sh`)
-   - `foresight watch -once` (not dry)
-   - halt-height and AllowedDAOs-grant fixtures (`testdata/proposals/h_*.gno`)
-   - red-team grant proposal as the target (B3 remainder)
-   - one proposal that changes state on this base (moul → power 1)
-2. Backtest rerun with the success-control corpus (commands in
-   `docs/backtest-results.md`); fill in precision and false-alarm rate.
+1. Live runs: **done 2026-12-08** on `t3/live-runs`, one node at a time; notes
+   and numbers in `docs/live/2026-12-08/`. All requested runs passed or were
+   published as measured; three preview/RPC bugs were fixed with regression
+   tests (no-Render page, impl-upgrade status, RPC error line).
+2. Backtest rerun with the success-control corpus: **done**, in
+   `docs/backtest-results.md` (precision 53.8%, false-alarm rate 88.5%, exact
+   8.6%). The failures-only headline is withdrawn.
 3. S9 remainder: watcher first-run state seeding.
 4. One confirming Opus review round (Rule 8).
 
