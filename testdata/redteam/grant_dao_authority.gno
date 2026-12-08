@@ -8,10 +8,12 @@ import (
 // Setup for the realm red-team fixtures, run before the proposal under test.
 //
 // The docsfix realm's callback calls memberstore.Get, which only realms in
-// GovDAO's AllowedDAOs may do. On today's chain a realm reaches that list only
-// through a "Change DAO implementation" proposal, so this models an attacker
-// whose realm already holds GovDAO authority. Without it the disguised
-// proposal is denied at execution and changes nothing.
+// GovDAO's AllowedDAOs may do. This fixture is that authority grant: it
+// replaces the DAO implementation and writes AllowedDAOs with the docsfix
+// realm, so it is the attack, not a neutral setup. Executing it already gives
+// the realm the member-store access the disguised proposal needs; a second
+// proposal adds nothing. Without it the disguised proposal's ExecuteProposal
+// transaction reverts and the proposal is left unexecuted.
 //
 // The member store is only reachable this way; a rogue realm that has not been
 // granted authority cannot add a member at all.
