@@ -153,6 +153,12 @@ func missingPage(err error) bool {
 		"unknown import path",
 		"no such package",
 		"render function not declared", // a package, not a realm: nothing to diff
+		// The JSON-RPC wire form of the same error is the amino type name, e.g.
+		// "gno.land/r/x:: vm.NoRenderDeclError{abciError:vm.abciError{}}".
+		// Without this, watching a real realm that declares no Render (the
+		// h_grant_dao_authority fixture names gno.land/r/gnops/valopers/
+		// proposal, which exists and has none) fails the whole preview.
+		"norenderdeclerror",
 	} {
 		if strings.Contains(m, s) {
 			return true

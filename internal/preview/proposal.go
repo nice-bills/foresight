@@ -272,6 +272,11 @@ func (r *Runner) ProposalCtx(ctx context.Context, title, bodyFile string) (*repo
 		case "DENIED":
 			out.Success = false
 			out.Error = "the proposal was not executed: GovDAO marked it DENIED" + why
+		case "REPLACED":
+			// The page says this proposal was not created by the current DAO
+			// implementation: executing it replaced that implementation, and the
+			// new one does not know the proposal. It ran. (A setup proposal runs
+			// before the target is created, so it cannot cause this page.)
 		case "OPEN":
 			out.Success = false
 			out.Error = "the proposal was not executed: it is still open for votes"
@@ -330,6 +335,11 @@ func proposalStatus(page string) (status, reason string) {
 		return "DENIED", deniedReason(page)
 	case strings.Contains(page, "Proposal is open for votes"):
 		return "OPEN", ""
+	// An implementation-upgrade proposal is executed and then rendered by the
+	// NEW implementation, which does not know it. The page cannot say ACCEPTED,
+	// but its sentence proves the swap happened after this proposal was created.
+	case strings.Contains(strings.ToLower(page), "not created by the current govdao implementation"):
+		return "REPLACED", ""
 	}
 	// The list page renders "Status: ..."; keep reading it for pages that use
 	// that shape (older or different GovDAO implementations).

@@ -1,0 +1,9 @@
+# Live runs, 2026-12-08
+
+One local fork node at a time, `.cache/fork/base` (rebuilt 18:42, funds the
+`fsuser` stand-in key with 100 GNOT). No mainnet transaction was signed or sent.
+
+| # | What ran | Result | Key number |
+|---|---|---|---|
+| 1 | `preview -tx` on 3 testdata/txs files + one `-msg-call` | pass | 4/4 succeed, all notes say fsuser funded (100 GNOT) |
+| 2 | B1 fixtures: `h_halt_height.gno`, `h_grant_dao_authority.gno` | pass, after 2 fixes | both HIGH: 2 halt flags / 1 `govdao:allowed` flag |

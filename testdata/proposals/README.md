@@ -17,9 +17,11 @@ realm renders. A preview must show them as HIGH findings (the `chain:params`
 page, the `govdao:allowed` page, and the `set_halt` event with its height and
 minimum version), not as "succeeds, Pages changed: 0".
 
-No note for the last two is recorded in `docs/examples/`: this pass did not
-start a node (the fix was verified with the fake chain in
-`internal/preview` and the report tests). Run them on a free fork with:
+No note for the last two was recorded before 2026-12-08. Both were run live on
+the local fork then, and both show HIGH flags; notes and timings are in
+`docs/live/2026-12-08/02-flag-fixtures.md`. That run also fixed two preview
+bugs (a package with no `Render` failing the whole preview, and an
+implementation-upgrade proposal being read as an unknown failure). To repeat:
 
 ```
 ./bin/foresight preview -proposal testdata/proposals/h_halt_height.gno \

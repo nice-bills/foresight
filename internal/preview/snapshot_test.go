@@ -182,6 +182,8 @@ func TestMissingPagePredicate(t *testing.T) {
 		"unknown import path gno.land/r/x",
 		"no such package",
 		"render function not declared",
+		// what the node's JSON-RPC actually returns for a package with no Render
+		"gno.land/r/gnops/valopers/proposal:: vm.NoRenderDeclError{abciError:vm.abciError{}}",
 	} {
 		if !missingPage(errors.New(msg)) {
 			t.Fatalf("%q must be missing", msg)

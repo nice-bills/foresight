@@ -437,6 +437,43 @@ func TestProposalUnreadableStatusIsUnknown(t *testing.T) {
 	}
 }
 
+// An implementation-upgrade proposal replaces the DAO, so the new
+// implementation renders "not created by the current govDAO implementation" for
+// it. The execute tx landed and the page proves the swap, so that is a success
+// (with the authority change flagged HIGH), not an unknown failure.
+func TestProposalImplUpgradeIsExecuted(t *testing.T) {
+	s := newRunState(t)
+	s.chain.setPage("gno.land/r/gov/dao:7",
+		"# Proposal #7 not available\n\nThis proposal was not created by the current govDAO implementation, so it has no voting status here.\n")
+	s.chain.qeval["gno.land/r/gov/dao.AllowedDAOs()"] = `(slice[("gno.land/r/gov/dao/impl/v0" string)] []string)`
+	s.keys.call = func(key, pkg, fn string, args ...string) fork.TxResult {
+		if fn != "ExecuteProposal" {
+			return fork.TxResult{OK: true}
+		}
+		s.chain.mu.Lock()
+		s.chain.height += 2
+		s.chain.qeval["gno.land/r/gov/dao.AllowedDAOs()"] = `(slice[("gno.land/r/gov/dao/impl/v0" string),("gno.land/r/x/attacker" string)] []string)`
+		s.chain.mu.Unlock()
+		return fork.TxResult{OK: true, Height: 1}
+	}
+	n, _, err := s.run.Proposal("upgrade", bodyFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !n.Outcome.Success {
+		t.Fatalf("an implementation swap reported as failure: %+v", n.Outcome)
+	}
+	var allowed bool
+	for _, f := range n.Flags {
+		if f.Severity == report.High && strings.Contains(f.Message, "authority") {
+			allowed = true
+		}
+	}
+	if !allowed {
+		t.Fatalf("authority change not flagged: %+v", n.Flags)
+	}
+}
+
 // B1: a halt proposal changes a chain parameter no realm renders. Its event
 // attributes must reach the rules, which flag the halt height as HIGH even
 // when every watched page is unchanged.
@@ -743,6 +780,7 @@ func TestProposalStatusParsing(t *testing.T) {
 		{"- **PROPOSAL HAS BEEN ACCEPTED**", "ACCEPTED", ""},
 		{"- **PROPOSAL HAS BEEN DENIED**\nREASON: execution failed: boom", "DENIED", ": execution failed: boom"},
 		{"- **Proposal is open for votes**", "OPEN", ""},
+		{"# Proposal #31 not available\n\nThis proposal was not created by the current govDAO implementation, so it has no voting status here.", "REPLACED", ""},
 		{"Status: ACCEPTED", "ACCEPTED", ""},
 		{"Status: REJECTED", "DENIED", ""},
 		{"Status: ACTIVE", "OPEN", ""},
