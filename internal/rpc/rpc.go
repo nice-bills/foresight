@@ -85,6 +85,67 @@ func (c *Client) Render(pkgPath, path string) (string, error) {
 	return c.Query("vm/qrender", pkgPath+":"+path)
 }
 
+// Eval evaluates one expression in pkgPath's scope, read-only, and returns what
+// it prints. It is the same vm/qeval query gnoweb uses, and the way to read
+// state a realm does not render (a getter, or a package variable).
+func (c *Client) Eval(pkgPath, expr string) (string, error) {
+	return c.Query("vm/qeval", pkgPath+"."+expr)
+}
+
+// EvalType runs Eval and keeps only the concrete type the value prints at the
+// end, so the result is one stable line. A struct value prints its whole
+// object graph, including store references that change with unrelated state;
+// diffing that would report a change where only a reference moved. For a nil
+// value, or anything without a trailing "} type", the trimmed output is
+// returned unchanged.
+func (c *Client) EvalType(pkgPath, expr string) (string, error) {
+	out, err := c.Eval(pkgPath, expr)
+	if err != nil {
+		return "", err
+	}
+	out = strings.TrimSpace(out)
+	if i := strings.LastIndex(out, "} "); i >= 0 {
+		rest := strings.TrimPrefix(out[i+2:], "*")
+		if j := strings.IndexAny(rest, " )"); j > 0 {
+			rest = rest[:j]
+		}
+		if rest != "" {
+			return rest + "\n", nil
+		}
+	}
+	return out + "\n", nil
+}
+
+// Param returns the stored value of one chain parameter key in the node's
+// `<module>:<submodule>:<name>` form, e.g. "node:p:halt_height". The value is
+// the amino JSON the params keeper stores ("\"1651500\"" for an int64,
+// "[\"g1...\"]" for a string list); a key that was never set returns "".
+// The module prefix must be registered, so a typo in the module is an error
+// rather than a silently missing line.
+func (c *Client) Param(key string) (string, error) {
+	return c.Query("params/"+key, "")
+}
+
+// Params returns one "key = value" line per key, in the order given, with
+// "(unset)" where the chain has no value. That page is how a preview sees a
+// proposal like "halt the chain at block N", whose only effect is a parameter
+// no realm renders.
+func (c *Client) Params(keys []string) (string, error) {
+	var b strings.Builder
+	for _, k := range keys {
+		v, err := c.Param(k)
+		if err != nil {
+			return "", fmt.Errorf("param %s: %w", k, err)
+		}
+		v = strings.TrimSpace(v)
+		if v == "" {
+			v = "(unset)"
+		}
+		b.WriteString(k + " = " + v + "\n")
+	}
+	return b.String(), nil
+}
+
 // PackageLive reports whether pkgPath is a live, importable package. A deploy
 // parked under the "inert" code submission policy is not live until an
 // approver enables it.

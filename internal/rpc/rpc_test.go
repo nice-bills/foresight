@@ -140,6 +140,104 @@ func TestRenderQueryEncoding(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// Eval is the read-only qeval the pseudo-pages use for state no realm renders
+// (GovDAO's AllowedDAOs). The expression must carry the package prefix.
+func TestEvalQueryEncoding(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Params map[string]string `json:"params"`
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		data, _ := base64.StdEncoding.DecodeString(req.Params["data"])
+		got = req.Params["path"] + "|" + string(data)
+		json.NewEncoder(w).Encode(map[string]any{"result": queryResult("ok", "")})
+	}))
+	defer srv.Close()
+	if _, err := New(srv.URL).Eval("gno.land/r/gov/dao", "AllowedDAOs()"); err != nil {
+		t.Fatal(err)
+	}
+	if got != "vm/qeval|gno.land/r/gov/dao.AllowedDAOs()" {
+		t.Fatalf("%q", got)
+	}
+}
+
+// A chain parameter is read through the abci params query, with the key in the
+// path and no request data.
+func TestParamPath(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Params map[string]string `json:"params"`
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		got = req.Params["path"] + "|" + req.Params["data"]
+		json.NewEncoder(w).Encode(map[string]any{"result": queryResult(`"1651500"`, "")})
+	}))
+	defer srv.Close()
+	v, err := New(srv.URL).Param("node:p:halt_height")
+	if err != nil || v != `"1651500"` {
+		t.Fatalf("%q %v", v, err)
+	}
+	if got != "params/node:p:halt_height|" {
+		t.Fatalf("%q", got)
+	}
+}
+
+// Params gives one stable line per key, says "(unset)" for a key the chain has
+// no value for, and fails loudly on a key the node refuses (a typo must not
+// look like an unset parameter).
+func TestParams(t *testing.T) {
+	values := map[string]string{"node:p:halt_height": `"1651500"`}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Params map[string]string `json:"params"`
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		key := strings.TrimPrefix(req.Params["path"], "params/")
+		if key == "node:p:bad" {
+			json.NewEncoder(w).Encode(map[string]any{"result": queryResult("", "params key not found")})
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"result": queryResult(values[key], "")})
+	}))
+	defer srv.Close()
+	c := New(srv.URL)
+	got, err := c.Params([]string{"node:p:halt_height", "node:p:halt_min_version"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "node:p:halt_height = \"1651500\"\nnode:p:halt_min_version = (unset)\n"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if _, err := c.Params([]string{"node:p:bad"}); err == nil || !strings.Contains(err.Error(), "param node:p:bad") {
+		t.Fatalf("%v", err)
+	}
+}
+
+// A GovDAO value prints its whole object graph, including store references
+// that move with unrelated state. EvalType keeps only the concrete type so the
+// snapshot line is stable and an implementation upgrade is still visible.
+func TestEvalType(t *testing.T) {
+	cases := []struct{ out, want string }{
+		{"(&(struct{(ref(01bbadbc880d9ffc6645ea541269a2c34207438b:68) gno.land/r/gov/dao/impl/v0.ProposalsStatuses),(&<nil> *gno.land/r/gov/dao/impl/v0.render)} gno.land/r/gov/dao/impl/v0.GovDAO) *gno.land/r/gov/dao/impl/v0.GovDAO)",
+			"gno.land/r/gov/dao/impl/v0.GovDAO\n"},
+		{"42", "42\n"},
+		{"<nil>", "<nil>\n"},
+	}
+	for _, c := range cases {
+		got, err := node(t, map[string]any{"abci_query": queryResult(c.out, "")}).EvalType("gno.land/r/gov/dao", "dao")
+		if err != nil || got != c.want {
+			t.Fatalf("%q: got %q %v, want %q", c.out, got, err, c.want)
+		}
+	}
+	_, err := node(t, map[string]any{"abci_query": queryResult("", "boom")}).EvalType("gno.land/r/gov/dao", "dao")
+	if err == nil {
+		t.Fatal("a qeval error must propagate")
+	}
+}
 func accountServer(reply string) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
