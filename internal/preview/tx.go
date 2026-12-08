@@ -314,11 +314,17 @@ func (r *TxRunner) TxCtx(ctx context.Context, title string, raw []byte) (*report
 	for _, e := range res.Events {
 		out.Events = append(out.Events, report.Event{Type: e.Type, PkgPath: e.PkgPath, Attrs: attrsOf(e)})
 	}
-	n := report.Build(title, before, after, out, r.Rules)
 	// A call that executes a proposal can "succeed" while GovDAO does nothing
-	// (ExecuteProposal returns false). Read the proposal page, as the proposal
-	// preview does, so the note does not call that a clean success.
-	applyProposalStatus(n, after, executeProposalIDs(spec.Msgs))
+	// (ExecuteProposal returns false). Correct the outcome BEFORE the rules run,
+	// so the fails flag and the digest describe the outcome the note prints.
+	for _, id := range executeProposalIDs(spec.Msgs) {
+		if !out.Success {
+			break
+		}
+		key := "gno.land/r/gov/dao:" + id
+		proposalStatusOutcome(&out, key, after.Pages[key])
+	}
+	n := report.Build(title, before, after, out, r.Rules)
 
 	// The key is a stand-in, not the reader's account: say what it is.
 	n.Labels = map[string]string{signer: "stand-in key " + r.Signer}
@@ -349,29 +355,6 @@ func executeProposalIDs(msgs []touch.Msg) []string {
 		}
 	}
 	return out
-}
-
-// applyProposalStatus turns "the transaction succeeded but GovDAO did nothing"
-// into a failure with the reason, reading the proposal page the way the
-// proposal preview does.
-func applyProposalStatus(n *report.Note, after report.Snapshot, ids []string) {
-	if !n.Outcome.Success {
-		return
-	}
-	for _, id := range ids {
-		switch st, why := proposalStatus(after.Pages["gno.land/r/gov/dao:"+id]); st {
-		case "DENIED":
-			n.Outcome.Success = false
-			n.Outcome.Error = "the proposal was not executed: GovDAO marked it DENIED" + why
-			return
-		case "OPEN":
-			n.Outcome.Success = false
-			n.Outcome.Error = "the proposal was not executed: it is still open for votes"
-			return
-		case "ACCEPTED", "EXECUTED":
-			// executed: nothing to correct
-		}
-	}
 }
 
 func (r *TxRunner) logf(f string, a ...any) {

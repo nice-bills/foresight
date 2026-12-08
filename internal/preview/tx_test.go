@@ -436,6 +436,29 @@ func TestTxRunnerExecuteProposalSeesValidatorsAndStatus(t *testing.T) {
 	if !strings.Contains(n.Outcome.Error, "still open for votes") {
 		t.Fatalf("outcome %+v", n.Outcome)
 	}
+	// S1: the correction must run before the rules, or the note prints
+	// "FAILS" with no fails flag and the digest hashes the wrong outcome.
+	var fails bool
+	for _, f := range n.Flags {
+		if f.Rule == "fails" {
+			fails = true
+		}
+	}
+	if !fails {
+		t.Fatalf("no fails flag on an unexecuted proposal: %+v", n.Flags)
+	}
+	if strings.Contains(n.Markdown(), "Result: succeeds") {
+		t.Fatalf("markdown still says the call succeeds:\n%s", n.Markdown())
+	}
+	// An unreadable page is "unknown", not success, as in the proposal path.
+	state.pages["gno.land/r/gov/dao:5"] = "### Stats\n\n- a shape this code cannot read\n"
+	n, _, err = r.Tx("execute #5", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.Outcome.Success || !strings.Contains(n.Outcome.Error, "cannot tell whether the proposal executed") {
+		t.Fatalf("unreadable page reported as %+v", n.Outcome)
+	}
 	// A real execution changes the validator set, and the note shows it.
 	state.pages["gno.land/r/gov/dao:5"] = "### Stats\n\n- **PROPOSAL HAS BEEN ACCEPTED**\n"
 	signer.effect = func(s *txState) {

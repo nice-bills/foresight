@@ -283,27 +283,7 @@ func (r *Runner) ProposalCtx(ctx context.Context, title, bodyFile string) (*repo
 		// execute the proposal (not accepted). The transaction succeeds while
 		// nothing happens, so the outcome is read from the proposal page — the
 		// transaction result alone would call this a success with no changes.
-		switch st, why := proposalStatus(after.Pages["gno.land/r/gov/dao:"+pid]); st {
-		case "ACCEPTED", "EXECUTED":
-			// executed (the accepted status stays after execution)
-		case "DENIED":
-			out.Success = false
-			out.Error = "the proposal was not executed: GovDAO marked it DENIED" + why
-		case "REPLACED":
-			// The page says this proposal was not created by the current DAO
-			// implementation: executing it replaced that implementation, and the
-			// new one does not know the proposal. It ran. (A setup proposal runs
-			// before the target is created, so it cannot cause this page.)
-		case "OPEN":
-			out.Success = false
-			out.Error = "the proposal was not executed: it is still open for votes"
-		default:
-			// The transaction landed but the page says nothing this code can
-			// read. Calling that a success would hide a proposal that did
-			// nothing; report the outcome as unknown.
-			out.Success = false
-			out.Error = "unknown outcome: cannot tell whether the proposal executed; no accepted, denied or open status on gno.land/r/gov/dao:" + pid
-		}
+		proposalStatusOutcome(&out, "gno.land/r/gov/dao:"+pid, after.Pages["gno.land/r/gov/dao:"+pid])
 	}
 	for _, e := range exec.Events {
 		out.Events = append(out.Events, report.Event{Type: e.Type, PkgPath: e.PkgPath, Attrs: attrsOf(e)})
@@ -368,6 +348,38 @@ func (r *Runner) localAddresses() []string {
 		}
 	}
 	return out
+}
+
+// proposalStatusOutcome corrects a successful transaction's outcome with the
+// page of the proposal it executed. It is the one place both paths decide what
+// a page means, so a REPLACED or unreadable page cannot be success here and
+// "unknown" there (S1).
+func proposalStatusOutcome(out *report.Outcome, pageKey, page string) {
+	if out == nil || !out.Success {
+		return
+	}
+	st, why := proposalStatus(page)
+	switch st {
+	case "ACCEPTED", "EXECUTED":
+		// executed (the accepted status stays after execution)
+	case "DENIED":
+		out.Success = false
+		out.Error = "the proposal was not executed: GovDAO marked it DENIED" + why
+	case "REPLACED":
+		// The page says this proposal was not created by the current DAO
+		// implementation: executing it replaced that implementation, and the
+		// new one does not know the proposal. It ran. (A setup proposal runs
+		// before the target is created, so it cannot cause this page.)
+	case "OPEN":
+		out.Success = false
+		out.Error = "the proposal was not executed: it is still open for votes"
+	default:
+		// The transaction landed but the page says nothing this code can
+		// read. Calling that a success would hide a proposal that did
+		// nothing; report the outcome as unknown.
+		out.Success = false
+		out.Error = "unknown outcome: cannot tell whether the proposal executed; no accepted, denied or open status on " + pageKey
+	}
 }
 
 // proposalStatus reads the GovDAO proposal page. The detail page does not print
