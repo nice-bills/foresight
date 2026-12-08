@@ -545,6 +545,15 @@ func TestDigestUsesOnlyTheFirstErrorLine(t *testing.T) {
 	}
 }
 
+// Every note says its percentages and powers are the copy's values, so a
+// local validator at power 1,000,000 is not read as mainnet fact.
+func TestNoteSaysItIsAForkCopy(t *testing.T) {
+	n := Build("x", Snapshot{Height: 100}, Snapshot{Height: 103}, Outcome{Success: true}, DefaultRules(1))
+	if !strings.Contains(n.Markdown(), "Fork copy") {
+		t.Fatalf("note does not say it ran on a copy:\n%s", n.Markdown())
+	}
+}
+
 // A package that appeared between the snapshots is an Info flag naming it
 // (the old nit: Packages was never filled, so this rule was dead).
 func TestNewPackageFlag(t *testing.T) {

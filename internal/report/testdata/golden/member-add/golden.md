@@ -2,6 +2,8 @@
 
 **Result: succeeds** (gas 20078337, simulated at height 1910636)
 
+**Fork copy.** Member tiers, YES percentages and validator powers are the copy's, not mainnet's.
+
 ## Red flags
 
 - **HIGH** Changes GovDAO membership (gno.land/r/gov/dao/memberstore/v0:) _(sensitive-realm)_

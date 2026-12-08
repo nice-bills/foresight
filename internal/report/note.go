@@ -160,6 +160,12 @@ func sortedKeys(m map[string]bool) []string {
 	return out
 }
 
+// forkLine is printed in every note. A preview always runs on a copy of chain
+// state, so member tiers, YES percentages and validator powers on the pages are
+// the copy's values; without the line a reader could take a local validator at
+// power 1,000,000 as mainnet's.
+const forkLine = "**Fork copy.** Member tiers, YES percentages and validator powers are the copy's, not mainnet's."
+
 // Markdown renders the note for humans (and for gnoweb).
 func (n *Note) Markdown() string {
 	var b strings.Builder
@@ -172,6 +178,7 @@ func (n *Note) Markdown() string {
 	if line := n.standInLine(); line != "" {
 		b.WriteString(line + "\n\n")
 	}
+	b.WriteString(forkLine + "\n\n")
 	if len(n.Flags) > 0 {
 		b.WriteString("## Red flags\n\n")
 		for _, f := range n.Flags {

@@ -2,6 +2,8 @@
 
 **Result: succeeds** (gas 31957287, simulated at height 1910642)
 
+**Fork copy.** Member tiers, YES percentages and validator powers are the copy's, not mainnet's.
+
 ## Fiscal note
 
 - Pages changed: 1

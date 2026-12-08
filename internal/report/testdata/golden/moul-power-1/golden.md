@@ -2,6 +2,8 @@
 
 **Result: succeeds** (gas 28571120, simulated at height 1910642)
 
+**Fork copy.** Member tiers, YES percentages and validator powers are the copy's, not mainnet's.
+
 ## Red flags
 
 - **HIGH** Changes the consensus validator set (chain:validators) _(sensitive-realm)_
