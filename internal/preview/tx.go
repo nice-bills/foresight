@@ -261,6 +261,9 @@ func (r *TxRunner) TxCtx(ctx context.Context, title string, raw []byte) (*report
 		}
 		defer cleanup()
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, tm, err
+	}
 
 	number, sequence, err := c.Account(signer)
 	if err != nil {

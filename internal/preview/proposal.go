@@ -178,6 +178,12 @@ func (r *Runner) ProposalCtx(ctx context.Context, title, bodyFile string) (*repo
 		}
 		defer cleanup()
 	}
+	// Ctrl-C while the node was starting: leave at once (the cleanup above
+	// stops what this run started) instead of running transactions against a
+	// node the signal handler just stopped.
+	if err := ctx.Err(); err != nil {
+		return nil, tm, err
+	}
 
 	for _, p := range r.Setup {
 		if err := r.deploy(c, p); err != nil {

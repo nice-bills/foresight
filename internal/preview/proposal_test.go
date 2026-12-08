@@ -1,8 +1,10 @@
 package preview
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -733,5 +735,23 @@ func TestSetupProposalCreationFails(t *testing.T) {
 	s.run.SetupProposals = []string{bodyFile(t)}
 	if _, _, err := s.run.Proposal("x", bodyFile(t)); err == nil || !strings.Contains(err.Error(), "creating the proposal fails") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// S12: a cancelled run (Ctrl-C) returns at once and stops the node this run
+// started instead of running transactions or leaving it up.
+func TestProposalCancelStopsTheNode(t *testing.T) {
+	s := newRunState(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _, err := s.run.ProposalCtx(ctx, "x", bodyFile(t))
+	if err == nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	if s.node.stops == 0 {
+		t.Fatal("a cancelled run left its node running")
+	}
+	if len(s.keys.calls) != 0 {
+		t.Fatalf("a cancelled run still sent transactions: %v", s.keys.calls)
 	}
 }

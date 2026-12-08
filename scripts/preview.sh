@@ -4,6 +4,10 @@
 #   scripts/preview.sh --proposal body.gno [--title T] [--page pkg:path]... [--addr g1..]...
 #   scripts/preview.sh --tx body.gno       [--title T] ...      (plain MsgRun from local key fs1)
 #
+# For an arbitrary unsigned MsgCall/MsgSend (and the ordinary, non-member
+# stand-in key fsuser), use `foresight preview -tx|-msg-call` instead: this
+# script's --tx mode signs as fs1, which is a GovDAO T1 member on the fork.
+#
 # --proposal: body.gno is a MsgRun that CREATES the proposal (e.g. a body from data/corpus/govdao.jsonl).
 #             Then the 3 local T1 keys vote YES and fs1 executes it.
 # Output: note markdown on stdout; before/after JSON + timings in .cache/preview/<stamp>/.

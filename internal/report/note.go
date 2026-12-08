@@ -52,10 +52,10 @@ type Note struct {
 	Balances []BalanceChange `json:"balances"`
 	NewPkgs  []string        `json:"new_packages,omitempty"`
 	// Labels renames addresses in the rendered note. A preview that runs on
-	// the fork as a stand-in key sets the key's address to "you (fsuser)", so
-	// the reader can see whose balance changed without decoding bech32. A
-	// proposal preview labels its own voter keys ("preview key fs1") without
-	// claiming they are the reader's account.
+	// the fork as a stand-in key sets the key's address to "stand-in key
+	// fsuser", so the reader can see whose balance changed without decoding
+	// bech32 — and does not mistake it for their own account. A proposal preview
+	// labels its own voter keys ("preview key fs1") the same way.
 	Labels map[string]string `json:"labels,omitempty"`
 	// StandIn marks a run that signed as a local key because the real sender's
 	// key is not available. Markdown then says, in words, what the stand-in
