@@ -3,6 +3,8 @@ package touch
 import (
 	"strings"
 	"testing"
+
+	"github.com/nice-bills/foresight/internal/report"
 )
 
 const run = `package main
@@ -69,5 +71,58 @@ func TestSendWatchesRecipient(t *testing.T) {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("address %s missing from %v", want, p.Addrs)
 		}
+	}
+}
+
+// S10: a sensitive prefix the plan never snapshots can only fire on a body
+// that imports the realm, so the flag would be accidental. Every prefix has a
+// page or pseudo-page in Always.
+func TestEverySensitivePrefixIsSnapshotted(t *testing.T) {
+	for _, prefix := range report.SensitivePrefixes() {
+		found := false
+		for _, page := range Always {
+			if strings.HasPrefix(page, prefix) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("sensitive prefix %q has no page in Always", prefix)
+		}
+	}
+}
+
+// The pseudo-pages hold the state no realm renders; a preview that stopped
+// watching one would silently lose a whole class of findings.
+func TestPseudoPagesAlwaysSnapshotted(t *testing.T) {
+	joined := strings.Join(Always, " ")
+	for _, key := range []string{ValidatorsKey, ParamsKey, GovDAOAllowedKey, GovDAOImplKey} {
+		if !strings.Contains(joined, key) {
+			t.Errorf("pseudo-page %s missing from Always", key)
+		}
+	}
+}
+
+// Every watched chain parameter is a full "<module>:<submodule>:<name>" key:
+// a two-part key errors the whole params query, and a typo would fail every
+// preview.
+func TestParamKeysShape(t *testing.T) {
+	for _, key := range ParamKeys {
+		parts := strings.Split(key, ":")
+		if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+			t.Errorf("param key %q is not <module>:<submodule>:<name>", key)
+		}
+	}
+	if len(ParamKeys) == 0 {
+		t.Fatal("no chain parameters watched")
+	}
+}
+
+// A deploy must be recorded as a package so "New packages" can stop being zero
+// on every note.
+func TestPlanRecordsDeployTarget(t *testing.T) {
+	p := For([]Msg{{Type: "addpkg", PkgPath: "gno.land/r/x/y"}})
+	if len(p.Pkgs) != 1 || p.Pkgs[0] != "gno.land/r/x/y" {
+		t.Fatalf("Pkgs %v", p.Pkgs)
 	}
 }

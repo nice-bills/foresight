@@ -20,16 +20,63 @@ type Msg struct {
 	Files   []string // MsgRun / MsgAddPkg source bodies
 }
 
-// Always is snapshotted for every preview: the realms whose change is
-// always worth knowing about. The treasury page is here so that moving coins
-// out is visible even below the large-outflow threshold; the member store and
-// sys/params pages are where authority and chain-wide parameters change.
+// Pseudo-page keys. They are not realms: the snapshot resolves them with a node
+// query (validators, params, vm/qeval) because the state they hold is rendered
+// nowhere, or changes without the page saying so.
+const (
+	// ValidatorsKey holds the consensus validator set as "address power" lines.
+	ValidatorsKey = "chain:validators"
+	// ParamsKey holds the chain parameter keys in ParamKeys.
+	ParamsKey = "chain:params"
+	// GovDAOAllowedKey holds GovDAO's AllowedDAOs list: the realms allowed to
+	// replace the DAO implementation, read the member store and spend treasury.
+	GovDAOAllowedKey = "govdao:allowed"
+	// GovDAOImplKey holds the concrete type GovDAO runs: an implementation
+	// upgrade changes it (and is allowed only for a realm already in
+	// AllowedDAOs).
+	GovDAOImplKey = "govdao:impl"
+)
+
+// ParamKeys are the chain parameters every preview watches. They are the keys
+// the chain can change by vote and that no realm page renders: a halt schedule,
+// the MsgRun submitter list, the package approver list, storage price, the
+// fee collector, the bank transfer restrictions and the validator-operator
+// fees. node:valset:* is deliberately absent: the validator set is watched as
+// ValidatorsKey, and the raw valset key is a large, encoded blob.
+var ParamKeys = []string{
+	"node:p:halt_height",
+	"node:p:halt_min_version",
+	"vm:p:pkg_approvers",
+	"vm:p:run_submitters",
+	"vm:p:storage_price",
+	"auth:p:fee_collector",
+	"auth:p:unrestricted_addrs",
+	"bank:p:restricted_denoms",
+	"node:valoper:register_fee",
+	"node:valoper:rotation_fee",
+	"node:valoper:rotation_period_blocks",
+}
+
+// Always is snapshotted for every preview: the realms and pseudo-pages whose
+// change is always worth knowing about. The treasury page is here so that
+// moving coins out is visible even below the large-outflow threshold; the
+// member store, the params list and the GovDAO allowlist are where authority
+// and chain-wide parameters change. Every realm whose change report's
+// sensitive-realm rule flags is here too, and a test enforces that pairing.
 var Always = []string{
+	ValidatorsKey,
+	ParamsKey,
+	GovDAOAllowedKey,
+	GovDAOImplKey,
 	"gno.land/r/gov/dao:",
 	"gno.land/r/gov/dao/memberstore/v0:",
 	"gno.land/r/gov/dao/treasury/v0:",
+	"gno.land/r/gov/dao/impl/v0:",
+	"gno.land/r/sys/validators/v0:",
 	"gno.land/r/sys/validators/v2:",
 	"gno.land/r/sys/params:",
+	"gno.land/r/sys/users:",
+	"gno.land/r/sys/names:",
 }
 
 // AlwaysAddrs are the GovDAO-held treasuries.
@@ -61,6 +108,10 @@ type Plan struct {
 	Pages  []string // "pkgpath:renderpath"
 	Addrs  []string
 	Realms []string // realms the tx calls or imports
+	// Pkgs are the package paths the messages deploy (MsgAddPkg targets). The
+	// snapshot records which of them exist, so a deploy shows up as "new
+	// package" instead of the count being zero on every note.
+	Pkgs []string
 }
 
 // For returns the snapshot plan for a set of messages.
@@ -68,6 +119,7 @@ func For(msgs []Msg) Plan {
 	pages := map[string]bool{}
 	addrs := map[string]bool{}
 	realms := map[string]bool{}
+	pkgs := map[string]bool{}
 	for _, p := range Always {
 		pages[p] = true
 	}
@@ -90,13 +142,16 @@ func For(msgs []Msg) Plan {
 			addrs[m.To] = true
 		}
 		addRealm(m.PkgPath)
+		if m.Type == "addpkg" && m.PkgPath != "" {
+			pkgs[m.PkgPath] = true
+		}
 		for _, f := range m.Files {
 			for _, r := range Imports(f) {
 				addRealm(r)
 			}
 		}
 	}
-	return Plan{Pages: keys(pages), Addrs: keys(addrs), Realms: keys(realms)}
+	return Plan{Pages: keys(pages), Addrs: keys(addrs), Realms: keys(realms), Pkgs: keys(pkgs)}
 }
 
 func keys(m map[string]bool) []string {
