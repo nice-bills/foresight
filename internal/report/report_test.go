@@ -540,6 +540,18 @@ func TestDigestUsesOnlyTheFirstErrorLine(t *testing.T) {
 	}
 }
 
+// A package that appeared between the snapshots is an Info flag naming it
+// (the old nit: Packages was never filled, so this rule was dead).
+func TestNewPackageFlag(t *testing.T) {
+	n := Build("deploy", Snapshot{Height: 100},
+		Snapshot{Height: 103, Packages: []string{"gno.land/r/x/y"}},
+		Outcome{Success: true}, DefaultRules(1))
+	f := flagFor(t, n, "new-package")
+	if f.Severity != Info || !strings.Contains(f.Message, "gno.land/r/x/y") {
+		t.Fatalf("flag %+v", f)
+	}
+}
+
 func flagFor(t *testing.T, n *Note, rule string) Flag {
 	t.Helper()
 	for _, f := range n.Flags {
