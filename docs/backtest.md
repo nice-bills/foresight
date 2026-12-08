@@ -85,8 +85,9 @@ Prerequisites:
   governance transactions, so balance/vesting/storage failures are judged
   against genesis-era balances and the result says nothing about mainnet. The
   **backtest base** keeps the slim replay but adds every corpus signer that has no
-  genesis balance (`scripts/corpus_signers.py -corpus failed -corpus succeeded`
-  → `gentrim -extra-balances`), which stops them failing in the ante handler
+  genesis balance (`scripts/corpus_signers.py -corpus data/corpus/failed.jsonl
+  -corpus data/corpus/succeeded.jsonl` → `gentrim -extra-balances`), which
+  stops them failing in the ante handler
   with `unknown address error`. Include the control corpus in that list, or its
   fresh-key successes never reach the "mainnet passed" column. See
   `docs/backtest-results.md`. A full fork (`scripts/fork.sh --full`) is closer
@@ -304,11 +305,12 @@ prints four things, and the report should publish all four:
    transactions are excluded from both rates. Counting them as "would have
    caught it" would inflate the score, so they never enter `preds.jsonl`.
 
-### 6.1 The artifact list is fixed before the run
+### 6.1 The artifact list is narrow and written down
 
-`backtest.Artifact` classifies an error against this list. It is evidence-based
-and written down before looking at a score, so a class cannot be excused after
-the fact:
+`backtest.Artifact` classifies an error against this list. The list names
+failure modes the fork creates by construction, is written down before scoring
+a run, and is deliberately narrow: a class cannot be excused after the fact,
+and anything not on it is a judgement.
 
 | kind | matched errors | why it is not skill |
 |---|---|---|
@@ -330,8 +332,8 @@ excluding artifacts can only lower precision.
 - The scorer prints a warning when no successful transaction was judged;
   precision and the false-alarm rate are then describing the failed corpus
   only, not a "will fail" claim.
-- Judge a class only if it is not in the artifact list above. The list is
-  evidence-based and fixed before looking at the score.
+- Judge a class only if it is not in the artifact list above. The list names
+  construction modes; it is not extended after seeing a score.
 - For a fair comparison, rebuild the fork with `scripts/fork.sh --full` and
   report the result for the **last** slice of the corpus (transactions close to
   the fork height), or one fork per height epoch if that is affordable. The

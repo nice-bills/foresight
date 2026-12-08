@@ -117,8 +117,9 @@ func (k ArtifactKind) Label() string {
 	return string(k)
 }
 
-// Artifact classifies a predicted error. The list is evidence-based and fixed
-// before looking at a run (docs/backtest.md, "Measuring honestly"):
+// Artifact classifies a predicted error. The list names failure modes the fork
+// creates by construction, is written down before scoring a run, and is
+// deliberately narrow (docs/backtest.md, "Measuring honestly"):
 //
 //   - deadline-passed-at-head: the fork's clock is the run time, so a swap
 //     deadline that was in the future at the transaction's height is in the
