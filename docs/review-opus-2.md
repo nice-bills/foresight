@@ -219,3 +219,42 @@ The overclaims a judge could catch are X1 (watch-proposal-21 presented as a fail
 ## Verdict
 
 The core is close but **not quite ready for the UI phase**: every first-round blocker is fixed or reduced to a narrow residual, the live runs exist and match the code, the backtest numbers reproduce offline, and `go vet` / `go test -race` pass uncached, but two small blockers remain. X1: a creation-failure note must carry the fork caveat and a height, because today the only live ACTIVE proposal (#21) reads as a HIGH "FAILS" with nothing explaining it. X2: the README and the `review-opus.md` status header must describe the core as it is. Fix S1, S3, S7 and S8 in the same pass, since each is a few lines with a test and each changes what a note or the watcher says; S2, S5, S6, S9 and S10 can follow before the on-chain notes or the demo. Once X1 and X2 are fixed and confirmed by their regression tests, move to UI without a third review round (Rule 8).
+
+---
+
+## Fix status (branch `t3/fix-review-2`, 2026-12-08)
+
+Every finding below is fixed on `t3/fix-review-2`; none is a won't-fix. Code
+changes have regression tests, and the full gate (`gofmt -l`, `go vet ./...`,
+`go test -race ./...`, `scripts/test-all.sh`) ran before every commit. Nothing
+was pushed, no mainnet transaction was sent, and no node was left running. The
+two blocker fixes are confirmed live: `docs/live/2026-12-08/fix-proposal-21.md`
+(X1) and `docs/live/2026-12-08/fix-proposal-17-fee.md` (S8).
+
+| Finding | Status | Commit / evidence |
+|---|---|---|
+| **X1** creation failure had no caveat or height | **fixed** | `c161123`. The `pid == ""` path takes `c.Height()`, carries `memberSwapCaveat`, adds a fork-only-creation caveat when the error names a local key, a removed member or `run_submitters`, and stays a HIGH `fails` flag. Tests `TestProposalCreationFails`, `TestProposalCreationFailsOnForkPrecondition`, `TestForkOnlyCreationFailure`; live note `fix-proposal-21.md` (height 1910651, both caveats; committed in `747de4a`). |
+| **X2** README contradicted HEAD | **fixed** | `c161123`. README leads with the live-run table, measured 21.8-22.2 s cold / 4.17 s warm and the 53.8% / 88.5% / 8.6% backtest headline; `docs/review-opus.md` is marked superseded by this file. |
+| **S1** tx status correction ran after the rules | **fixed** | `1409219`. One `proposalStatusOutcome` decides ACCEPTED/DENIED/OPEN/REPLACED/unknown for both paths, and the tx path calls it before `report.Build`. Tests: fails flag, markdown, unreadable page. |
+| **S2** digest hashed local key addresses | **fixed** | `af09f21`. Labelled addresses are replaced by their role labels in the error, flags, balances and page diffs, and a fork-local proposal id in a page key becomes `gno.land/r/gov/dao:<proposal>`. Test: same note from two keybases hashes the same; unlabelled addresses still count. |
+| **S3** first run seeded ACTIVE proposals | **fixed** | `93c7d11`. Only ACCEPTED/DENIED/EXECUTED are seeded; ACTIVE (and any unreadable status) goes through the normal loop. Tests flipped, plus a backfill test. |
+| **S4** empty first list armed a full-history preview | **fixed** | `93c7d11`. An empty list read logs and returns without setting `Seeded`; the next pass retries. Test `TestRunOnceEmptyFirstListDoesNotSeed`. |
+| **S5** `fork.sh` took no lock and trusted any node | **fixed** | `9592170`. The whole build holds the machine-wide port lock, writes its own moniker into the build config, and accepts a `/status` height only while the unit is active and the moniker matches. |
+| **S6** lock per checkout, shared unit/port/moniker | **fixed** | `9592170`. Lock path is `MachineLockPath(port)` (`$XDG_RUNTIME_DIR/foresight-<port>.lock`, uid fallback), shared with the shell scripts; cold runs and warm slots use `<unit>-<nonce>` monikers (warm records it in `slot.json`, layout v2); `CheckOwn` re-checks moniker and height before the after snapshot in both preview paths. Tests in `internal/fork` and `internal/warm`. |
+| **S7** `watch -once` not cancellable | **fixed** | `7fa6f60`. `watchOnceContext` wraps the hour timeout in `signal.NotifyContext`; test sends SIGINT and waits for cancellation. |
+| **S8** `ExcludeFee` hit every denom; columns disagreed | **fixed** | `47a0bfd`. Only the ugnot row is adjusted, the Change column is labelled `Change (fee excluded)`, and a line names the residual as the storage deposit. Test with a token row for the same address; live re-record `fix-proposal-17-fee.md` (committed in `747de4a`). |
+| **S9** implementation swap unflagged | **fixed** | `67399aa`. A REPLACED page adds `report.ImplReplacedEvent` before the rules; `ruleImplReplaced` raises HIGH "Replaces the GovDAO implementation". Tests: swap with no visible diff, the upgrade fixture, the `-tx` path, the rule. |
+| **S10** five stale doc lines | **fixed** | `62ddcab` and `747de4a`. `tx-preview.md`/`standin_key.sh` say `fork.sh` already funds `fsuser`; the examples README says own keys are kept and labelled; `CORE.md` has a correction (N9); `HANDOFF.md` is rewritten for this branch; `06-watch.md` says the recording predates seeding and needs `-backfill 5`. |
+| **N1** unsupported "2023" | **fixed** | `62ddcab`. "an earlier halt proposal (block 1,632,349)". |
+| **N2** skill-only label and 56.6% | **fixed** | `e68d7b8` (scorer label), `62ddcab` (doc). The label says the artifact false alarms stay in the denominator; the fair figure 155/364 (42.6%) is published beside 22.9%; the always-fail baseline is 56.5% (775/1372) or 56.8% judged. |
+| **N3** `missingPage` matched any "not found" | **fixed** | `e68d7b8`. Anchored on "package not found"; a render that says "member not found" is a real error. Test added. |
+| **N4** `set` event from any realm | **fixed** | `e68d7b8`. The event must come from `gno.land/r/sys/params`; test with a foreign emitter. |
+| **N5** NFT owner line was Medium | **fixed** | `e68d7b8`. An authority word outside a sensitive realm is Info; sensitive pages stay HIGH. Test renamed and updated. |
+| **N6** unexplained executor residual | **fixed** | `47a0bfd`. Named as the chain's storage deposit under the balance table; confirmed live at −117,100 with the same balances. |
+| **N7** bench help text stale | **fixed** | `e68d7b8`, `62ddcab`. `bench_preview.sh` and the recorded `05-bench.txt` tail use the measured 21.8-22.2 s / 13.9-14.2 s / 4.17 s. |
+| **N8** warm `BaseID` read after start | **fixed** | `e68d7b8`. Read before the copy; a refresh during Start leaves the old id, and `slotReady` refills. Test `TestRefillTagsTheBaseItCopied`. |
+| **N9** CORE.md new-packages contradiction | **fixed** | `62ddcab`. Log kept append-only; a dated one-line correction says the rule and `Snapshot.Packages` are live. |
+| **N10** predictions under ignored `data/` | **fixed** | `62ddcab`. `data/corpus/failed.jsonl`, `data/corpus/succeeded.jsonl` and the four live prediction/skip files are committed (tracked despite the `data/` ignore), so `foresight backtest` reproduces the recorded result offline; `07-backtest.txt` was regenerated deterministically and the numbers are unchanged. |
+| **N11** idea.md overclaims | **fixed** | `62ddcab`. The Go-line link and the demo are marked as plans; the recorded demonstrations are named. |
+| **N12** "Fork base" was the before height | **fixed** | `e68d7b8`. Markdown says `Fork height`; the JSON key stays `base_height` for recorded files, with a comment. |
+| **N13** tied per-class rows unordered | **fixed** | `e68d7b8`. Tie-break by class name; `TestPerClassTieBreakIsByName` runs the renderer 20 times. The scorer is now byte-for-byte reproducible. |

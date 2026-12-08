@@ -1,5 +1,8 @@
 # Foresight: Set the run\_submitters allowlist (GovDAO #21)
 
+> This is the recording of the pre-fix watcher output. X1 fixed the creation
+> failure path; the re-recorded note is `fix-proposal-21.md`.
+
 - Proposal: https://gno.land/r/gov/dao:21
 - Status: ACTIVE
 - Created: tx `1yultbXgX2hAsqGgGutt0DcsWwNUPx5o2nw4o1Il3e8=`, block 2101426, index 0, by `g1manfred47kzduec920z88wfr64ylksmdcedlf5`

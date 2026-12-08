@@ -12,3 +12,5 @@ One local fork node at a time, `.cache/fork/base` (rebuilt 18:42, funds the
 | 5 | `scripts/bench_preview.sh` | pass | warm hit 4.17s wall vs cold 21.8-22.2s |
 | 6 | `watch -once` (not dry), 5 latest proposals | pass | 5/5 previewed, 0 failed, 2m19s; no mainnet write |
 | 7 | Backtest with the success control (594 txs) | ran, result poor | precision 53.8%, false-alarm 88.5%, exactly right 8.6% |
+| 8 | Re-record proposal #21 with the X1 fix | pass | failed creation now has fork height 1910651 + both fork caveats |
+| 9 | Re-record proposal #17 with the S8 fix | pass | same balances; `Change (fee excluded)`, storage residual named |

@@ -3,35 +3,39 @@
 Phase: **core** (Rule 5). No UI or demo work yet.
 
 ## State
-- `t3/live-runs` is the live-runs branch off main: three code fixes (each with a
-  regression test) plus the run notes. `go test -race ./...` and
-  `scripts/test-all.sh` pass. Nothing pushed.
-- `main` at the fix-claims merge: all three review-fix branches (fix-report,
-  fix-node, fix-claims) merged.
-- Review findings: B1, B2, B4, B5, S1–S8, S10–S12 fixed. B3 and S9 done
-  (see below). Findings list: `docs/review-opus.md`. B3's live demo now runs.
-- Bases: `.cache/fork/base` (default, rebuilt with the funded `fsuser`
-  stand-in key), `base-backtest`, `base-backtest-live` (78 corpus signers, for
-  the control backtest), `base-full` (all balances, same backtest result:
-  `docs/backtest-full-balance.md`).
+- `t3/fix-review-2` is the second-review branch off `main` (`a6ca1dc`). Every
+  finding in `docs/review-opus-2.md` is fixed or marked won't-fix there, each
+  code fix has a regression test, and that file ends with a "Fix status"
+  section. `go vet`, `go test -race`, `gofmt -l` and `scripts/test-all.sh`
+  pass. Nothing pushed.
+- Live re-records on `.cache/fork/base`, one node at a time, none left
+  running: proposal #21's failed creation now carries the fork caveats and a
+  height (`docs/live/2026-12-08/fix-proposal-21.md`), and proposal #17 shows
+  the fee-excluded change column with the storage residual named
+  (`docs/live/2026-12-08/fix-proposal-17-fee.md`).
+- `main` at `a6ca1dc`: all earlier branches (`fix-report`, `fix-node`,
+  `fix-claims`, `live-runs`, `watch-seed`) merged, 0 commits ahead.
+- Bases: `.cache/fork/base` (default, funds the `fsuser` stand-in key),
+  `base-backtest`, `base-backtest-live` (78 corpus signers), `base-full` (all
+  balances). Unchanged by this branch.
 
 ## Left in core
-1. Live runs: **done 2026-12-08** on `t3/live-runs`, one node at a time; notes
-   and numbers in `docs/live/2026-12-08/`. All requested runs passed or were
-   published as measured; three preview/RPC bugs were fixed with regression
-   tests (no-Render page, impl-upgrade status, RPC error line).
-2. Backtest rerun with the success-control corpus: **done**, in
-   `docs/backtest-results.md` (precision 53.8%, false-alarm rate 88.5%, exact
-   8.6%). The failures-only headline is withdrawn.
-3. S9 remainder: **done** (`t3/watch-seed`): first run seeds, `-backfill N`, corrupt state errors.
-4. One confirming Opus review round (Rule 8).
+1. Merge or push `t3/fix-review-2` — the user decides when; nothing is pushed.
+2. Nothing else known. The second review's two blockers and every should-fix
+   and nit are closed; Rule 8 says no third review round.
 
 ## Then
 Report done / left / needs you, and ask the user for UI ideas (Rule 5).
 
 ## Gotchas
 - Never `pkill -f` a pattern that appears in your own command; kill by PID
-  (`pgrep -x fsnode`).
+  (`pgrep -x fsnode`) or `systemctl --user stop <unit>`.
+- The cold-node claim is machine-wide and keyed by port
+  (`$XDG_RUNTIME_DIR/foresight-26657.lock`, or `/tmp/foresight-<uid>-26657.lock`);
+  `fork.sh`, `preview.sh`, `predict-run.sh` and the Go preview all take it, so a
+  build blocks previews for its whole run.
 - Helper worktrees may be empty: helpers clone foresight inside them; merge by
   `git fetch <worktree>/foresight <branch>:refs/heads/<branch>`.
 - `fork.sh` without `--refresh` does nothing when the base exists.
+- `data/` is gitignored except the tracked corpora and backtest predictions
+  (`git add -f` was used for those); they are what makes the scorer reproducible.
