@@ -339,9 +339,10 @@ func TestRunOnceMainnetHeightErrorDoesNotFailPass(t *testing.T) {
 	}
 }
 
-// The first run must not treat the existing history as new. It records the
-// proposals already on the list as seen, previews none, and says so.
-func TestRunOnceFirstRunSeedsWithoutPreviewing(t *testing.T) {
+// The first run must not treat the closed history as new, but it must NOT seed
+// an open proposal: #21 is exactly what a voter needs a note for. Only closed
+// proposals are recorded; the open ones go through the normal loop.
+func TestRunOnceFirstRunSeedsOnlyClosedProposals(t *testing.T) {
 	dir := t.TempDir()
 	f := &fakeFinder{creation: creations()}
 	p := &fakePreviewer{}
@@ -353,52 +354,87 @@ func TestRunOnceFirstRunSeedsWithoutPreviewing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sum.Seen != 2 || sum.Seeded != 2 || sum.New != 0 || sum.Extracted != 0 || sum.Previewed != 0 || sum.Failed != 0 {
+	if sum.Seen != 2 || sum.Seeded != 1 || sum.New != 1 || sum.Extracted != 1 || sum.Previewed != 1 || sum.Failed != 0 {
 		t.Fatalf("%+v", sum)
 	}
-	if p.calls != 0 || f.calls != 0 {
-		t.Fatalf("first run did work: previewer=%d finder=%d", p.calls, f.calls)
+	if p.calls != 1 || f.calls != 1 {
+		t.Fatalf("first run: previewer=%d finder=%d, want the open proposal only", p.calls, f.calls)
 	}
-	for _, id := range []int{20, 21} {
-		rec, ok := o.State.Get(id)
-		if !ok || !rec.Done || !rec.Seeded || rec.Height != 0 || rec.Attempts != 0 {
-			t.Fatalf("#%d: %+v %v", id, rec, ok)
-		}
+	rec20, ok := o.State.Get(20)
+	if !ok || !rec20.Done || !rec20.Seeded || rec20.Height != 0 || rec20.Attempts != 0 {
+		t.Fatalf("#20 (ACCEPTED) should be seeded: %+v %v", rec20, ok)
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
+	rec21, ok := o.State.Get(21)
+	if !ok || !rec21.Done || rec21.Seeded || rec21.Height != 2101426 {
+		t.Fatalf("#21 (ACTIVE) should be previewed, not seeded: %+v %v", rec21, ok)
 	}
-	if len(entries) != 1 || entries[0].Name() != "state.json" {
-		t.Fatalf("first run wrote more than state: %v", entries)
+	if _, err := os.Stat(filepath.Join(dir, "proposal-21.md")); err != nil {
+		t.Fatalf("open proposal has no report: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "proposal-20.md")); !os.IsNotExist(err) {
+		t.Fatalf("closed proposal was previewed: %v", err)
 	}
 	st, err := LoadState(filepath.Join(dir, "state.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !st.Seeded || st.SeededCount != 2 {
+	if !st.Seeded || st.SeededCount != 1 {
 		t.Fatalf("state not marked seeded: %+v", st)
 	}
 	joined := strings.Join(logs, "\n")
-	if !strings.Contains(joined, "seeded 2 existing proposals") || !strings.Contains(joined, "previewing none") {
-		t.Fatalf("log must report the seed:\n%s", joined)
+	if !strings.Contains(joined, "seeded 1 closed proposals") || !strings.Contains(joined, "previewing 1 open proposal") {
+		t.Fatalf("log must report the seed and the open proposal:\n%s", joined)
 	}
 
-	// Later passes see the seed and do nothing.
+	// Later passes see the seed and do nothing new.
 	sum, err = RunOnce(context.Background(), o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sum.Seeded != 0 || sum.New != 0 || sum.Skipped != 2 || f.calls != 0 || p.calls != 0 {
+	if sum.Seeded != 0 || sum.New != 0 || sum.Skipped != 2 || f.calls != 1 || p.calls != 1 {
 		t.Fatalf("second pass: %+v finder=%d previewer=%d", sum, f.calls, p.calls)
 	}
 }
 
-// -backfill N previews exactly the newest N existing proposals and seeds the
-// rest.
+// S4: an empty first list read must not mark the state seeded. Otherwise the
+// next pass treats the whole history as new and cold-previews all of it.
+func TestRunOnceEmptyFirstListDoesNotSeed(t *testing.T) {
+	dir := t.TempDir()
+	f := &fakeFinder{creation: creations()}
+	p := &fakePreviewer{}
+	o := opts(t, dir, f, p, false)
+	o.Renderer = fake{"": ""}
+	sum, err := RunOnce(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Seeded != 0 || sum.Seen != 0 {
+		t.Fatalf("%+v", sum)
+	}
+	if o.State.Seeded {
+		t.Fatal("an empty list read marked the state seeded")
+	}
+
+	// The next pass sees the real list and seeds normally.
+	o.Renderer = fake{"": twoProps}
+	if _, err := RunOnce(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	rec20, ok := o.State.Get(20)
+	if !ok || !rec20.Seeded {
+		t.Fatalf("retry did not seed #20: %+v %v", rec20, ok)
+	}
+	if p.calls != 1 {
+		t.Fatalf("previewer calls = %d, want only the open #21", p.calls)
+	}
+}
+
+// -backfill N previews the newest N existing proposals, and any open proposal
+// is previewed regardless: it is never seeded as seen.
 func TestRunOnceBackfillPreviewsNewestN(t *testing.T) {
 	dir := t.TempDir()
 	f := &fakeFinder{creation: creations()}
+	f.creation[19] = &Creation{Height: 1632349, TxHash: "hash19", Caller: "g1d", File: "main.gno", Body: "package main\nfunc main(cur realm) {}\n"}
 	p := &fakePreviewer{}
 	o := opts(t, dir, f, p, false)
 	o.Renderer = fake{"": threeProps}
@@ -410,34 +446,30 @@ func TestRunOnceBackfillPreviewsNewestN(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sum.Seen != 3 || sum.Seeded != 1 || sum.New != 2 || sum.Extracted != 2 || sum.Previewed != 2 || sum.Failed != 0 {
+	// #19 is ACTIVE, so it is left for the loop even though it is outside the
+	// backfill window; #20 and #21 are the newest 2.
+	if sum.Seen != 3 || sum.Seeded != 0 || sum.New != 3 || sum.Extracted != 3 || sum.Previewed != 3 || sum.Failed != 0 {
 		t.Fatalf("%+v", sum)
 	}
-	if p.calls != 2 {
-		t.Fatalf("previewer calls = %d, want 2", p.calls)
+	if p.calls != 3 {
+		t.Fatalf("previewer calls = %d, want 3", p.calls)
 	}
-	rec19, _ := o.State.Get(19)
-	if rec19 == nil || !rec19.Seeded || !rec19.Done {
-		t.Fatalf("#19 should be seeded: %+v", rec19)
-	}
-	for _, id := range []int{20, 21} {
+	for _, id := range []int{19, 20, 21} {
 		rec, ok := o.State.Get(id)
 		if !ok || !rec.Done || rec.Seeded {
-			t.Fatalf("#%d should be backfilled: %+v", id, rec)
+			t.Fatalf("#%d should be previewed, not seeded: %+v", id, rec)
 		}
 		if _, err := os.Stat(filepath.Join(dir, fmt.Sprintf("proposal-%d.md", id))); err != nil {
 			t.Fatalf("#%d report: %v", id, err)
 		}
-	}
-	if _, err := os.Stat(filepath.Join(dir, "proposal-19.md")); !os.IsNotExist(err) {
-		t.Fatalf("#19 must not be previewed: %v", err)
 	}
 	if !strings.Contains(strings.Join(logs, "\n"), "previewing the newest 2") {
 		t.Fatalf("log must report the backfill:\n%s", strings.Join(logs, "\n"))
 	}
 }
 
-// Once seeded, only a proposal that appeared afterwards is new.
+// Once seeded, only a proposal that appeared afterwards is new: the open #21
+// was previewed on the first run and is not previewed again.
 func TestRunOnceSecondRunOnlyPreviewsNew(t *testing.T) {
 	dir := t.TempDir()
 	page := fake{"": twoProps}
@@ -448,8 +480,8 @@ func TestRunOnceSecondRunOnlyPreviewsNew(t *testing.T) {
 	if _, err := RunOnce(context.Background(), o); err != nil {
 		t.Fatal(err)
 	}
-	if p.calls != 0 {
-		t.Fatalf("seed run previewed %d", p.calls)
+	if p.calls != 1 {
+		t.Fatalf("seed run previewed %d, want only the open #21", p.calls)
 	}
 
 	page[""] = `### [Prop #22 - Pay the working group](/r/gov/dao:22)
@@ -466,16 +498,14 @@ Status: ACTIVE
 	if sum.Seen != 3 || sum.Seeded != 0 || sum.New != 1 || sum.Previewed != 1 || sum.Skipped != 2 || sum.Failed != 0 {
 		t.Fatalf("%+v", sum)
 	}
-	if p.calls != 1 {
-		t.Fatalf("previewer calls = %d, want 1", p.calls)
+	if p.calls != 2 {
+		t.Fatalf("previewer calls = %d, want 2", p.calls)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "proposal-22.md")); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"20", "21"} {
-		if _, err := os.Stat(filepath.Join(dir, "proposal-"+id+".md")); !os.IsNotExist(err) {
-			t.Fatalf("seeded #%s was previewed", id)
-		}
+	if _, err := os.Stat(filepath.Join(dir, "proposal-20.md")); !os.IsNotExist(err) {
+		t.Fatalf("seeded #20 was previewed")
 	}
 }
 

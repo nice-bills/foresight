@@ -614,7 +614,7 @@ func cmdWatch(args []string) error {
 	root := fs.String("root", ".", "repo root (holds .cache/fork, bin/ and data/local/keys)")
 	maxBlocks := fs.Int("max-blocks", 120, "how far back to scan blocks when the indexer misses a creation")
 	pages := fs.Int("pages", 5, "GovDAO list pages to read")
-	backfill := fs.Int("backfill", 0, "first run only: preview the newest N existing proposals instead of seeding them all (0 seeds all)")
+	backfill := fs.Int("backfill", 0, "first run only: also preview the newest N proposals; closed ones are otherwise seeded as seen, open ones always previewed (0 previews no extra closed ones)")
 	fs.Parse(args)
 	if *backfill < 0 {
 		return fmt.Errorf("watch: -backfill must be >= 0")

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -270,12 +271,19 @@ func (o *Options) logf(format string, a ...any) {
 
 // seedIfNeeded records the proposals that already exist when the state has
 // never been seeded. It returns how many were recorded as seen without being
-// processed. Proposals selected by Backfill are left unrecorded so the normal
-// loop handles them. A legacy state file with records but no seeded marker is
-// treated as seeded: its records are the seed, and re-seeding would hide
-// anything that failed.
+// processed. Only closed proposals (ACCEPTED, DENIED, EXECUTED) are recorded:
+// an open one is exactly what a voter needs a preview for, so the normal loop
+// must see it. Proposals selected by Backfill are left unrecorded too. An empty
+// list read seeds nothing and is retried on the next pass, so a render change
+// cannot arm a full-history preview. A legacy state file with records but no
+// seeded marker is treated as seeded: its records are the seed, and re-seeding
+// would hide anything that failed.
 func (o *Options) seedIfNeeded(ps []Proposal) (int, error) {
 	if o.State.Seeded {
+		return 0, nil
+	}
+	if len(ps) == 0 {
+		o.logf("watch: first run: the list page returned no proposals; not seeding, will retry on the next pass")
 		return 0, nil
 	}
 	if len(o.State.Proposals) > 0 {
@@ -294,9 +302,13 @@ func (o *Options) seedIfNeeded(ps []Proposal) (int, error) {
 		keep[p.ID] = true
 	}
 	now := o.now()
-	seeded := 0
+	seeded, open := 0, 0
 	for _, p := range ps {
 		if keep[p.ID] {
+			continue
+		}
+		if !closedStatus(p.Status) {
+			open++
 			continue
 		}
 		o.State.Put(&Record{
@@ -309,11 +321,23 @@ func (o *Options) seedIfNeeded(ps []Proposal) (int, error) {
 	o.State.SeededAt = now
 	o.State.SeededCount = seeded
 	if n > 0 {
-		o.logf("watch: first run: seeded %d existing proposals as seen; previewing the newest %d", seeded, n)
+		o.logf("watch: first run: seeded %d closed proposals as seen; previewing the newest %d and %d open proposal(s)", seeded, n, open)
 	} else {
-		o.logf("watch: first run: seeded %d existing proposals as seen; previewing none (use -backfill N to preview the newest N)", seeded)
+		o.logf("watch: first run: seeded %d closed proposals as seen; previewing %d open proposal(s) (use -backfill N to preview closed ones too)", seeded, open)
 	}
 	return seeded, o.saveState()
+}
+
+// closedStatus is the set the first run may record as already seen. Anything
+// else (ACTIVE, OPEN, or a status this code cannot read) is left for the
+// normal loop, which is the safe way round: a preview more, not a proposal
+// silently skipped.
+func closedStatus(s string) bool {
+	switch strings.ToUpper(s) {
+	case "ACCEPTED", "DENIED", "EXECUTED":
+		return true
+	}
+	return false
 }
 
 func (o *Options) saveState() error {

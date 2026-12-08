@@ -4,10 +4,12 @@
 pulls the transaction that created it, and (unless `-dry`) previews it on the
 local fork. It writes one markdown + JSON pair per proposal.
 
-The first run is a seed, not a replay: proposals that already exist when the
-watcher starts are recorded as seen and are not previewed. Use `-backfill N`
-on that first run to preview the newest N instead. Later runs only preview
-proposals that appear after seeding.
+The first run is a seed, not a replay: closed proposals that already exist
+when the watcher starts (ACCEPTED, DENIED, EXECUTED) are recorded as seen and
+are not previewed. An open proposal is always previewed — it is exactly what a
+voter needs a note for. Use `-backfill N` on that first run to preview the
+newest N closed proposals too. Later runs only preview proposals that appear
+after seeding.
 
 Read-only towards mainnet: `vm/qrender`, `block_results` and the public
 tx-indexer. It never signs or sends a mainnet transaction, and it never
@@ -43,19 +45,27 @@ A watcher started against mainnet without a state file would otherwise treat
 all 20-plus historic proposals as new and cold-preview each one. Instead, the
 first successful list read seeds the state:
 
-- every proposal already on the list gets a `done` record with `seeded: true`,
-  no body extraction and no preview;
-- the pass log says how many were seeded and that none were previewed;
+- every **closed** proposal already on the list (ACCEPTED, DENIED, EXECUTED)
+  gets a `done` record with `seeded: true`, no body extraction and no preview;
+- every open (ACTIVE) proposal is left unrecorded and goes through the normal
+  loop, so it gets a report;
+- a status the code cannot read is also left for the loop: a preview too many,
+  never a proposal silently skipped;
+- an empty list read seeds nothing and is retried on the next pass, so a render
+  change cannot arm a full-history preview;
+- the pass log says how many were seeded and how many open proposals are being
+  previewed;
 - the state file records `seeded: true`, `seeded_at` and `seeded_count`.
 
 `-backfill N` changes that first pass: the newest N proposals are left
-unseeded and processed normally, so exactly those N are previewed (or, with
-`-dry`, have their bodies extracted). Older proposals are still seeded and
-never previewed. A later run ignores `-backfill`; the seed happens once.
+unseeded and processed normally, so those N are previewed (or, with `-dry`,
+have their bodies extracted). Older closed proposals are still seeded and never
+previewed; older open ones are previewed anyway. A later run ignores
+`-backfill`; the seed happens once.
 
 After seeding, a pass processes only proposals that have no record yet, plus
-failed records that still have attempts left. Proposals created before the
-seed are therefore never previewed. A state file written before the seeded
+failed records that still have attempts left. Closed proposals created before
+the seed are therefore never previewed. A state file written before the seeded
 marker existed, but with records in it, is treated as already seeded.
 
 A corrupt or unreadable state file is an error that names the file, not an
