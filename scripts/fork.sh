@@ -96,6 +96,7 @@ python3 -I scripts/gen_member_swap.py --keys "$K1,$K2,$K3" --real "$REAL" \
 
 # --- 4. genesis ---------------------------------------------------------------------------------
 printf '%s=1000000000000ugnot\n' "$K1" "$K2" "$K3" > "$F/extra_bal.txt"
+scripts/standin_key.sh -home "$KEYHOME" >> "$F/extra_bal.txt"   # fund the ordinary -tx stand-in key (fsuser)
 EB="$F/extra_bal.txt"
 if [ ${#EXTRA_BAL[@]} -gt 0 ]; then
   cat "$F/extra_bal.txt" "${EXTRA_BAL[@]}" > "$F/extra_bal_merged.txt"
