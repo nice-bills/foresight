@@ -49,11 +49,15 @@ type Note struct {
 	Flags    []Flag          `json:"flags"`
 	Pages    []PageChange    `json:"pages"`
 	Balances []BalanceChange `json:"balances"`
-	NewPkgs  []string        `json:"new_packages,omitempty"`
 	// Labels renames addresses in the rendered note. A preview that runs on
 	// the fork as a stand-in key sets the key's address to "you (fs1)", so
 	// the reader can see whose balance changed without decoding bech32.
 	Labels map[string]string `json:"labels,omitempty"`
+	// Caveats are known differences between the fork this note ran on and
+	// mainnet, printed before the flags so a fork value is never read as a
+	// fact about the chain. The previewer fills them in; an empty list means
+	// none.
+	Caveats []string `json:"caveats,omitempty"`
 }
 
 // Rule inspects a finished note and returns any flags.
@@ -122,17 +126,6 @@ func Build(title string, before, after Snapshot, out Outcome, rules []Rule) *Not
 		}
 	}
 
-	had := map[string]bool{}
-	for _, p := range before.Packages {
-		had[p] = true
-	}
-	for _, p := range after.Packages {
-		if !had[p] {
-			n.NewPkgs = append(n.NewPkgs, p)
-		}
-	}
-	sort.Strings(n.NewPkgs)
-
 	for _, r := range rules {
 		n.Flags = append(n.Flags, r(n)...)
 	}
@@ -171,6 +164,13 @@ func (n *Note) Markdown() string {
 	if line := n.standInLine(); line != "" {
 		b.WriteString(line + "\n\n")
 	}
+	if len(n.Caveats) > 0 {
+		b.WriteString("## Fork artifacts\n\n")
+		for _, c := range n.Caveats {
+			fmt.Fprintf(&b, "- %s\n", c)
+		}
+		b.WriteString("\n")
+	}
 	if len(n.Flags) > 0 {
 		b.WriteString("## Red flags\n\n")
 		for _, f := range n.Flags {
@@ -179,8 +179,8 @@ func (n *Note) Markdown() string {
 		b.WriteString("\n")
 	}
 	b.WriteString("## Fiscal note\n\n")
-	fmt.Fprintf(&b, "- Pages changed: %d\n- Balances changed: %d\n- New packages: %d\n- Realms touched: %s\n\n",
-		len(n.Pages), len(n.Balances), len(n.NewPkgs), orNone(n.Outcome.Touched))
+	fmt.Fprintf(&b, "- Pages changed: %d\n- Balances changed: %d\n- Realms touched (events, or imports when no events): %s\n\n",
+		len(n.Pages), len(n.Balances), orNone(n.Outcome.Touched))
 	if len(n.Balances) > 0 {
 		b.WriteString("| Address | Denom | Before | After | Change |\n|---|---|---|---|---|\n")
 		for _, c := range n.Balances {

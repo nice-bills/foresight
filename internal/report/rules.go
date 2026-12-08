@@ -39,7 +39,6 @@ func DefaultRules(largeTransfer int64) []Rule {
 		ruleNewMember,
 		ruleRemovedMember,
 		ruleLargeOutflow(largeTransfer),
-		ruleNewPackages,
 		ruleMemberWords,
 	}
 }
@@ -155,13 +154,6 @@ func ruleRemovedMember(n *Note) []Flag {
 		}
 	}
 	return out
-}
-
-func ruleNewPackages(n *Note) []Flag {
-	if len(n.NewPkgs) == 0 {
-		return nil
-	}
-	return []Flag{{Info, "new-package", "Deploys " + strings.Join(n.NewPkgs, ", ")}}
 }
 
 // ruleMemberWords catches membership changes whose page diff mentions an

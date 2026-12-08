@@ -11,8 +11,6 @@ type Snapshot struct {
 	Pages map[string]string `json:"pages"`
 	// Balances maps address -> denom -> amount.
 	Balances map[string]map[string]int64 `json:"balances"`
-	// Packages lists package paths deployed so far (only the ones we track).
-	Packages []string `json:"packages,omitempty"`
 }
 
 // Outcome is the result of running the transaction itself.

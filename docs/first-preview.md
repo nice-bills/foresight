@@ -19,8 +19,7 @@ proposal id: 31
 
 - Pages changed: 1
 - Balances changed: 3
-- New packages: 0
-- Realms touched: none
+- Realms touched (events, or imports when no events): none
 
 | Address | Denom | Before | After | Change |
 |---|---|---|---|---|

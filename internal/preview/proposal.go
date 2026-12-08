@@ -101,6 +101,16 @@ const (
 	daoListKey    = "gno.land/r/gov/dao:"
 	daoPkgPath    = "gno.land/r/gov/dao"
 	memberStorePg = "gno.land/r/gov/dao/memberstore/v0:members"
+
+	// memberSwapCaveat is printed on every proposal note. The fork's T1 is
+	// local keys, not mainnet's members (scripts/gen_member_swap.py), so a
+	// proposal that names a real member fails with `member not found` by
+	// construction, and every tier/power/YES% value is the fork's. Saying so
+	// is the only honest alternative to keeping the real members (S5 in
+	// docs/review-opus.md).
+	memberSwapCaveat = "GovDAO membership is a fork artifact: the real mainnet T1 members were replaced by local test keys, " +
+		"so a proposal that targets a real member (withdraw, change tier, pay) can fail here with `member not found`, " +
+		"and member tiers, powers and YES PERCENT are fork values, not mainnet's."
 )
 
 var (
@@ -215,12 +225,19 @@ func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error)
 		case "OPEN":
 			out.Success = false
 			out.Error = "the proposal was not executed: it is still open for votes"
+		default:
+			// No status sentence and no "Status:" line: the page could not
+			// be read (a render error, a different GovDAO version). An
+			// unreadable status is unknown, never success.
+			out.Success = false
+			out.Error = "cannot tell whether the proposal executed: the proposal page shows no accepted, denied or open status"
 		}
 	}
 	for _, e := range exec.Events {
 		out.Events = append(out.Events, report.Event{Type: e.Type, PkgPath: e.PkgPath})
 	}
 	n := report.Build(title+" (GovDAO #"+pid+" on fork)", before, after, out, r.Rules)
+	n.Caveats = append(n.Caveats, memberSwapCaveat)
 	lap(&tm.Total)
 	return n, tm, nil
 }

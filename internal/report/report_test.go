@@ -329,3 +329,16 @@ func TestStandInLabel(t *testing.T) {
 		t.Fatal("labelled a note with no labels")
 	}
 }
+
+// A caveat is a known difference between the fork and mainnet. It must be
+// printed before the red flags, so a fork value is not read as chain fact.
+func TestCaveatRendering(t *testing.T) {
+	n := &Note{Title: "x", Outcome: Outcome{Success: true}, Caveats: []string{"members are local keys"}}
+	md := n.Markdown()
+	if !strings.Contains(md, "## Fork artifacts") || !strings.Contains(md, "- members are local keys") {
+		t.Fatalf("caveat missing:\n%s", md)
+	}
+	if strings.Index(md, "Fork artifacts") > strings.Index(md, "Fiscal note") {
+		t.Fatalf("caveat printed after the note body:\n%s", md)
+	}
+}

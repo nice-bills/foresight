@@ -394,6 +394,37 @@ func TestProposalDeniedReason(t *testing.T) {
 	}
 }
 
+// Every proposal note must say the T1 store is a fork artifact: a proposal
+// that names a real mainnet member fails by construction, not because the
+// chain would reject it.
+func TestProposalNoteCarriesMemberSwapCaveat(t *testing.T) {
+	s := newRunState(t)
+	n, _, err := s.run.Proposal("Set power", bodyFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := n.Markdown()
+	if !strings.Contains(md, "## Fork artifacts") || !strings.Contains(md, "member not found") {
+		t.Fatalf("caveat missing:\n%s", md)
+	}
+	if len(n.Caveats) != 1 {
+		t.Fatalf("caveats: %q", n.Caveats)
+	}
+}
+
+// An unreadable proposal page after execution is unknown, not success.
+func TestProposalUnknownStatusIsNotSuccess(t *testing.T) {
+	s := newRunState(t)
+	s.chain.setPage("gno.land/r/gov/dao:7", "### Stats\n\n- something this version does not say\n")
+	n, _, err := s.run.Proposal("unknown", bodyFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.Outcome.Success || !strings.Contains(n.Outcome.Error, "cannot tell whether the proposal executed") {
+		t.Fatalf("%+v", n.Outcome)
+	}
+}
+
 func TestProposalCreationFails(t *testing.T) {
 	s := newRunState(t)
 	s.keys.run = func(key, file string) fork.TxResult {

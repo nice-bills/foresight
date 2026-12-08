@@ -11,8 +11,7 @@
 
 - Pages changed: 2
 - Balances changed: 0
-- New packages: 0
-- Realms touched: gno.land/r/gov/dao/memberstore/v0
+- Realms touched (events, or imports when no events): gno.land/r/gov/dao/memberstore/v0
 
 ### gno.land/r/gov/dao/memberstore/v0: (changed, +1 −1)
 
