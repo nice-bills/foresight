@@ -34,6 +34,7 @@ func (p *Preview) Run(title string, msgs []touch.Msg) (*report.Note, error) {
 	if err != nil {
 		return nil, fmt.Errorf("before: %w", err)
 	}
+	RecordPackages(&before, p.Node, plan.Pkgs)
 	out, err := p.Exec.Execute(msgs)
 	if err != nil {
 		return nil, fmt.Errorf("execute: %w", err)
@@ -42,6 +43,7 @@ func (p *Preview) Run(title string, msgs []touch.Msg) (*report.Note, error) {
 	if err != nil {
 		return nil, fmt.Errorf("after: %w", err)
 	}
+	RecordPackages(&after, p.Node, plan.Pkgs)
 	if len(out.Touched) == 0 {
 		out.Touched = plan.Realms
 	}
@@ -49,9 +51,12 @@ func (p *Preview) Run(title string, msgs []touch.Msg) (*report.Note, error) {
 }
 
 // ValidatorsKey is the pseudo-page holding the consensus validator set.
-const ValidatorsKey = "chain:validators"
+const ValidatorsKey = touch.ValidatorsKey
 
-// Snapshot records pages and balances from a node.
+// Snapshot records pages and balances from a node. A page that does not exist
+// yet is absent from the snapshot (so a deploy shows as "appeared"), and any
+// other failure fails the snapshot: an error string recorded as page text would
+// be diffed as a change and invent findings.
 func Snapshot(c *rpc.Client, pages, addrs []string) (report.Snapshot, error) {
 	h, _, err := c.Height()
 	if err != nil {
@@ -59,28 +64,16 @@ func Snapshot(c *rpc.Client, pages, addrs []string) (report.Snapshot, error) {
 	}
 	s := report.Snapshot{Height: h, Pages: map[string]string{}, Balances: map[string]map[string]int64{}}
 	for _, key := range pages {
-		if key == ValidatorsKey {
-			out, err := c.Validators()
-			if err != nil {
-				// Without the validator set the note cannot say whether the
-				// consensus set changed, and an error string diffed against a
-				// real set would invent a HIGH "validator change". Fail loudly.
-				return s, fmt.Errorf("%s: %w", key, err)
-			}
-			s.Pages[key] = out
+		page, missing, err := snapshotPage(c, key)
+		if err != nil {
+			return s, fmt.Errorf("%s: %w", key, err)
+		}
+		if missing {
+			// a realm that does not exist yet renders as missing, so a deploy
+			// shows up as "appeared" rather than as an error page
 			continue
 		}
-		pkg, path, _ := strings.Cut(key, ":")
-		out, err := c.Render(pkg, path)
-		if err != nil {
-			// a realm that does not exist yet renders as missing, so a
-			// deploy shows up as "appeared" rather than as an error page
-			if missingPage(err) {
-				continue
-			}
-			out = "(render error: " + err.Error() + ")"
-		}
-		s.Pages[key] = out
+		s.Pages[key] = page
 	}
 	for _, a := range addrs {
 		b, err := c.Balances(a)
@@ -92,8 +85,65 @@ func Snapshot(c *rpc.Client, pages, addrs []string) (report.Snapshot, error) {
 	return s, nil
 }
 
+// RecordPackages marks which of pkgs exist on the chain, so a deploy that
+// happened between two snapshots shows as a new package.
+func RecordPackages(s *report.Snapshot, c *rpc.Client, pkgs []string) {
+	for _, p := range pkgs {
+		if c.PackageLive(p) {
+			s.Packages = append(s.Packages, p)
+		}
+	}
+}
+
+// snapshotPage resolves one page key, retrying once: a transient RPC failure
+// must never be turned into page text. A realm that does not exist is reported
+// as missing, which is not an error. A pseudo-page has no "missing" state: any
+// failure (including one that says "not found") fails the snapshot, because an
+// empty params or authority list would diff as a real change.
+func snapshotPage(c *rpc.Client, key string) (page string, missing bool, err error) {
+	pseudo := isPseudoPage(key)
+	for attempt := 0; attempt < 2; attempt++ {
+		page, err = queryPage(c, key)
+		if err == nil {
+			return page, false, nil
+		}
+		if !pseudo && missingPage(err) {
+			return "", true, nil
+		}
+	}
+	return "", false, err
+}
+
+// isPseudoPage reports whether key is resolved by a state query rather than a
+// realm render.
+func isPseudoPage(key string) bool {
+	switch key {
+	case touch.ValidatorsKey, touch.ParamsKey, touch.GovDAOAllowedKey, touch.GovDAOImplKey:
+		return true
+	}
+	return false
+}
+
+// queryPage reads one page key, resolving the pseudo-pages that hold state no
+// realm renders.
+func queryPage(c *rpc.Client, key string) (string, error) {
+	switch key {
+	case touch.ValidatorsKey:
+		return c.Validators()
+	case touch.ParamsKey:
+		return c.Params(touch.ParamKeys)
+	case touch.GovDAOAllowedKey:
+		return c.Eval(daoPkgPath, "AllowedDAOs()")
+	case touch.GovDAOImplKey:
+		return c.EvalType(daoPkgPath, "dao")
+	}
+	pkg, path, _ := strings.Cut(key, ":")
+	return c.Render(pkg, path)
+}
+
 // missingPage reports whether a render error means the realm or package does
-// not exist (yet), rather than that rendering it failed.
+// not exist (yet), or has no Render function, rather than that rendering it
+// failed.
 func missingPage(err error) bool {
 	m := strings.ToLower(err.Error())
 	for _, s := range []string{
@@ -102,6 +152,7 @@ func missingPage(err error) bool {
 		"unknown package",
 		"unknown import path",
 		"no such package",
+		"render function not declared", // a package, not a realm: nothing to diff
 	} {
 		if strings.Contains(m, s) {
 			return true

@@ -26,25 +26,38 @@ type fakeChain struct {
 	pages      map[string]string // "pkg:path" -> render
 	balances   map[string]string // address -> coins string
 	live       map[string]bool   // package -> importable
+	params     map[string]string // "<module>:<sub>:<name>" -> amino value
+	qeval      map[string]string // "pkg.expr" -> value
 	height     int64
 	validators string
-	// renderErr / balanceErr map a key to a per-query error message.
-	renderErr   map[string]string
-	balanceErr  map[string]string
-	validatorsE bool
-	url         string
+	// renderErr / balanceErr / paramErr / qevalErr map a key to a per-query
+	// error message; renderErrOnce fails the first query only.
+	renderErr     map[string]string
+	renderErrOnce map[string]string
+	balanceErr    map[string]string
+	paramErr      map[string]string
+	qevalErr      map[string]string
+	validatorsE   bool
+	renderQueries map[string]int
+	url           string
 }
 
 func newFakeChain(t *testing.T) *fakeChain {
 	t.Helper()
 	c := &fakeChain{
-		pages:      map[string]string{},
-		balances:   map[string]string{},
-		live:       map[string]bool{},
-		height:     100,
-		validators: "g1old power 60\n",
-		renderErr:  map[string]string{},
-		balanceErr: map[string]string{},
+		pages:         map[string]string{},
+		balances:      map[string]string{},
+		live:          map[string]bool{},
+		params:        map[string]string{},
+		qeval:         map[string]string{},
+		height:        100,
+		validators:    "g1old power 60\n",
+		renderErr:     map[string]string{},
+		renderErrOnce: map[string]string{},
+		balanceErr:    map[string]string{},
+		paramErr:      map[string]string{},
+		qevalErr:      map[string]string{},
+		renderQueries: map[string]int{},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(c.serve))
 	t.Cleanup(srv.Close)
@@ -62,6 +75,12 @@ func (c *fakeChain) page(key string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.pages[key]
+}
+
+func (c *fakeChain) queries(key string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.renderQueries[key]
 }
 
 func (c *fakeChain) serve(w http.ResponseWriter, r *http.Request) {
@@ -93,14 +112,36 @@ func (c *fakeChain) serve(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case req.Params["path"] == "vm/qrender":
 			pkg, path, _ := strings.Cut(string(data), ":")
-			if msg, ok := c.renderErr[pkg+":"+path]; ok {
+			key := pkg + ":" + path
+			c.renderQueries[key]++
+			if msg, ok := c.renderErrOnce[key]; ok {
+				delete(c.renderErrOnce, key)
 				base["Error"] = msg
 				base["Log"] = msg
-			} else if page, ok := c.pages[pkg+":"+path]; ok {
+			} else if msg, ok := c.renderErr[key]; ok {
+				base["Error"] = msg
+				base["Log"] = msg
+			} else if page, ok := c.pages[key]; ok {
 				base["Data"] = []byte(page)
 			} else {
 				base["Error"] = "package not found: " + pkg
 				base["Log"] = "package not found: " + pkg
+			}
+		case req.Params["path"] == "vm/qeval":
+			expr := string(data)
+			if msg, ok := c.qevalErr[expr]; ok {
+				base["Error"] = msg
+				base["Log"] = msg
+			} else if v, ok := c.qeval[expr]; ok {
+				base["Data"] = []byte(v)
+			}
+		case strings.HasPrefix(req.Params["path"], "params/"):
+			key := strings.TrimPrefix(req.Params["path"], "params/")
+			if msg, ok := c.paramErr[key]; ok {
+				base["Error"] = msg
+				base["Log"] = msg
+			} else if v, ok := c.params[key]; ok {
+				base["Data"] = []byte(v)
 			}
 		case req.Params["path"] == "vm/qfile":
 			pkg := string(data)
@@ -368,6 +409,66 @@ func TestProposalNotAccepted(t *testing.T) {
 	}
 	if !strings.Contains(n.Outcome.Error, "still open for votes") {
 		t.Fatalf("error %q", n.Outcome.Error)
+	}
+}
+
+// A transaction that landed but whose proposal page carries no status we can
+// read is unknown, not a clean success: assuming success hides a no-op.
+func TestProposalUnreadableStatusIsUnknown(t *testing.T) {
+	s := newRunState(t)
+	s.chain.setPage("gno.land/r/gov/dao:7", "### Title: Set power\n")
+	s.keys.call = func(key, pkg, fn string, args ...string) fork.TxResult {
+		if fn == "ExecuteProposal" {
+			s.chain.mu.Lock()
+			s.chain.height += 2
+			s.chain.mu.Unlock()
+			return fork.TxResult{OK: true, Height: 1}
+		}
+		return fork.TxResult{OK: true}
+	}
+	n, _, err := s.run.Proposal("opaque", bodyFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.Outcome.Success || !strings.Contains(n.Outcome.Error, "unknown outcome") {
+		t.Fatalf("%+v", n.Outcome)
+	}
+}
+
+// B1: a halt proposal changes a chain parameter no realm renders. Its event
+// attributes must reach the rules, which flag the halt height as HIGH even
+// when every watched page is unchanged.
+func TestProposalHaltEventFlag(t *testing.T) {
+	s := newRunState(t)
+	s.keys.call = func(key, pkg, fn string, args ...string) fork.TxResult {
+		if fn != "ExecuteProposal" {
+			return fork.TxResult{OK: true}
+		}
+		s.chain.mu.Lock()
+		s.chain.height += 2
+		s.chain.mu.Unlock()
+		return fork.TxResult{OK: true, Height: 1, Events: []fork.Event{{
+			Type:    "set_halt",
+			PkgPath: "gno.land/r/sys/params",
+			Attrs: []struct {
+				Key   string `json:"key"`
+				Value string `json:"value"`
+			}{{Key: "height", Value: "2000000"}, {Key: "min_version", Value: "v1.9.0"}},
+		}}}
+	}
+	n, _, err := s.run.Proposal("halt", bodyFile(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var halt bool
+	for _, f := range n.Flags {
+		if f.Rule == "halt" && f.Severity == report.High &&
+			strings.Contains(f.Message, "2000000") && strings.Contains(f.Message, "v1.9.0") {
+			halt = true
+		}
+	}
+	if !halt {
+		t.Fatalf("halt event not flagged: %+v", n.Flags)
 	}
 }
 

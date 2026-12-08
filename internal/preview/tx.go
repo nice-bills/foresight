@@ -259,6 +259,7 @@ func (r *TxRunner) Tx(title string, raw []byte) (*report.Note, Timings, error) {
 	if err != nil {
 		return nil, tm, fmt.Errorf("before: %w", err)
 	}
+	RecordPackages(&before, c, plan.Pkgs)
 	res, err := r.Keys.SignAndBroadcast(r.Signer, file, number, sequence)
 	if err != nil {
 		return nil, tm, err
@@ -270,6 +271,7 @@ func (r *TxRunner) Tx(title string, raw []byte) (*report.Note, Timings, error) {
 	if err != nil {
 		return nil, tm, fmt.Errorf("after: %w", err)
 	}
+	RecordPackages(&after, c, plan.Pkgs)
 	lap(&tm.Run)
 
 	out := report.Outcome{
@@ -277,7 +279,7 @@ func (r *TxRunner) Tx(title string, raw []byte) (*report.Note, Timings, error) {
 		Touched: touched(res.Events, plan.Realms),
 	}
 	for _, e := range res.Events {
-		out.Events = append(out.Events, report.Event{Type: e.Type, PkgPath: e.PkgPath})
+		out.Events = append(out.Events, report.Event{Type: e.Type, PkgPath: e.PkgPath, Attrs: attrsOf(e)})
 	}
 	n := report.Build(title, before, after, out, r.Rules)
 	n.Labels = map[string]string{signer: "you (" + r.Signer + ")"}

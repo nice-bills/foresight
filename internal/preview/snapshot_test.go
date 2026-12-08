@@ -19,28 +19,109 @@ func TestSnapshotMissingPages(t *testing.T) {
 	chain := newFakeChain(t)
 	chain.setPage("gno.land/r/live:", "hello\n")
 	c := chain.rpc()
-	chain.renderErr["gno.land/r/broken:"] = "boom while rendering"
 	chain.renderErr["gno.land/r/new:"] = "package not found: gno.land/r/new"
 	chain.renderErr["gno.land/r/gone:"] = "unknown package gno.land/r/gone"
 	chain.renderErr["gno.land/r/x:"] = "no such package"
-	s, err := Snapshot(c, []string{"gno.land/r/live:", "gno.land/r/new:", "gno.land/r/gone:", "gno.land/r/x:", "gno.land/r/broken:"}, nil)
+	chain.renderErr["gno.land/r/y:"] = "render function not declared"
+	s, err := Snapshot(c, []string{"gno.land/r/live:", "gno.land/r/new:", "gno.land/r/gone:", "gno.land/r/x:", "gno.land/r/y:"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := s.Pages["gno.land/r/new:"]; ok {
-		t.Fatal("missing realm recorded as a page")
-	}
-	if _, ok := s.Pages["gno.land/r/gone:"]; ok {
-		t.Fatal("unknown package recorded as a page")
-	}
-	if _, ok := s.Pages["gno.land/r/x:"]; ok {
-		t.Fatal("no such package recorded as a page")
-	}
-	if got := s.Pages["gno.land/r/broken:"]; !strings.Contains(got, "render error") {
-		t.Fatalf("real render error must be shown, got %q", got)
+	for _, key := range []string{"gno.land/r/new:", "gno.land/r/gone:", "gno.land/r/x:", "gno.land/r/y:"} {
+		if _, ok := s.Pages[key]; ok {
+			t.Fatalf("missing realm %s recorded as a page", key)
+		}
 	}
 	if s.Pages["gno.land/r/live:"] != "hello\n" {
 		t.Fatalf("%q", s.Pages["gno.land/r/live:"])
+	}
+}
+
+// S1: a real render failure is a harness error, never page text. Diffing
+// "(render error: …)" against a real page would invent findings (the old bug
+// reported a member-store timeout as "removes every member").
+func TestSnapshotRenderErrorIsAnError(t *testing.T) {
+	chain := newFakeChain(t)
+	chain.setPage("gno.land/r/live:", "hello\n")
+	chain.renderErr["gno.land/r/broken:"] = "boom while rendering"
+	s, err := Snapshot(chain.rpc(), []string{"gno.land/r/live:", "gno.land/r/broken:"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "gno.land/r/broken") || !strings.Contains(err.Error(), "boom while rendering") {
+		t.Fatalf("%v", err)
+	}
+	if _, ok := s.Pages["gno.land/r/broken:"]; ok {
+		t.Fatal("an error string was recorded as page text")
+	}
+	if s.Pages["gno.land/r/live:"] != "hello\n" {
+		t.Fatalf("pages read before the failure were lost: %+v", s.Pages)
+	}
+}
+
+// S1: one retry absorbs a transient failure; the page read on the second
+// attempt is the real text, not an error string.
+func TestSnapshotRetriesTransientRenderError(t *testing.T) {
+	chain := newFakeChain(t)
+	chain.setPage("gno.land/r/flaky:", "fine\n")
+	chain.renderErrOnce["gno.land/r/flaky:"] = "temporarily unavailable"
+	s, err := Snapshot(chain.rpc(), []string{"gno.land/r/flaky:"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Pages["gno.land/r/flaky:"] != "fine\n" {
+		t.Fatalf("%q", s.Pages["gno.land/r/flaky:"])
+	}
+	if chain.queries("gno.land/r/flaky:") != 2 {
+		t.Fatalf("queried %d times, want 2", chain.queries("gno.land/r/flaky:"))
+	}
+}
+
+// B1: the state no realm renders is read through the pseudo-pages: the chain
+// params (the halt height), GovDAO's AllowedDAOs and the DAO implementation
+// type.
+func TestSnapshotPseudoPages(t *testing.T) {
+	chain := newFakeChain(t)
+	chain.params["node:p:halt_height"] = `"1651500"`
+	chain.qeval["gno.land/r/gov/dao.AllowedDAOs()"] = `(slice[("gno.land/r/gov/dao/impl/v0" string)] []string)`
+	chain.qeval["gno.land/r/gov/dao.dao"] = "(&(struct{} gno.land/r/gov/dao/impl/v0.GovDAO) *gno.land/r/gov/dao/impl/v0.GovDAO)"
+	s, err := Snapshot(chain.rpc(), []string{touch.ParamsKey, touch.GovDAOAllowedKey, touch.GovDAOImplKey}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Pages[touch.ParamsKey]; !strings.Contains(got, `node:p:halt_height = "1651500"`) {
+		t.Fatalf("params page %q", got)
+	}
+	if got := s.Pages[touch.GovDAOAllowedKey]; !strings.Contains(got, "gno.land/r/gov/dao/impl/v0") {
+		t.Fatalf("allowed page %q", got)
+	}
+	if got := s.Pages[touch.GovDAOImplKey]; got != "gno.land/r/gov/dao/impl/v0.GovDAO\n" {
+		t.Fatalf("impl page %q", got)
+	}
+}
+
+// A pseudo-page failure fails the snapshot: an empty or error line would be
+// diffed as a fake change.
+func TestSnapshotPseudoPageErrorFails(t *testing.T) {
+	chain := newFakeChain(t)
+	chain.paramErr[touch.ParamKeys[0]] = "params key not found"
+	_, err := Snapshot(chain.rpc(), []string{touch.ParamsKey}, nil)
+	if err == nil || !strings.Contains(err.Error(), touch.ParamsKey) || !strings.Contains(err.Error(), "params key not found") {
+		t.Fatalf("%v", err)
+	}
+	chain = newFakeChain(t)
+	chain.qevalErr["gno.land/r/gov/dao.AllowedDAOs()"] = "allowed DAOs unavailable"
+	if _, err := Snapshot(chain.rpc(), []string{touch.GovDAOAllowedKey}, nil); err == nil {
+		t.Fatal("qeval failure must fail the snapshot")
+	}
+}
+
+// A deploy is recorded from the packages that exist on the chain, so the note
+// can say a package appeared.
+func TestRecordPackages(t *testing.T) {
+	chain := newFakeChain(t)
+	chain.live["gno.land/r/x"] = true
+	var s report.Snapshot
+	RecordPackages(&s, chain.rpc(), []string{"gno.land/r/x", "gno.land/r/y"})
+	if len(s.Packages) != 1 || s.Packages[0] != "gno.land/r/x" {
+		t.Fatalf("%v", s.Packages)
 	}
 }
 
@@ -100,6 +181,7 @@ func TestMissingPagePredicate(t *testing.T) {
 		"unknown package gno.land/r/x",
 		"unknown import path gno.land/r/x",
 		"no such package",
+		"render function not declared",
 	} {
 		if !missingPage(errors.New(msg)) {
 			t.Fatalf("%q must be missing", msg)

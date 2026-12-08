@@ -192,12 +192,14 @@ func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error)
 	if err != nil {
 		return nil, tm, err
 	}
+	RecordPackages(&before, c, setupPaths(r.Setup))
 	exec := r.Keys.Call(r.Voters[0], daoPkgPath, "ExecuteProposal", pid)
 	r.waitAfter(c, exec)
 	after, err := Snapshot(c, pages, addrs)
 	if err != nil {
 		return nil, tm, err
 	}
+	RecordPackages(&after, c, setupPaths(r.Setup))
 	lap(&tm.Run)
 
 	out := report.Outcome{Success: exec.OK, Error: exec.Error, GasUsed: exec.GasUsed, Touched: touched(exec.Events, plan.Realms)}
@@ -215,10 +217,16 @@ func (r *Runner) Proposal(title, bodyFile string) (*report.Note, Timings, error)
 		case "OPEN":
 			out.Success = false
 			out.Error = "the proposal was not executed: it is still open for votes"
+		default:
+			// The transaction landed but the page says nothing this code can
+			// read. Calling that a success would hide a proposal that did
+			// nothing; report the outcome as unknown.
+			out.Success = false
+			out.Error = "unknown outcome: the proposal executed, but its status could not be read from " + "gno.land/r/gov/dao:" + pid
 		}
 	}
 	for _, e := range exec.Events {
-		out.Events = append(out.Events, report.Event{Type: e.Type, PkgPath: e.PkgPath})
+		out.Events = append(out.Events, report.Event{Type: e.Type, PkgPath: e.PkgPath, Attrs: attrsOf(e)})
 	}
 	n := report.Build(title+" (GovDAO #"+pid+" on fork)", before, after, out, r.Rules)
 	lap(&tm.Total)
@@ -419,6 +427,29 @@ func touched(evs []fork.Event, fallback []string) []string {
 	}
 	if len(out) == 0 {
 		return fallback
+	}
+	return out
+}
+
+// attrsOf turns a chain event's attributes into the map the report keeps, so a
+// rule can read the halt height or the parameter key instead of only the event
+// type.
+func attrsOf(e fork.Event) map[string]string {
+	if len(e.Attrs) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(e.Attrs))
+	for _, a := range e.Attrs {
+		out[a.Key] = a.Value
+	}
+	return out
+}
+
+// setupPaths lists the setup packages' paths, for the packages snapshot.
+func setupPaths(pkgs []Pkg) []string {
+	out := make([]string, 0, len(pkgs))
+	for _, p := range pkgs {
+		out = append(out, p.Path)
 	}
 	return out
 }
