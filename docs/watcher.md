@@ -104,7 +104,7 @@ Every report also records the height it was judged at:
 - `mainnet_height` — mainnet's head when the pass started (read once per pass);
 - `lag_blocks` — the difference.
 
-The markdown shows them as `Fork base: N (mainnet head M: K blocks behind)`, and
+The markdown shows them as `Fork height: N (mainnet head M: K blocks behind)`, and
 prints a **stale base** warning when the lag exceeds `StaleAfterBlocks` (1000,
 about an hour of mainnet blocks). The lag is a warning, not a correctness
 claim: a proposal that depends on any later block is already mis-previewed at a
@@ -141,7 +141,7 @@ fixtures in `testdata/watch/`. Live tests:
 
 `foresight watch -once -pages 1 -out .cache/watch-live2` previewed the five
 latest proposals (#17–#21) on the local fork: 5/5 previewed, 0 failed, 2m19s,
-one node at a time. Mainnet head 2,138,691, fork base 1,910,655 (228k blocks
+one node at a time. Mainnet head 2,138,691, fork height 1,910,655 (228k blocks
 behind, stale warning shown on every report). #17 and #18 show HIGH
 `new-member`; #19 (a 2023 set_halt) fails because its halt height is already
 past on the base; #21 fails at creation because the fork's signer is not in the

@@ -19,7 +19,9 @@ wall time is the whole command.
 - **moul → power 1** (the proposal live on mainnet now) is the clean,
   load-bearing one: two HIGH flags, the consensus validator set and the
   `r/sys/validators/v0` page both show power 60 → 1, and nothing else moved.
-  Balanced delta 0 because the preview's own voting keys are filtered out.
+  Balanced delta 0 because the only balance movement was the executor key's
+  replay fee, which the note subtracts; the preview's own keys are kept and
+  labelled `preview key fsN`.
 - **Mithrandir → power 60** is a no-op on this fork: Mithrandir already sits at
   60 (proposal 14 executed on mainnet), so only the proposal page changes. The
   note says so instead of inventing a validator diff.

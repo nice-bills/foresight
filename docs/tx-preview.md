@@ -31,16 +31,12 @@ scripts/standin_key.sh -home data/local/keys                 # print addr=100000
 scripts/standin_key.sh -out .cache/fork/standin_bal.txt      # also write it to a file
 ```
 
-`scripts/fork.sh` needs **one line** added immediately after its
-`printf '%s=1000000000000ugnot\n' "$K1" "$K2" "$K3" > "$F/extra_bal.txt"` line:
-
-```bash
-scripts/standin_key.sh -home "$KEYHOME" >> "$F/extra_bal.txt"   # fund the ordinary -tx stand-in key
-```
-
-Rebuild the base (`scripts/fork.sh --refresh`) for it to take effect. Until then
-`fsuser` exists but is unfunded, and every `-tx` note says
-"which is not funded on this fork" — true, not hidden.
+`scripts/fork.sh` already appends that line to the genesis balances
+(`scripts/standin_key.sh -home "$KEYHOME" >> "$F/extra_bal.txt"`), so a base
+built or refreshed with the current script funds `fsuser`. A base built before
+this line existed still has the key unfunded: rebuild it
+(`scripts/fork.sh --refresh`) for the funding to take effect. Until then every
+`-tx` note says "which is not funded on this fork" — true, not hidden.
 
 ## What the note claims
 

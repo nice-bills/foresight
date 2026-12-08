@@ -12,12 +12,11 @@
 # this script funds, which the note prints ("funded with N GNOT on this fork").
 #
 # The line goes into the fork's genesis through fork.sh's extra balances:
+# fork.sh already appends this script's output to $F/extra_bal.txt, so a base
+# built with the current script funds fsuser.
 #
-#   scripts/fork.sh --refresh --extra-balances "$(scripts/standin_key.sh -out .cache/fork/standin_bal.txt)"
-#
-# (fork.sh also needs to append that file to the default $F/extra_bal.txt; see
-# docs/tx-preview.md. Until the base is rebuilt with it, fsuser exists but is
-# unfunded, and the note says so.)
+# (Until a base is rebuilt with it, fsuser exists but is unfunded, and the note
+# says so.)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/env.sh"

@@ -4,7 +4,7 @@
 
 ## Why it can only exist on Gno
 - Every realm has a human-readable page (`Render`). On Ethereum, a simulation like Tenderly's or Safe's shows raw storage slots. On Gno, Foresight can show the actual page before and after, e.g. the validator page changing "Mithrandir power 1 → 60".
-- Source is on-chain and readable, so every change can link to the exact Go line that caused it.
+- Source is on-chain and readable, which makes tracing a page change back to the Go code that produced it possible. (Not built yet: today the note shows the change and the exact error, not a source link.)
 - `tx-exports` publishes every mainnet transaction, so a local copy of the chain can be rebuilt.
 
 ## Evidence the pain is real (mainnet tx-exports, read Nov 29)
@@ -21,10 +21,10 @@
 - The upgrade, attestation and gas-profiler spaces are already taken (moul's `x/upgrade`, proofloom, GasScope). Foresight steers clear of them.
 - The closest is Tenderly and Safe simulation on Ethereum. Foresight is the same idea, made better by Gno's page rendering.
 
-## 60-second demo
+## 60-second demo (plan; only the core runs below are recorded today)
 1. Paste real proposal #N: Foresight shows the validator page before and after, plus "1 validator's power changed, 0 GNOT moved".
-2. Paste a proposal built the broken way: Foresight reports "this will fail: cannot allocate dao.VoteRequest in a run realm" before anyone broadcasts it.
-3. Paste a normal tip transaction: the pages of the receiver and the tip realm change side by side.
+2. Paste a transaction the chain refuses: Foresight shows the exact error before anyone broadcasts it. (Recorded today: a proposal the fork refuses at creation, `docs/live/2026-12-08/fix-proposal-21.md`.)
+3. Paste a normal tip transaction: the pages of the receiver and the tip realm change side by side (recorded for a `MsgSend` and a realm call in `docs/live/2026-12-08/01-txs.md`).
 
 ## Gno part (the required real realm or package)
 - `r/.../foresight`: anyone posts a preview report (transaction hash, chain height, page changes). The proposal page links to it, and gnoweb renders the before and after.

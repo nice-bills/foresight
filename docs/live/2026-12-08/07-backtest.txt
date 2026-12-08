@@ -28,7 +28,7 @@ These predictions failed for a reason the fork creates by construction. They are
 
 Of 522 false alarms, 313 were artifact errors.
 
-**Skill-only, artifacts as abstentions: precision 155 / 677 (22.9%), recall 155 / 775 (20.0%).**
+**Skill-only precision (artifact false alarms still in the denominator): 155 / 677 (22.9%); skill-only recall: 155 / 775 (20.0%).**
 Exact error class, judged failures only: 49 / 155 (31.6%).
 
 ### Per class
@@ -45,21 +45,21 @@ Exact error class, judged failures only: 49 / 155 (31.6%).
 | insufficient-coins | 0 | 0 | 15 |
 | panic:nothing revealed | 0 | 13 | 13 |
 | panic:[GNOSWAP-POOL-#] zero liquidity | 0 | 7 | 7 |
-| panic:pad: Transfer # more WUGNOT to pad then Buy (free=# prepaid=# have=# reserved=#  | 0 | 3 | 3 |
 | panic:already paid out | 0 | 3 | 3 |
+| panic:pad: Transfer # more WUGNOT to pad then Buy (free=# prepaid=# have=# reserved=#  | 0 | 3 | 3 |
 | panic:[GNOSWAP-POSITION-#] slippage failed || Price Slippage Check(amount#(#) >= amoun | 0 | 2 | 2 |
 | panic:[GNOSWAP-ROUTER-#] transaction expired || transaction too old, now(#) > deadline | 0 | 2 | 2 |
 | panic:access restricted: not moderator | 2 | 0 | 2 |
 | panic:internal error | 2 | 0 | 2 |
-| unauthorized | 0 | 1 | 1 |
-| panic:pool is closed | 0 | 1 | 1 |
-| panic:insufficient balance | 1 | 0 | 1 |
-| panic:nothing to withdraw | 1 | 0 | 1 |
 | panic:Insufficient balance: # available, # needed. | 0 | 1 | 1 |
 | panic:[GNOSWAP-ROUTER-#] insufficient balance for swap || token=gno.land/r/#/wbubble.B | 0 | 1 | 1 |
-| panic:send at least #ugnot, got #ugnot | 0 | 1 | 1 |
-| panic:member not found | 0 | 1 | 1 |
 | panic:consensus pubkey type is not allowed for validators | 0 | 0 | 1 |
+| panic:insufficient balance | 1 | 0 | 1 |
+| panic:member not found | 0 | 1 | 1 |
+| panic:nothing to withdraw | 1 | 0 | 1 |
+| panic:pool is closed | 0 | 1 | 1 |
+| panic:send at least #ugnot, got #ugnot | 0 | 1 | 1 |
+| unauthorized | 0 | 1 | 1 |
 
 ### First mismatches
 

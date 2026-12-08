@@ -1,0 +1,3 @@
+{"hash":"EEXNMAWYkHqxS0oRPApG5SWwCjvmJauboKz/YPSifoE=","height":230697,"reason":"pre-execution","detail":"insufficient funds error","msg_types":["/vm.m_call","/vm.m_call","/vm.m_call","/vm.m_call"]}
+{"hash":"1xN34yTWdfCRZPv/XAqzGjUfgxm54M4gKajCBq08fSY=","height":408521,"reason":"code-bearing","msg_types":["/vm.m_addpkg","/vm.m_addpkg"]}
+{"hash":"WsVvF8OnvVLsRc5ACN2WLpmYCUuhEdFRaAN+uJMal08=","height":1580046,"reason":"session","msg_types":["/auth.m_create_session"]}

@@ -13,7 +13,9 @@ warm-burst 5    18.16   4.0     warm    0.7     3.9     1.9G
 warm-burst 6    20.12   4.7     warm    0.8     4.5     2G
 ```
 
-Raw output: `05-bench.txt`.
+Raw output: `05-bench.txt`. Its trailing "Reading the numbers" text was
+replaced with the current `bench_preview.sh` wording after the N7 fix; the
+measured rows are unchanged.
 
 - **Cold:** 21.8-22.2s wall, node up 13.9-14.2s, 2G peak. The node-up figure is
   lower than the 21-24s recorded on 2026-12-07; the same base on a warm page

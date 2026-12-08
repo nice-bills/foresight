@@ -30,7 +30,8 @@ anywhere; the simulation is a read-only `.app/simulate` query.
 | **false-alarm rate** (successes called failures) | **522 / 590 (88.5%)** |
 | false alarms with a fork artifact error | 313 of 522 |
 | non-artifact false alarms | 209 / 590 (35.4%) |
-| skill-only precision (artifacts as abstentions) | 155 / 677 (22.9%) |
+| skill-only precision (artifact false alarms still in the denominator) | 155 / 677 (22.9%) |
+| skill-only precision, artifact false alarms excluded on both sides | 155 / 364 (42.6%) |
 | skill-only recall | 155 / 775 (20.0%) |
 | exact error class, judged failures only | 49 / 155 (31.6%) |
 | wall time | control corpus 4m25s; base build 1m12s; predict 29.3s + 22.6s; node up ~20s |
@@ -47,8 +48,8 @@ anywhere; the simulation is a read-only `.app/simulate` query.
   `nothing to withdraw`, and a tail of name/pool/position differences.
 - **Recall 78.5%** is unchanged from the failures-only run and is real as a raw
   count, but the false-alarm number above is the cost of it. A predictor that
-  says "fail" for everything would have recall 100% and precision 56.6%
-  (775/1372), which is close to this run's 53.8%.
+  says "fail" for everything would have precision 56.5% (775/1372), or 56.8%
+  over the 1365 judged, which is close to this run's 53.8%.
 - **Exactly right 117/1365 (8.6%)** includes 68 successful transactions
   correctly called successes. On judged failures alone the class rate is still
   49/155 (31.6%), because 453 of 608 fail calls carry an artifact error.
@@ -84,8 +85,10 @@ not a per-transaction excuse list (documented in `docs/backtest.md` §6.1):
 | `govdao-member-swap` | 1 | every real T1 member was withdrawn and replaced with local keys |
 | **total** | **453** | |
 
-Artifacts stay in the confusion matrix but are removed from the skill numbers
-as abstentions. The control run above supplies the missing "mainnet passed"
+Artifacts stay in the confusion matrix but are removed from the skill numerator
+as abstentions. The skill-only precision above deliberately keeps the artifact
+false alarms in the denominator (22.9%); treating them the same way on both
+sides gives 42.6%. The control run above supplies the missing "mainnet passed"
 column; the archived failures-only run's precision would have been vacuous.
 
 ## Per error class (judged predictions only)
@@ -217,6 +220,15 @@ These are the exact commands of the 2026-12-08 run, in order. Times: step 1
 4m25s, step 2 1m12s, predictions 29.3s and 22.6s. `scripts/predict-run.sh`
 starts a node for `failed` + `govdao` only and does not know the control corpus,
 so the explicit node commands below follow its shape.
+
+The scorer's inputs are committed even though `data/` is ignored otherwise:
+the two corpora (`data/corpus/failed.jsonl`, `data/corpus/succeeded.jsonl`)
+and the prediction files the scorer reads
+(`data/backtest/failed.live.preds.jsonl` and
+`data/backtest/succeeded.live.preds.jsonl`, plus their `.skipped.jsonl`
+siblings). `foresight backtest` therefore reproduces the recorded result from
+the repository with no node. The base state and node log are not committed;
+steps 1-3 rebuild them.
 
 A new base variant is used (`base-backtest-live`) instead of rebuilding
 `.cache/fork/base-backtest`: the control corpus has 20 signers the old 58-signer

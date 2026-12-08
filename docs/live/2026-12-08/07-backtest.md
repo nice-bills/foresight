@@ -29,7 +29,9 @@ Precision:        608 / 1130 (53.8%)
 Recall:           608 / 775  (78.5%)
 False-alarm rate: 522 / 590  (88.5%)
 Of the 522 false alarms, 313 are fork artifacts.
-Skill-only precision 155/677 (22.9%), recall 155/775 (20.0%).
+Skill-only precision (artifact false alarms in the denominator) 155/677
+(22.9%); skill-only recall (all mainnet failures in the denominator) 155/775
+(20.0%).
 ```
 
 False-alarm split (not in the scorer): 208 state-not-replayed, 103 deadline,
@@ -37,5 +39,7 @@ False-alarm split (not in the scorer): 208 state-not-replayed, 103 deadline,
 `vesting locked coins error`, 16 `insufficient balance`, 9 `nothing to
 withdraw`, plus a tail of name/pool/position differences.
 
-Raw scorer output: `07-backtest.txt`. The node was stopped and its working
-copy deleted; no fsnode left running.
+Raw scorer output: `07-backtest.txt`. Its tied per-class rows and the
+skill-only label were regenerated with the deterministic scorer after N13; the
+numbers are unchanged. The node was stopped and its working copy deleted; no
+fsnode left running.

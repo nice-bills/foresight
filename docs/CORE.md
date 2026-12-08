@@ -113,7 +113,7 @@ On-chain parts (after the core works): `p/.../pagediff` (line diff of two page o
 - **S5 (member swap).** Every proposal note now carries a "Fork artifacts"
   section: T1 is local keys, a proposal naming a real member can fail with
   `member not found`, and tier powers / YES% are fork values.
-- **S9 (watcher staleness).** Watcher reports record the fork base height,
+- **S9 (watcher staleness).** Watcher reports record the fork height (the before snapshot's),
   mainnet head and lag; markdown prints them and warns above
   `StaleAfterBlocks` (1,000). A mainnet height read failure is logged and the
   pass continues. Unit tests for the heights, the warning and the offline path.
@@ -122,6 +122,11 @@ On-chain parts (after the core works): `p/.../pagediff` (line diff of two page o
   `Snapshot.Packages` are removed; the note's realm line says it comes from
   events (or imports when there are none); README and example-note caveats
   updated.
+- **Correction (2026-12-08, review round 2).** The new-packages rule and
+  `Snapshot.Packages` are *not* removed in the merged code: `RecordPackages`
+  fills `Packages` from `Plan.Pkgs` and setup packages, and `ruleNewPackages`
+  is live (see the core-review fix entry above). That sentence described an
+  intermediate worktree, not main.
 - `go vet ./...` and `go test -race ./...` pass. `scripts/fork.sh` and
   `scripts/predict-run.sh` untouched; no push.
 
