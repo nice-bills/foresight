@@ -362,6 +362,11 @@ func TestNormalizePageKeepsRealHeights(t *testing.T) {
 	if got := normalizePage("Unlock at height 2000000\n", 0); got != "Unlock at height 2000000\n" {
 		t.Fatalf("height 0 snapshot stripped data: %q", got)
 	}
+	// The valset line is render-height noise by construction: strip it even
+	// when the snapshot ran many blocks past the height the page printed.
+	if got := normalizePage("## Valset at height 1001\n", 1200); got != "## Valset at height <height>\n" {
+		t.Fatalf("drifting render height leaked: %q", got)
+	}
 }
 
 // B1: a change to the chain parameters page is a HIGH finding even when no

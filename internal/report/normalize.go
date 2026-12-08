@@ -6,8 +6,10 @@ import "regexp"
 // snapshotted at and still count as the render height rather than as data. The
 // render height is the snapshot's own height, possibly one block off because the
 // node answered the query at the next committed block; anything further away is
-// state (a halt, unlock, vesting or vesting height a proposal can change) and
-// must stay in the diff.
+// state (a halt, unlock or vesting height a proposal can change) and must stay
+// in the diff. The known render-height line is handled structurally instead
+// (renderHeightLine), because a fast-block node can drift further than this
+// while one snapshot runs.
 const heightSlack = 3
 
 // heightNoise matches a block height baked into rendered page text, e.g.
@@ -16,6 +18,13 @@ const heightSlack = 3
 // note. The number is checked against the snapshot height before it is dropped:
 // only the page's own render height is noise.
 var heightNoise = regexp.MustCompile(`(?i)\bheight\s*[:#]?\s*(\d{2,})\b`)
+
+// renderHeightLine is the one page line gno.land renders with the chain height
+// at render time (r/sys/validators/v0 Render). The height is structural noise
+// by construction, so it is dropped whatever the snapshot height says: on a
+// fast-block node a snapshot can take longer than heightSlack blocks between
+// the height query and the render, and the line must still not become a diff.
+var renderHeightLine = regexp.MustCompile(`(?m)^## Valset at height \d+$`)
 
 // inlineImage matches a base64 data URI, e.g. the SVG chips and pie charts the
 // member store renders. The payload is derived from state that shows up as
@@ -29,6 +38,7 @@ var inlineImage = regexp.MustCompile(`data:([a-z]+/[a-z0-9.+-]+);base64,[A-Za-z0
 // bytes. Every other number, including a changed unlock, vesting or halt height,
 // is kept.
 func normalizePage(s string, snapshotHeight int64) string {
+	s = renderHeightLine.ReplaceAllString(s, "## Valset at height <height>")
 	if snapshotHeight > 0 {
 		s = heightNoise.ReplaceAllStringFunc(s, func(m string) string {
 			sub := heightNoise.FindStringSubmatch(m)
