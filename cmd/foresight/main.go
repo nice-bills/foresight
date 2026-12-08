@@ -599,6 +599,18 @@ func watchLogf(format string, a ...any) {
 	fmt.Fprintf(os.Stderr, "foresight watch "+time.Now().Format("15:04:05")+" "+format+"\n", a...)
 }
 
+// watchOnceContext is the context for a single watch pass: SIGINT/SIGTERM
+// cancels it (so the run's deferred node cleanup runs), with the hour as a
+// backstop. stop must be called; it cancels and unregisters the signal.
+func watchOnceContext(timeout time.Duration) (context.Context, context.CancelFunc) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	return ctx, func() {
+		cancel()
+		stop()
+	}
+}
+
 // cmdWatch auto-previews new mainnet GovDAO proposals. It only reads
 // mainnet (vm/qrender, block_results, the tx-indexer); the preview itself
 // runs on the local fork owned by the preview tooling.
@@ -654,8 +666,12 @@ func cmdWatch(args []string) error {
 	}
 
 	if *once {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
-		defer cancel()
+		// A single pass is still long (one cold preview per proposal): Ctrl-C
+		// must cancel it so the deferred node cleanup runs. Without a signal
+		// context Go exits on the default handler and leaves the 2 GB node
+		// running until the next Reset.
+		ctx, stop := watchOnceContext(time.Hour)
+		defer stop()
 		sum, err := watch.RunOnce(ctx, o)
 		watchLogf("checked %d: %d seeded, %d new, %d extracted, %d previewed, %d failed, %d skipped",
 			sum.Seen, sum.Seeded, sum.New, sum.Extracted, sum.Previewed, sum.Failed, sum.Skipped)

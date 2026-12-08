@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -168,5 +169,24 @@ func TestPlanUseLeasePointsKeysAtTheNode(t *testing.T) {
 	p.useLease(&fakeLease{remote: "127.0.0.1:26677"})
 	if p.keys.Remote != "127.0.0.1:26677" {
 		t.Fatalf("remote %q", p.keys.Remote)
+	}
+}
+
+// S7: `watch -once` must cancel on SIGINT so its deferred node cleanup runs.
+// Before, it used context.WithTimeout(Background), so Ctrl-C took Go's default
+// exit and left the ~2 GB foresight-preview node running.
+func TestWatchOnceContextCancelsOnSignal(t *testing.T) {
+	ctx, stop := watchOnceContext(time.Hour)
+	defer stop()
+	if ctx.Err() != nil {
+		t.Fatalf("fresh once-context is already done: %v", ctx.Err())
+	}
+	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("SIGINT did not cancel the run-once context")
 	}
 }
