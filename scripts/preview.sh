@@ -25,6 +25,13 @@ while [ $# -gt 0 ]; do case "$1" in
 [ -n "$MODE" ] && [ -f "$BODY" ] || { sed -n 2,10p "$0"; exit 2; }
 [ -d "$F/base" ] || { echo "no $F/base: run scripts/fork.sh first" >&2; exit 1; }
 
+# One cold node at a time: port 26657 and the foresight-preview unit are shared
+# with `foresight preview`, `foresight watch` and predict-run.sh. The flock is
+# the same claim the Go preview takes (.cache/fork/run.lock), so a shell preview
+# and a Go preview can never Reset each other's node mid-run.
+exec 9>"$F/run.lock"
+flock -w 300 9 || { echo "another foresight run holds $F/run.lock; wait for it to finish" >&2; exit 1; }
+
 now() { date +%s%N; }
 T0=$(now); declare -A T
 lap() { T[$1]=$(awk -v a="$(now)" -v b="$T0" 'BEGIN{printf "%.1f",(a-b)/1e9}'); }

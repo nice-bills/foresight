@@ -34,6 +34,12 @@ LOG="$OUT/node.log"
 NODE=127.0.0.1:26657
 now() { date +%s; }
 
+# The predict node shares port 26657 with preview and watch, so hold the same
+# cold claim they take before touching that port. Keyed on the port's lock
+# (.cache/fork/run.lock), not this script's own data dir.
+exec 9>"$F/run.lock"
+flock -w 300 9 || { echo "another foresight run holds $F/run.lock; wait for it to finish" >&2; exit 1; }
+
 # 1. a throw-away copy of the base, one node on it (read-only simulation traffic)
 systemctl --user stop "$UNIT" 2>/dev/null || true
 rm -rf "$RUN"; cp -a --reflink=always "$BASE" "$RUN"
