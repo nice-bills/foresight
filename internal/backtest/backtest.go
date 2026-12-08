@@ -2,6 +2,15 @@
 // happened on mainnet. The chain's own result is the judge: a prediction is
 // right when it says the same thing the chain said (success or failure) and,
 // for failures, gives the same kind of error.
+//
+// A corpus of failed transactions alone cannot measure a "will fail" claim:
+// saying "fail" every time scores 100%. A run is only meaningful with a
+// control corpus of successful transactions, and it must separate failures the
+// fork reproduces for a real reason from failures it produces by construction
+// (a deadline already past at head, a realm the slim fork never replayed, a
+// GovDAO member store swapped for local keys). Artifact() names those, the
+// confusion matrix keeps them out of the skill numbers, and Markdown reports
+// both.
 package backtest
 
 import (
@@ -81,6 +90,72 @@ func Class(err string) string {
 	return "panic:" + normalize(firstLine(err))
 }
 
+// ArtifactKind says why a predicted failure says more about the fork than
+// about the transaction. A failure for one of these reasons is right by
+// construction on a fork whose head is far from the transaction's height, so
+// it must never be counted as skill.
+type ArtifactKind string
+
+const (
+	ArtifactNone       ArtifactKind = ""
+	ArtifactDeadline   ArtifactKind = "deadline-passed-at-head"
+	ArtifactState      ArtifactKind = "realm-state-not-replayed"
+	ArtifactMemberSwap ArtifactKind = "govdao-member-swap"
+)
+
+var artifactLabels = map[ArtifactKind]string{
+	ArtifactDeadline:   "deadline or expiry passed at head",
+	ArtifactState:      "realm state the slim fork never replayed",
+	ArtifactMemberSwap: "GovDAO member store swapped for local keys",
+}
+
+// Label is the human description used in the report.
+func (k ArtifactKind) Label() string {
+	if l, ok := artifactLabels[k]; ok {
+		return l
+	}
+	return string(k)
+}
+
+// Artifact classifies a predicted error. The list names failure modes the fork
+// creates by construction, is written down before scoring a run, and is
+// deliberately narrow (docs/backtest.md, "Measuring honestly"):
+//
+//   - deadline-passed-at-head: the fork's clock is the run time, so a swap
+//     deadline that was in the future at the transaction's height is in the
+//     past at head.
+//   - realm-state-not-replayed: the slim replay keeps governance and drops
+//     calls into other realms, so pool, position, token and pad state are
+//     genesis-era (or absent) and the realm answers with its own "not found"
+//     error instead of the historical one.
+//   - govdao-member-swap: every mainnet T1 member was withdrawn and replaced
+//     with the local test keys, so an old vote by a real member fails with
+//     "member not found" by construction (see S5 in docs/review-opus.md).
+//
+// Anything not on this list is treated as a real judgement, even when it is
+// wrong.
+func Artifact(err string) ArtifactKind {
+	e := strings.ToLower(err)
+	switch {
+	case e == "":
+		return ArtifactNone
+	case strings.Contains(e, "transaction expired"), strings.Contains(e, "deadline"):
+		return ArtifactDeadline
+	case strings.Contains(e, "member not found"):
+		return ArtifactMemberSwap
+	case strings.Contains(e, "no such"),
+		strings.Contains(e, "does not exist"),
+		strings.Contains(e, "call init first"),
+		strings.Contains(e, "expected poolpath"),
+		strings.Contains(e, "requested data not found"),
+		strings.Contains(e, "unknown import path"),
+		strings.Contains(e, "unknown package"),
+		strings.Contains(e, "unknown realm"):
+		return ArtifactState
+	}
+	return ArtifactNone
+}
+
 // noise is stripped from panic messages before they become a class. Digits are
 // removed even when glued to a word, so "send at least 661438ugnot" and
 // "GNOSWAP-ROUTER-002" are one class rather than one class per number.
@@ -101,17 +176,43 @@ func firstLine(s string) string {
 	return s
 }
 
-// Score compares predictions with truth, matched by hash.
-type Score struct {
-	Total, Missing                  int
-	TruePass, TrueFail              int               // right outcome
-	FalsePass, FalseFail            int               // predicted pass but failed, and the reverse
-	SameErrorClass, OtherErrorClass int               // among true fails
-	PerClass                        map[string][2]int // class -> [right, total]
-	Mismatches                      []Mismatch
+// ClassRow is one truth class in the per-class table. Right and Total count
+// judged predictions only; Artifact counts right-outcome predictions that were
+// produced by Artifact(), so a class cannot look skilful because the fork made
+// the same error for its own reasons.
+type ClassRow struct {
+	Right    int
+	Total    int
+	Artifact int
 }
 
-// Mismatch is one wrong prediction, kept for the report.
+// Score is the confusion matrix plus the detail the report needs.
+//
+// The binary question is "will this transaction fail?":
+//
+//	TruePos  = mainnet failed, Foresight said fail
+//	FalsePos = mainnet passed, Foresight said fail   (false alarm)
+//	FalseNeg = mainnet failed, Foresight said pass   (miss)
+//	TrueNeg  = mainnet passed, Foresight said pass
+//
+// TruePos includes artifact hits. SkillTP excludes them: a prediction whose
+// error is a fork artifact is treated as an abstention in the skill numbers.
+type Score struct {
+	Total, Missing                       int
+	TruePos, FalsePos, FalseNeg, TrueNeg int
+	ArtifactFail, ArtifactFP             int // true/false positives with an artifact error
+	SkillTP                              int // TruePos minus ArtifactFail
+	Exact, ExactFail                     int // same class, artifacts excluded; Exact includes true negatives
+	SameErrorClass, OtherErrorClass      int // all true positives, artifacts excluded
+	TruePass, TrueFail                   int // raw outcome counts (compat)
+	FalsePass, FalseFail                 int // said pass but failed; said fail but passed (compat names)
+	Artifacts                            map[ArtifactKind]int
+	PerClass                             map[string]*ClassRow
+	Mismatches                           []Mismatch
+}
+
+// Mismatch is one wrong prediction, kept for the report. Artifact hits are
+// listed in the artifact table instead, so they are not repeated here.
 type Mismatch struct {
 	Hash, Want, Got string
 	Height          int64
@@ -123,7 +224,7 @@ func Compare(truth, preds []Result) Score {
 	for _, p := range preds {
 		byHash[p.Hash] = p
 	}
-	s := Score{PerClass: map[string][2]int{}}
+	s := Score{PerClass: map[string]*ClassRow{}, Artifacts: map[ArtifactKind]int{}}
 	for _, t := range truth {
 		s.Total++
 		p, ok := byHash[t.Hash]
@@ -138,28 +239,49 @@ func Compare(truth, preds []Result) Score {
 			k = "success"
 		}
 		row := s.PerClass[k]
-		row[1]++
+		if row == nil {
+			row = &ClassRow{}
+			s.PerClass[k] = row
+		}
+		row.Total++
 		switch {
 		case t.Success && p.Success:
 			s.TruePass++
-			row[0]++
+			s.TrueNeg++
+			s.Exact++
+			row.Right++
 		case !t.Success && !p.Success:
 			s.TrueFail++
+			s.TruePos++
+			art := Artifact(p.Error)
+			if art != ArtifactNone {
+				s.ArtifactFail++
+				s.Artifacts[art]++
+				row.Artifact++
+				continue
+			}
+			s.SkillTP++
 			if tc == pc {
 				s.SameErrorClass++
-				row[0]++
+				s.Exact++
+				s.ExactFail++
+				row.Right++
 			} else {
 				s.OtherErrorClass++
 				s.Mismatches = append(s.Mismatches, Mismatch{t.Hash, tc, pc, t.Height})
 			}
 		case !t.Success && p.Success:
 			s.FalsePass++
+			s.FalseNeg++
 			s.Mismatches = append(s.Mismatches, Mismatch{t.Hash, tc, "success", t.Height})
-		default:
+		default: // mainnet passed, Foresight said fail
 			s.FalseFail++
+			s.FalsePos++
+			if Artifact(p.Error) != ArtifactNone {
+				s.ArtifactFP++
+			}
 			s.Mismatches = append(s.Mismatches, Mismatch{t.Hash, "success", pc, t.Height})
 		}
-		s.PerClass[k] = row
 	}
 	return s
 }
@@ -171,26 +293,95 @@ func c(r Result) string {
 	return Class(r.Error)
 }
 
+// Judged is the number of transactions that have a prediction.
+func (s Score) Judged() int { return s.Total - s.Missing }
+
+// FailPrecision is TP / (TP + FP): of the transactions Foresight said would
+// fail, how many really did. Artifact hits still count here; SkillPrecision
+// removes them.
+func (s Score) FailPrecision() float64 { return ratio(s.TruePos, s.TruePos+s.FalsePos) }
+
+// FailRecall is TP / (TP + FN): of the failures, how many Foresight caught.
+func (s Score) FailRecall() float64 { return ratio(s.TruePos, s.TruePos+s.FalseNeg) }
+
+// FalseAlarmRate is FP / (FP + TN) over transactions that succeeded on
+// mainnet.
+func (s Score) FalseAlarmRate() float64 { return ratio(s.FalsePos, s.FalsePos+s.TrueNeg) }
+
+// SkillPrecision treats an artifact prediction as an abstention: the call is
+// removed from the numerator but a false alarm still counts in the
+// denominator, so the number can only get worse when artifacts are excluded.
+func (s Score) SkillPrecision() float64 { return ratio(s.SkillTP, s.SkillTP+s.FalsePos) }
+
+// SkillRecall keeps every mainnet failure in the denominator (artifacts are
+// failures Foresight did not judge), and removes artifact hits from the
+// numerator.
+func (s Score) SkillRecall() float64 { return ratio(s.SkillTP, s.TruePos+s.FalseNeg) }
+
+func ratio(a, b int) float64 {
+	if b == 0 {
+		return 0
+	}
+	return float64(a) / float64(b)
+}
+
+// rate renders "a / b (x%)", or "a / b (n/a)" when there is no denominator.
+// A control-only corpus must not print "0.0%" for an undefined precision.
+func rate(a, b int) string {
+	if b == 0 {
+		return fmt.Sprintf("%d / %d (n/a)", a, b)
+	}
+	return fmt.Sprintf("%d / %d (%.1f%%)", a, b, 100*float64(a)/float64(b))
+}
+
 // Markdown renders the score as the table Foresight publishes.
 func (s Score) Markdown() string {
 	var b strings.Builder
-	scored := s.Total - s.Missing
-	right := s.TruePass + s.SameErrorClass
+	judged := s.Judged()
 	fmt.Fprintf(&b, "## Backtest against mainnet\n\n")
 	fmt.Fprintf(&b, "- Transactions: %d (%d not predicted)\n", s.Total, s.Missing)
-	if scored > 0 {
-		fmt.Fprintf(&b, "- **Exactly right (outcome and error kind): %d / %d (%.1f%%)**\n", right, scored, 100*float64(right)/float64(scored))
-		fmt.Fprintf(&b, "- Right outcome: %d / %d (%.1f%%)\n", s.TruePass+s.TrueFail, scored, 100*float64(s.TruePass+s.TrueFail)/float64(scored))
+	fmt.Fprintf(&b, "- Judged: %d\n", judged)
+	if judged > 0 {
+		fmt.Fprintf(&b, "- **Exactly right (outcome and error kind): %s**\n", rate(s.Exact, judged))
+		fmt.Fprintf(&b, "- Right about pass/fail: %s\n", rate(s.TruePos+s.TrueNeg, judged))
 	}
-	fmt.Fprintf(&b, "- Said it would pass, but it failed: %d\n- Said it would fail, but it passed: %d\n\n", s.FalsePass, s.FalseFail)
+	b.WriteString("\n### Will-fail confusion matrix\n\n")
+	b.WriteString("| | mainnet failed | mainnet passed |\n|---|---:|---:|\n")
+	fmt.Fprintf(&b, "| **Foresight said fail** | %d | %d |\n", s.TruePos, s.FalsePos)
+	fmt.Fprintf(&b, "| **Foresight said pass** | %d | %d |\n", s.FalseNeg, s.TrueNeg)
+	fmt.Fprintf(&b, "\n- Precision (fail calls that really failed): %s\n", rate(s.TruePos, s.TruePos+s.FalsePos))
+	fmt.Fprintf(&b, "- Recall (failures caught): %s\n", rate(s.TruePos, s.TruePos+s.FalseNeg))
+	fmt.Fprintf(&b, "- False-alarm rate (successes called failures): %s\n", rate(s.FalsePos, s.FalsePos+s.TrueNeg))
+	if s.TrueNeg+s.FalsePos == 0 {
+		b.WriteString("\n> No successful transaction was judged. Precision and the false-alarm rate describe the failed corpus only and are not evidence for a \"will fail\" claim; add a success-control corpus.\n")
+	}
+
+	if len(s.Artifacts) > 0 {
+		b.WriteString("\n### Fork artifacts (right outcome, not skill)\n\n")
+		b.WriteString("These predictions failed for a reason the fork creates by construction. They are in the matrix but removed below.\n\n")
+		b.WriteString("| Artifact | Hits | Meaning |\n|---|---:|---|\n")
+		for _, k := range sortedArtifacts(s.Artifacts) {
+			fmt.Fprintf(&b, "| %s | %d | %s |\n", k, s.Artifacts[k], k.Label())
+		}
+		if s.ArtifactFP > 0 {
+			fmt.Fprintf(&b, "\nOf %d false alarms, %d were artifact errors.\n", s.FalsePos, s.ArtifactFP)
+		}
+		fmt.Fprintf(&b, "\n**Skill-only, artifacts as abstentions: precision %s, recall %s.**\n",
+			rate(s.SkillTP, s.SkillTP+s.FalsePos), rate(s.SkillTP, s.TruePos+s.FalseNeg))
+		fmt.Fprintf(&b, "Exact error class, judged failures only: %s.\n", rate(s.ExactFail, s.SkillTP))
+	}
+
 	keys := make([]string, 0, len(s.PerClass))
 	for k := range s.PerClass {
 		keys = append(keys, k)
 	}
-	sort.Slice(keys, func(i, j int) bool { return s.PerClass[keys[i]][1] > s.PerClass[keys[j]][1] })
-	b.WriteString("| What mainnet said | Right | Total |\n|---|---|---|\n")
+	sort.Slice(keys, func(i, j int) bool { return s.PerClass[keys[i]].Total > s.PerClass[keys[j]].Total })
+	b.WriteString("\n### Per class\n\n")
+	b.WriteString("`Right` = same outcome and class among judged predictions. `Artifact` = right outcome but a fork artifact, excluded from `Right`.\n\n")
+	b.WriteString("| What mainnet said | Right | Artifact | Total |\n|---|---:|---:|---:|\n")
 	for _, k := range keys {
-		fmt.Fprintf(&b, "| %s | %d | %d |\n", k, s.PerClass[k][0], s.PerClass[k][1])
+		r := s.PerClass[k]
+		fmt.Fprintf(&b, "| %s | %d | %d | %d |\n", k, r.Right, r.Artifact, r.Total)
 	}
 	if len(s.Mismatches) > 0 {
 		b.WriteString("\n### First mismatches\n\n| Height | Tx | Mainnet | Foresight |\n|---|---|---|---|\n")
@@ -202,6 +393,20 @@ func (s Score) Markdown() string {
 		}
 	}
 	return b.String()
+}
+
+func sortedArtifacts(m map[ArtifactKind]int) []ArtifactKind {
+	out := make([]ArtifactKind, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if m[out[i]] != m[out[j]] {
+			return m[out[i]] > m[out[j]]
+		}
+		return out[i] < out[j]
+	})
+	return out
 }
 
 func short(h string) string {

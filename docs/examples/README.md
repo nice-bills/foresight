@@ -29,7 +29,22 @@ wall time is the whole command.
   chain at proposal time — the fork is state after later proposals.
 
 No note contains a page diff caused by the "Valset at height N" line any more;
-see `normalizePage` in `internal/report/normalize.go`. Notes recorded after
-2026-12-08 also carry one line saying member tiers, YES percentages and
-validator powers are the fork copy's values; these three were recorded before
-that line existed and are left as printed.
+see `normalizePage` in `internal/report/normalize.go`.
+
+## Fork artifacts in these notes
+
+These notes were recorded on 2026-12-07, before every proposal note carried a
+"Fork artifacts" section. Read them with these substitutions:
+
+- `YES PERCENT: 100%` is the fork's value: the preview votes with its own local
+  T1 keys, not mainnet's members. It is not evidence about the real vote.
+- The validator powers shown are the fork's state; where a note also shows a
+  local validator at power 1,000,000, that is the preview chain's own validator,
+  not mainnet.
+- GovDAO membership is a fork artifact: real T1 members were replaced by local
+  test keys, so a proposal that targets a real mainnet member can fail with
+  `member not found`. Generated notes now state this in their own section.
+
+**For a demo, use `h486402` (moul → power 1).** It is the one of the three that
+changes state on this base and produces a real validator diff; the other two
+are no-ops because later mainnet proposals already applied their effect.

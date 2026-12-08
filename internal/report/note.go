@@ -67,6 +67,11 @@ type Note struct {
 	// itself to replay the transaction. ExcludeFee takes it out of the Delta
 	// column, so a fee is never reported as the proposal's effect.
 	Fees map[string]int64 `json:"fees,omitempty"`
+	// Caveats are known differences between the fork this note ran on and
+	// mainnet, printed before the flags so a fork value is never read as a
+	// fact about the chain. The previewer fills them in; an empty list means
+	// none.
+	Caveats []string `json:"caveats,omitempty"`
 }
 
 // Rule inspects a finished note and returns any flags.
@@ -219,6 +224,13 @@ func (n *Note) Markdown() string {
 	}
 	if line := n.standInLine(); line != "" {
 		b.WriteString(line + "\n\n")
+	}
+	if len(n.Caveats) > 0 {
+		b.WriteString("## Fork artifacts\n\n")
+		for _, c := range n.Caveats {
+			fmt.Fprintf(&b, "- %s\n", c)
+		}
+		b.WriteString("\n")
 	}
 	b.WriteString(forkLine + "\n\n")
 	if len(n.Flags) > 0 {

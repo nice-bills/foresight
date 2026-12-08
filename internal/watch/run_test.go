@@ -43,8 +43,9 @@ func (f *fakeFinder) FindFrom(ctx context.Context, id int, after int64) (*Creati
 }
 
 type fakePreviewer struct {
-	calls int
-	err   error
+	calls      int
+	err        error
+	baseHeight int64
 }
 
 func (p *fakePreviewer) Preview(ctx context.Context, prop Proposal, bodyFile string) (Preview, error) {
@@ -56,9 +57,10 @@ func (p *fakePreviewer) Preview(ctx context.Context, prop Proposal, bodyFile str
 		return Preview{}, err
 	}
 	return Preview{
-		Markdown: "## Fiscal note\n\n- Pages changed: 1\n",
-		JSON:     []byte(`{"digest":"abc","outcome":{"success":true}}`),
-		Digest:   "abc",
+		Markdown:   "## Fiscal note\n\n- Pages changed: 1\n",
+		JSON:       []byte(`{"digest":"abc","outcome":{"success":true}}`),
+		Digest:     "abc",
+		BaseHeight: p.baseHeight,
 	}, nil
 }
 
@@ -252,6 +254,72 @@ func TestRunOnceUsesHeightHint(t *testing.T) {
 	// #20 was processed first with no hint; #21 started after #20's block.
 	if len(f.since) != 2 || f.since[0] != 0 || f.since[1] != 1674267 {
 		t.Fatalf("%v", f.since)
+	}
+}
+
+func TestRunOnceRecordsBaseHeightAndLag(t *testing.T) {
+	dir := t.TempDir()
+	f := &fakeFinder{creation: creations()}
+	p := &fakePreviewer{baseHeight: 1_910_636}
+	o := opts(t, dir, f, p, false)
+	o.MainnetHeight = func() (int64, error) { return 1_910_700, nil }
+	if _, err := RunOnce(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	var out Output
+	js, _ := os.ReadFile(filepath.Join(dir, "proposal-21.json"))
+	if err := json.Unmarshal(js, &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.BaseHeight != 1_910_636 || out.MainnetHeight != 1_910_700 || out.LagBlocks != 64 {
+		t.Fatalf("heights: %+v", out)
+	}
+	md, _ := os.ReadFile(filepath.Join(dir, "proposal-21.md"))
+	if !strings.Contains(string(md), "Fork base: 1910636") || !strings.Contains(string(md), "mainnet head 1910700: 64 blocks behind") {
+		t.Fatalf("markdown:\n%s", md)
+	}
+	if strings.Contains(string(md), "Stale base") {
+		t.Fatalf("64-block lag must not warn:\n%s", md)
+	}
+}
+
+// A frozen base is the difference between a preview and a guess: the report
+// must say how far behind mainnet it ran, and warn loudly once the gap is
+// more than StaleAfterBlocks.
+func TestRunOnceWarnsOnStaleBase(t *testing.T) {
+	dir := t.TempDir()
+	f := &fakeFinder{creation: creations()}
+	base := int64(1_800_000)
+	p := &fakePreviewer{baseHeight: base}
+	o := opts(t, dir, f, p, false)
+	o.MainnetHeight = func() (int64, error) { return base + StaleAfterBlocks + 1, nil }
+	if _, err := RunOnce(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	md, _ := os.ReadFile(filepath.Join(dir, "proposal-21.md"))
+	if !strings.Contains(string(md), "**Stale base.**") || !strings.Contains(string(md), "blocks behind mainnet") {
+		t.Fatalf("markdown:\n%s", md)
+	}
+}
+
+// An offline mainnet must not lose the proposal: the report still gets the
+// fork side and the pass continues.
+func TestRunOnceMainnetHeightErrorDoesNotFailPass(t *testing.T) {
+	dir := t.TempDir()
+	f := &fakeFinder{creation: creations()}
+	p := &fakePreviewer{baseHeight: 1_910_636}
+	o := opts(t, dir, f, p, false)
+	o.MainnetHeight = func() (int64, error) { return 0, os.ErrDeadlineExceeded }
+	sum, err := RunOnce(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Previewed != 2 || sum.Failed != 0 {
+		t.Fatalf("%+v", sum)
+	}
+	md, _ := os.ReadFile(filepath.Join(dir, "proposal-21.md"))
+	if !strings.Contains(string(md), "Fork base: 1910636 (mainnet head not read)") {
+		t.Fatalf("markdown:\n%s", md)
 	}
 }
 

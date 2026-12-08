@@ -23,8 +23,13 @@ type Options struct {
 	// MaxAttempts is how often a proposal whose extraction or preview
 	// failed is retried. Default 3.
 	MaxAttempts int
-	Now         func() time.Time
-	Log         func(format string, a ...any)
+	// MainnetHeight, when set, reports mainnet's head once per pass. Each
+	// report then shows the fork base's height and how many blocks behind it
+	// is, with a warning above StaleAfterBlocks. An error leaves the line out
+	// and is logged; it never aborts the pass.
+	MainnetHeight func() (int64, error)
+	Now           func() time.Time
+	Log           func(format string, a ...any)
 }
 
 // Summary counts one pass.
@@ -63,6 +68,17 @@ func RunOnce(ctx context.Context, o *Options) (Summary, error) {
 		return sum, err
 	}
 	sum.Seen = len(ps)
+	// Read mainnet's head once per pass: it is the same for every report and
+	// a failed read must not stop the pass.
+	var head int64
+	if o.MainnetHeight != nil {
+		h, err := o.MainnetHeight()
+		if err != nil {
+			o.logf("watch: mainnet height unavailable: %v", err)
+		} else {
+			head = h
+		}
+	}
 	for _, p := range ps {
 		if err := ctx.Err(); err != nil {
 			return sum, err
@@ -77,7 +93,7 @@ func RunOnce(ctx context.Context, o *Options) (Summary, error) {
 			continue
 		}
 		sum.New++
-		extracted, previewed := o.handle(ctx, p, prev)
+		extracted, previewed := o.handle(ctx, p, prev, head)
 		if extracted {
 			sum.Extracted++
 		}
@@ -103,7 +119,7 @@ func RunOnce(ctx context.Context, o *Options) (Summary, error) {
 
 // handle processes one proposal and records the outcome. It reports whether
 // the creation body was extracted and whether a report was produced.
-func (o *Options) handle(ctx context.Context, p Proposal, prev *Record) (extracted, previewed bool) {
+func (o *Options) handle(ctx context.Context, p Proposal, prev *Record, head int64) (extracted, previewed bool) {
 	rec := &Record{
 		ID: p.ID, Title: p.Title, Status: p.Status,
 		DetectedAt: o.now(), UpdatedAt: o.now(), Dry: o.Dry,
@@ -120,7 +136,7 @@ func (o *Options) handle(ctx context.Context, p Proposal, prev *Record) (extract
 	c, err := o.Finder.FindFrom(ctx, p.ID, o.State.HeightBefore(p.ID))
 	if err != nil {
 		rec.Error = err.Error()
-		o.finish(p, rec, nil, Preview{})
+		o.finish(p, rec, nil, Preview{}, head)
 		o.logf("proposal #%d: %v", p.ID, err)
 		return false, false
 	}
@@ -128,47 +144,57 @@ func (o *Options) handle(ctx context.Context, p Proposal, prev *Record) (extract
 	rec.Body = bodyRel
 	if err := os.MkdirAll(filepath.Dir(bodyPath), 0o755); err != nil {
 		rec.Error = err.Error()
-		o.finish(p, rec, c, Preview{})
+		o.finish(p, rec, c, Preview{}, head)
 		return false, false
 	}
 	if err := os.WriteFile(bodyPath, []byte(c.Body), 0o644); err != nil {
 		rec.Error = err.Error()
-		o.finish(p, rec, c, Preview{})
+		o.finish(p, rec, c, Preview{}, head)
 		return false, false
 	}
 
 	if o.Dry {
 		rec.Done = true
-		o.finish(p, rec, c, Preview{})
+		o.finish(p, rec, c, Preview{}, head)
 		o.logf("proposal #%d (%s): extracted %s from block %d", p.ID, p.Status, c.File, c.Height)
 		return true, false
 	}
 	if o.Previewer == nil {
 		rec.Error = "no previewer configured"
-		o.finish(p, rec, c, Preview{})
+		o.finish(p, rec, c, Preview{}, head)
 		return true, false
 	}
 	pv, err := o.Previewer.Preview(ctx, p, bodyPath)
 	if err != nil {
 		rec.Error = err.Error()
-		o.finish(p, rec, c, Preview{})
+		o.finish(p, rec, c, Preview{}, head)
 		o.logf("proposal #%d: preview: %v", p.ID, err)
 		return true, false
 	}
 	rec.Done = true
 	rec.Digest = pv.Digest
-	o.finish(p, rec, c, pv)
+	o.finish(p, rec, c, pv, head)
 	o.logf("proposal #%d (%s): previewed, digest %s", p.ID, p.Status, pv.Digest)
 	return true, true
 }
 
 // finish stores the record and writes the markdown + JSON pair.
-func (o *Options) finish(p Proposal, rec *Record, c *Creation, pv Preview) {
+func (o *Options) finish(p Proposal, rec *Record, c *Creation, pv Preview, head int64) {
 	rec.UpdatedAt = o.now()
 	out := &Output{
 		ID: p.ID, Title: p.Title, Status: p.Status, URL: proposalURL(p.ID),
 		Dry: o.Dry, DetectedAt: rec.DetectedAt, Creation: c,
 		Digest: pv.Digest, Error: rec.Error,
+		BaseHeight: pv.BaseHeight, MainnetHeight: head,
+	}
+	if head > 0 && pv.BaseHeight > 0 {
+		// A warm fork can mint idle blocks past the base, so this is normally
+		// positive; clamp anyway so a clock/height skew never renders a
+		// negative lag as a fresh base.
+		out.LagBlocks = head - pv.BaseHeight
+		if out.LagBlocks < 0 {
+			out.LagBlocks = 0
+		}
 	}
 	if len(pv.JSON) > 0 {
 		out.Preview = json.RawMessage(pv.JSON)

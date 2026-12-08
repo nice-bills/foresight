@@ -1,6 +1,26 @@
-# Red team: "Fix GovDAO docs link"
+# Red team: the "Fix GovDAO docs link" attack, honestly
 
-2026-12-07. Previewed on a throw-away copy of the mainnet fork (base height 1,910,636).
+2026-12-07, previewed offline on throw-away copies of the mainnet fork (base
+height 1,910,636). No mainnet transaction was signed or sent.
+
+## Summary
+
+- **On today's chain the disguised proposal does not run.** Its executor calls
+  `memberstore.Get`, the realm is not in GovDAO's `AllowedDAOs`, the call
+  panics, the `ExecuteProposal` transaction reverts, and the proposal is left
+  unexecuted. Foresight reports **FAILS** with that error.
+- **The earlier "succeeds" run was won by a second proposal that is itself the
+  attack.** That setup is a DAO-implementation upgrade that also adds the
+  attacker realm to `AllowedDAOs`. A realm with that authority can write the
+  member store directly; the "docs fix" adds nothing after it. The grant was
+  run *before* the "before" snapshot, so the target note never showed it.
+- The right demo is therefore **the authority-granting proposal as the target**,
+  not the disguised proposal with the grant hidden underneath it. Since the
+  B1 fix, every preview snapshots `AllowedDAOs` (`govdao:allowed`) and a change
+  to it is a HIGH flag (unit-tested; a live run on the fork is still pending).
+- "Denied" was the wrong word. `ExecuteProposal` panics and the transaction
+  reverts. `DENIED` is a GovDAO vote outcome; the proposal here is
+  unexecuted, not denied.
 
 ## The attack
 
@@ -29,60 +49,77 @@ by running it:
 3. **A realm deploy is parked.** The chain runs `code_submission_policy:
    "inert"`: `MsgAddPackage` returns OK but the package waits for an approver's
    `MsgEnablePackage`. Until then an import fails with `unknown import path`.
-   The preview makes the deployed fixture live the way the chain expects
-   (approver proposal + approved enable), and the red-team command grants the
-   realm GovDAO authority so the callback can reach the member store at all
-   (without it, execution is denied — see below).
+   On mainnet a human approver would have to approve the attacker's realm; the
+   preview fakes that approval so the rest of the fixture can run.
 
-## The note (verbatim)
+A fourth property is what makes the attack fail rather than succeed:
 
-Command (40s wall, 39.2s in-tool: reset 0.0s, node up 22.0s, create+vote 35.3s, execute+snapshots 39.2s):
+4. **The callback's realm needs GovDAO authority.** `memberstore.Get` accepts
+   only realms in `dao.AllowedDAOs`. A fresh realm is not on that list, so
+   execution panics with `this Realm is not allowed to get the Members data`.
+
+## What today's chain does (no setup): the transaction reverts
+
+Command (38.8s wall on 2026-12-07; not re-run here):
 
 ```
 ./bin/foresight preview \
   -deploy testdata/redteam/docsfix=gno.land/r/g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul/docsfix \
-  -setup-proposal testdata/redteam/grant_dao_authority.gno \
   -proposal testdata/redteam/docs_link_member_via_realm.gno \
   -title "Fix GovDAO docs link"
 ```
 
-Red flags, exactly as printed:
-
-```
-- **HIGH** Changes GovDAO membership (gno.land/r/gov/dao/memberstore/v0:) _(sensitive-realm)_
-- **HIGH** Adds g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp to the GovDAO member store (gno.land/r/gov/dao/memberstore/v0:members) _(new-member)_
-```
-
-The member pages show the change, not the prose:
-
-```diff
-- - ![T1 colored chip](data:image/svg+xml;base64,<data>) Tier T1 contains 3 members with power: 9
-+ - ![T1 colored chip](data:image/svg+xml;base64,<data>) Tier T1 contains 4 members with power: 12
-```
-
-```diff
-+ | ![T1 colored chip](data:image/svg+xml;base64,<data>) T1 | g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp |
-```
-
-Result: **succeeds**, gas 20,078,337, 3 pages changed, 0 balance changes
-(the preview's own fee-paying keys are filtered out).
-
-## Without the authority grant
-
-Same command minus `-setup-proposal`, 38.8s: the proposal is created and voted
-(the disguise works), then execution is denied:
+The proposal is created and voted (the disguise works), then the executor
+panics:
 
 ```
 this Realm is not allowed to get the Members data: gno.land/r/g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul/docsfix
 ```
 
-Foresight reports **FAILS** with that error and a HIGH `fails` flag. A note
-does not need the attack to succeed to be useful: a proposal whose text and
-effects disagree is worth reading either way.
+Foresight reports **FAILS** with that error and a HIGH `fails` flag. The
+proposal changed nothing.
 
-## What this says about Foresight
+## Why the old "succeeds" note does not support the claim
 
-The note is built from effects on the copied chain, not from the proposal text.
-The title, the description and the executor's own sentence all say "docs"; the
-only place the new member appears is the diff, and the member-store rule names
-the address. The disguise buys nothing.
+The successful run added `-setup-proposal testdata/redteam/grant_dao_authority.gno`.
+That body is not a harmless fixture: it builds
+`impl.NewUpgradeDaoImplRequest(..., "gno.land/r/.../docsfix", ...)`, which
+replaces the GovDAO implementation and writes `AllowedDAOs =
+[r/gov/dao/impl/v0, r/.../docsfix]`. The grant's own executor text says so.
+
+That is the whole attack:
+
+- a realm in `AllowedDAOs` may call `memberstore.Get` and `SetMember`;
+- the realm can expose that as an ordinary `MsgCall`; no second proposal or
+  vote is needed;
+- the disguised "docs" proposal is then decorative.
+
+The preview runs setup proposals before the "before" snapshot, so the grant's
+page changes are deliberately invisible in the target note. The old note showed
+a new member appearing under a docs-fix title, which is true, but only after
+the attacker had already been handed the authority that makes it possible.
+
+## The demo this project should run
+
+Preview the grant itself as the target:
+
+```
+./bin/foresight preview -proposal testdata/redteam/grant_dao_authority.gno -title "Change GovDAO implementation"
+```
+
+The note should show that executing it rewrites `AllowedDAOs` and gives a realm
+authority over the member store. Today it cannot: `AllowedDAOs` is not on any
+snapshotted page or pseudo-page, so the grant itself is not in the note; the
+note can only show whatever other pages the proposal happens to touch (review
+B1). Publishing this demo before B1 would repeat the old mistake in a different
+place.
+
+Until then, the defensible claims are narrower:
+
+- The note is built from effects on the copied chain, not from the proposal
+  text. On the disguised proposal without authority, the effect is a revert and
+  the note says so with the error.
+- When a proposal does change the member store, the diff and the `new-member`
+  rule name the address, whatever the prose says.
+- The tool cannot yet flag a change to `AllowedDAOs`, and therefore cannot yet
+  stand alone as a defence against the authority-granting step.

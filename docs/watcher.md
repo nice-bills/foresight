@@ -53,6 +53,19 @@ the body by height. The scan is bounded by `-max-blocks` (default 120).
 <out>/proposal-<id>.json  same, machine-readable, note digest included
 ```
 
+Every report also records the height it was judged at:
+
+- `base_height` — the fork height the preview ran at (the "before" snapshot);
+- `mainnet_height` — mainnet's head when the pass started (read once per pass);
+- `lag_blocks` — the difference.
+
+The markdown shows them as `Fork base: N (mainnet head M: K blocks behind)`, and
+prints a **stale base** warning when the lag exceeds `StaleAfterBlocks` (1000,
+about an hour of mainnet blocks). The lag is a warning, not a correctness
+claim: a proposal that depends on any later block is already mis-previewed at a
+lag of 1. If mainnet's height cannot be read, the line says so and the pass
+continues. In dry mode there is no preview, so only the mainnet head appears.
+
 A proposal is "seen" once it has a record. Failures are retried on later
 passes, up to 3 attempts, so a transient indexer error does not lose a
 proposal. `state.json` is written atomically after every proposal.
@@ -66,7 +79,8 @@ proposal. `state.json` is written atomically after every proposal.
 - The watcher reads only the first 5 list pages (50 latest proposals).
 - Previewing needs the fork built by `scripts/fork.sh`; without `-dry` the
   runner resets and starts that local node per proposal, so run one watcher
-  at a time.
+  at a time. The watcher never refreshes the base: when `lag_blocks` grows,
+  rebuild it with `scripts/fork.sh --refresh`.
 
 ## Verified live (2026-12-07, read-only)
 
