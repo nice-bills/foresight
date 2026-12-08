@@ -2,7 +2,7 @@
 //
 //	foresight snapshot -rpc URL -page pkg:path ... -addr g1... > snap.json
 //	foresight note -before b.json -after a.json -outcome o.json -title T [-json]
-//	foresight preview -tx tx.json [-signer fs1]   # any unsigned MsgCall/MsgRun/MsgSend
+//	foresight preview -tx tx.json [-signer fsuser]   # any unsigned MsgCall/MsgRun/MsgSend
 //	foresight preview -msg-call pkgpath,func,args... [-send 1000000ugnot]
 //	foresight preview -proposal body.gno [-deploy dir=pkgpath ...]
 //	foresight predict -corpus data/corpus/failed.jsonl -out preds.jsonl -node 127.0.0.1:26657
@@ -229,137 +229,252 @@ func cmdPredict(args []string) error {
 	return nil
 }
 
-func cmdPreview(args []string) error {
-	fs := flag.NewFlagSet("preview", flag.ExitOnError)
-	prop := fs.String("proposal", "", "MsgRun body that creates a GovDAO proposal")
-	txFile := fs.String("tx", "", "unsigned transaction JSON (std.Tx) file, or - for stdin")
-	msgCall := fs.String("msg-call", "", "one call as pkgpath,func[,arg...]")
-	send := fs.String("send", "", "coins to send with -msg-call, e.g. 1000000ugnot")
-	gasWanted := fs.Int64("gas-wanted", preview.DefaultGasWanted, "gas limit for -msg-call")
-	gasFee := fs.String("gas-fee", preview.DefaultGasFee, "fee for -msg-call; it must cover the chain's gas price")
-	signer := fs.String("signer", "fs1", "local test key standing in for the transaction's sender")
-	title := fs.String("title", "", "note title (default: the file or the call)")
-	root := fs.String("root", ".", "repo root (holds .cache/fork and bin/)")
-	asJSON := fs.Bool("json", false, "print JSON")
-	fast := fs.Bool("fast-blocks", false, "cold path only: make blocks back to back (skip_timeout_commit) so a tx confirms faster")
-	warmMode := fs.Bool("warm", false, "use a node pre-started by the warm pool instead of starting one (see docs/fast-preview.md)")
-	warmSize := fs.Int("warm-size", 1, "warm pool slots; each ready slot costs a node (~2GB peak)")
-	warmWait := fs.Duration("warm-wait", 5*time.Minute, "how long -warm may wait for a node to become ready")
-	warmRefill := fs.Bool("warm-refill", true, "queue a background refill after a warm preview so the next one is warm too")
-	warmFallback := fs.Bool("warm-fallback", true, "run cold if the warm pool cannot provide a node")
-	var setup multi
-	fs.Var(&setup, "deploy", "dir=pkgpath to deploy before creating the proposal (repeatable)")
-	var setupProps multi
-	fs.Var(&setupProps, "setup-proposal", "MsgRun body to create+vote+execute before the target proposal (repeatable)")
-	fs.Parse(args)
+// previewModes are the three things `foresight preview` can run. Exactly one
+// is chosen per run.
+const (
+	modeProposal = "proposal"
+	modeTx       = "tx"
+	modeCall     = "call"
+)
 
+// previewFlags is cmdPreview's parsed input. It is a struct so the decisions
+// (which mode, which setup, whether a warm node is used) can be tested without
+// a flag set, a node or a warm pool.
+type previewFlags struct {
+	proposal, txFile, msgCall, send, gasFee, signer, title, root string
+	gasWanted                                                    int64
+	fast, warm                                                   bool
+	warmSize                                                     int
+	warmWait                                                     time.Duration
+	warmRefill, warmFallback                                     bool
+	setup, setupProps                                            []string
+	asJSON                                                       bool
+}
+
+// previewPlan is what one `foresight preview` run will do, decided before any
+// node work: the mode, the prepared transaction (tx/call), the title and the
+// keybase to sign with.
+type previewPlan struct {
+	mode       string
+	title      string
+	keys       fork.Keys
+	raw        []byte // tx/call mode: the prepared transaction
+	setup      []preview.Pkg
+	setupProps []string
+	warm       bool
+	fast       bool
+}
+
+// planPreview validates the mode flags and prepares the run. It reads the
+// transaction, so a bad file fails before a node is started or a warm lease is
+// taken.
+func planPreview(f previewFlags) (previewPlan, error) {
 	modes := 0
-	for _, m := range []string{*prop, *txFile, *msgCall} {
+	for _, m := range []string{f.proposal, f.txFile, f.msgCall} {
 		if m != "" {
 			modes++
 		}
 	}
 	if modes != 1 {
-		return fmt.Errorf("give exactly one of -proposal, -tx or -msg-call")
+		return previewPlan{}, fmt.Errorf("give exactly one of -proposal, -tx or -msg-call")
 	}
-	if (*txFile != "" || *msgCall != "") && (len(setup) > 0 || len(setupProps) > 0) {
-		return fmt.Errorf("-deploy and -setup-proposal only apply to -proposal")
+	if (f.txFile != "" || f.msgCall != "") && (len(f.setup) > 0 || len(f.setupProps) > 0) {
+		return previewPlan{}, fmt.Errorf("-deploy and -setup-proposal only apply to -proposal")
 	}
+	if f.fast && f.warm {
+		return previewPlan{}, fmt.Errorf("-fast-blocks is for the cold path; warm nodes always use fast blocks")
+	}
+	abs, err := filepath.Abs(f.root)
+	if err != nil {
+		return previewPlan{}, err
+	}
+	p := previewPlan{
+		title: f.title,
+		keys: fork.Keys{
+			Bin: filepath.Join(abs, "bin/gnokey"), Home: filepath.Join(abs, "data/local/keys"),
+			ChainID: "gnoland-1", Remote: "127.0.0.1:26657",
+		},
+		warm: f.warm,
+		fast: f.fast,
+	}
+	switch {
+	case f.proposal != "":
+		p.mode = modeProposal
+		if p.title == "" {
+			p.title = filepath.Base(f.proposal)
+		}
+		for _, d := range f.setup {
+			dir, path, ok := strings.Cut(d, "=")
+			if !ok {
+				return previewPlan{}, fmt.Errorf("-deploy wants dir=pkgpath, got %q", d)
+			}
+			p.setup = append(p.setup, preview.Pkg{Dir: dir, Path: path})
+		}
+		p.setupProps = f.setupProps
+	case f.msgCall != "":
+		p.mode = modeCall
+		raw, err := preview.CallTx(f.msgCall, f.send, f.gasWanted, f.gasFee)
+		if err != nil {
+			return previewPlan{}, err
+		}
+		p.raw = raw
+		if p.title == "" {
+			p.title = callTitle(f.msgCall)
+		}
+	default:
+		p.mode = modeTx
+		raw, err := readTx(f.txFile)
+		if err != nil {
+			return previewPlan{}, err
+		}
+		p.raw = raw
+		if p.title == "" {
+			p.title = txTitle(f.txFile)
+		}
+	}
+	return p, nil
+}
 
-	abs, _ := filepath.Abs(*root)
-	keys := fork.Keys{Bin: filepath.Join(abs, "bin/gnokey"), Home: filepath.Join(abs, "data/local/keys"), ChainID: "gnoland-1", Remote: "127.0.0.1:26657"}
-	logf := func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }
+// useLease points the plan's keybase at the leased node: gnokey and the RPC
+// client must both talk to the warm node, not the cold port.
+func (p *previewPlan) useLease(l warmLease) { p.keys.Remote = l.Remote() }
+
+// warmLease is the part of a warm.Lease a preview uses. Tests provide a fake.
+type warmLease interface {
+	URL() string    // JSON-RPC endpoint, e.g. http://127.0.0.1:26667
+	Remote() string // host:port for gnokey
+	Release(refill bool)
+}
+
+// warmPool is the part of warm.Pool a preview uses.
+type warmPool interface {
+	Acquire(ctx context.Context) (warmLease, error)
+}
+
+// takeWarm waits up to wait for a warm node. A pool that cannot be built, or a
+// node that never becomes ready, is a fallback to the cold path when fallback
+// is set, and a hard error otherwise. A nil lease with a nil error means "run
+// cold".
+func takeWarm(ctx context.Context, open func() (warmPool, error), wait time.Duration, fallback bool, logf func(string, ...any)) (warmLease, error) {
+	pool, err := open()
+	if err != nil {
+		if !fallback {
+			return nil, fmt.Errorf("warm pool: %w", err)
+		}
+		logf("warm pool unavailable (%v); running cold", err)
+		return nil, nil
+	}
+	actx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	lease, err := pool.Acquire(actx)
+	if err != nil {
+		if !fallback {
+			return nil, fmt.Errorf("warm pool: %w", err)
+		}
+		logf("no warm node (%v); running cold", err)
+		return nil, nil
+	}
+	return lease, nil
+}
+
+func cmdPreview(args []string) error {
+	fs := flag.NewFlagSet("preview", flag.ExitOnError)
+	f := previewFlags{}
+	fs.StringVar(&f.proposal, "proposal", "", "MsgRun body that creates a GovDAO proposal")
+	fs.StringVar(&f.txFile, "tx", "", "unsigned transaction JSON (std.Tx) file, or - for stdin")
+	fs.StringVar(&f.msgCall, "msg-call", "", "one call as pkgpath,func[,arg...]")
+	fs.StringVar(&f.send, "send", "", "coins to send with -msg-call, e.g. 1000000ugnot")
+	fs.Int64Var(&f.gasWanted, "gas-wanted", preview.DefaultGasWanted, "gas limit for -msg-call")
+	fs.StringVar(&f.gasFee, "gas-fee", preview.DefaultGasFee, "fee for -msg-call; it must cover the chain's gas price")
+	fs.StringVar(&f.signer, "signer", preview.DefaultSigner, "ordinary local test key standing in for the transaction's sender")
+	fs.StringVar(&f.title, "title", "", "note title (default: the file or the call)")
+	fs.StringVar(&f.root, "root", ".", "repo root (holds .cache/fork and bin/)")
+	fs.BoolVar(&f.asJSON, "json", false, "print JSON")
+	fs.BoolVar(&f.fast, "fast-blocks", false, "cold path only: make blocks back to back (skip_timeout_commit) so a tx confirms faster")
+	fs.BoolVar(&f.warm, "warm", false, "use a node pre-started by the warm pool instead of starting one (see docs/fast-preview.md)")
+	fs.IntVar(&f.warmSize, "warm-size", 1, "warm pool slots; each ready slot costs a node (~2GB peak)")
+	fs.DurationVar(&f.warmWait, "warm-wait", 5*time.Minute, "how long -warm may wait for a node to become ready")
+	fs.BoolVar(&f.warmRefill, "warm-refill", true, "queue a background refill after a warm preview so the next one is warm too")
+	fs.BoolVar(&f.warmFallback, "warm-fallback", true, "run cold if the warm pool cannot provide a node")
+	var setup, setupProps multi
+	fs.Var(&setup, "deploy", "dir=pkgpath to deploy before creating the proposal (repeatable)")
+	fs.Var(&setupProps, "setup-proposal", "MsgRun body to create+vote+execute before the target proposal (repeatable)")
+	fs.Parse(args)
+	f.setup, f.setupProps = setup, setupProps
+
+	p, err := planPreview(f)
+	if err != nil {
+		return err
+	}
+	logf := func(format string, a ...any) { fmt.Fprintf(os.Stderr, format+"\n", a...) }
+	abs, _ := filepath.Abs(f.root)
+
+	// Ctrl-C/SIGTERM cancels the run, and the run stops the node it started
+	// (S12): the deferred cleanup runs on a caught signal, not a process kill.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	var lease warmLease
+	if p.warm {
+		t0 := time.Now()
+		lease, err = takeWarm(ctx, func() (warmPool, error) {
+			pool, err := warm.NewDefault(abs, f.warmSize, true, logf)
+			if err != nil {
+				return nil, err
+			}
+			return poolAdapter{pool}, nil
+		}, f.warmWait, f.warmFallback, logf)
+		if err != nil {
+			return err
+		}
+		if lease != nil {
+			logf("warm: slot %s ready in %.2fs", lease.Remote(), time.Since(t0).Seconds())
+			defer lease.Release(f.warmRefill)
+			p.useLease(lease)
+		}
+	}
 
 	var n *report.Note
 	var tm preview.Timings
-	var err error
-	txMode := false
-	switch {
-	case *prop != "":
-		if *title == "" {
-			*title = filepath.Base(*prop)
-		}
+	switch p.mode {
+	case modeProposal:
 		r := &preview.Runner{
+			Node:           fork.Default(abs),
+			Warm:           lease,
+			Keys:           p.keys,
+			Voters:         []string{"fs1", "fs2", "fs3"},
+			Rules:          report.DefaultRules(1_000_000_000),
+			Log:            logf,
+			Setup:          p.setup,
+			SetupProposals: p.setupProps,
+		}
+		if lease == nil && p.fast {
+			r.NodeConfig = &fork.NodeConfig{FastBlocks: true}
+		}
+		n, tm, err = r.ProposalCtx(ctx, p.title, f.proposal)
+	default:
+		r := &preview.TxRunner{
 			Node:   fork.Default(abs),
-			Voters: []string{"fs1", "fs2", "fs3"},
+			Warm:   lease,
+			Keys:   p.keys,
+			Signer: f.signer,
 			Rules:  report.DefaultRules(1_000_000_000),
 			Log:    logf,
 		}
-		if *fast && *warmMode {
-			return fmt.Errorf("-fast-blocks is for the cold path; warm nodes always use fast blocks")
-		}
-		// A warm lease is taken before the run so the wait for a node is
-		// reported where its cost belongs, and released after the note prints.
-		var lease *warm.Lease
-		if *warmMode {
-			pool, perr := warm.NewDefault(abs, *warmSize, true, logf)
-			if perr != nil {
-				if !*warmFallback {
-					return fmt.Errorf("warm pool: %w", perr)
-				}
-				logf("warm pool unavailable (%v); running cold", perr)
-			} else {
-				ctx, cancel := context.WithTimeout(context.Background(), *warmWait)
-				t0 := time.Now()
-				lease, perr = pool.Acquire(ctx)
-				cancel()
-				if perr != nil {
-					if !*warmFallback {
-						return fmt.Errorf("warm pool: %w", perr)
-					}
-					logf("no warm node (%v); running cold", perr)
-					lease = nil
-				} else {
-					logf("warm: slot %d ready in %.2fs", lease.Slot.ID, time.Since(t0).Seconds())
-					defer lease.Release(*warmRefill)
-					r.Warm = lease
-					keys.Remote = lease.Remote()
-				}
-			}
-		}
-		if lease == nil && *fast {
+		if lease == nil && p.fast {
 			r.NodeConfig = &fork.NodeConfig{FastBlocks: true}
 		}
-		r.Keys = keys
-		for _, d := range setup {
-			dir, path, ok := strings.Cut(d, "=")
-			if !ok {
-				return fmt.Errorf("-deploy wants dir=pkgpath, got %q", d)
-			}
-			r.Setup = append(r.Setup, preview.Pkg{Dir: dir, Path: path})
-		}
-		r.SetupProposals = setupProps
-		n, tm, err = r.Proposal(*title, *prop)
-
-	case *msgCall != "":
-		txMode = true
-		var raw []byte
-		if raw, err = preview.CallTx(*msgCall, *send, *gasWanted, *gasFee); err == nil {
-			if *title == "" {
-				*title = callTitle(*msgCall)
-			}
-			n, tm, err = previewTx(abs, keys, *signer, logf, *title, raw)
-		}
-
-	case *txFile != "":
-		txMode = true
-		var raw []byte
-		if raw, err = readTx(*txFile); err == nil {
-			if *title == "" {
-				*title = txTitle(*txFile)
-			}
-			n, tm, err = previewTx(abs, keys, *signer, logf, *title, raw)
-		}
+		n, tm, err = r.TxCtx(ctx, p.title, p.raw)
 	}
 	if err != nil {
 		return err
 	}
-	if txMode {
-		fmt.Fprintln(os.Stderr, "timings:", tm.TxString())
-	} else {
+	if p.mode == modeProposal {
 		fmt.Fprintln(os.Stderr, "timings:", tm)
+	} else {
+		fmt.Fprintln(os.Stderr, "timings:", tm.TxString())
 	}
-	if *asJSON {
+	if f.asJSON {
 		return json.NewEncoder(os.Stdout).Encode(struct {
 			*report.Note
 			Digest string `json:"digest"`
@@ -370,16 +485,15 @@ func cmdPreview(args []string) error {
 	return nil
 }
 
-// previewTx is the shared tail of -tx and -msg-call.
-func previewTx(root string, keys fork.Keys, signer string, logf func(string, ...any), title string, raw []byte) (*report.Note, preview.Timings, error) {
-	r := &preview.TxRunner{
-		Node:   fork.Default(root),
-		Keys:   keys,
-		Signer: signer,
-		Rules:  report.DefaultRules(1_000_000_000),
-		Log:    logf,
+// poolAdapter exposes *warm.Pool through the small warmPool interface.
+type poolAdapter struct{ p *warm.Pool }
+
+func (a poolAdapter) Acquire(ctx context.Context) (warmLease, error) {
+	l, err := a.p.Acquire(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return r.Tx(title, raw)
+	return l, nil
 }
 
 func readTx(path string) ([]byte, error) {
