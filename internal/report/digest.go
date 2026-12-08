@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"regexp"
+	"strings"
 )
 
 // Digest is the sha256 of the note's canonical subset, in hex. Two previews of
@@ -13,10 +15,14 @@ import (
 // The subset is exactly what the preview claims about the transaction, and it
 // deliberately excludes everything that differs between two honest publishers:
 //
-//   - the title: free text, and it carries the fork-local proposal id;
+//   - the title: free text;
 //   - the simulated height (warm nodes mint idle blocks, so it moves between
 //     runs) and the gas used (a harness measurement, not a claim);
-//   - labels: they name the publisher's own stand-in key;
+//   - labels: they name the publisher's own stand-in key — but an address that
+//     HAS a label (a preview key, the stand-in key) is replaced by its label
+//     before hashing, so the same note from two keybases hashes the same;
+//   - the fork-local GovDAO proposal id in a page key: normalised to
+//     gno.land/r/gov/dao:<proposal>;
 //   - events (and with them their attributes, such as a halt height) and the
 //     touched-realm list: events are for the rules, not for the claim, and the
 //     fallback list depends on the local keybase;
@@ -63,15 +69,52 @@ func digestOf(n *Note) digestNote {
 		return digestNote{}
 	}
 	d := digestNote{
-		Success:  n.Outcome.Success,
-		Error:    firstLine(n.Outcome.Error),
-		Flags:    n.Flags,
-		Balances: n.Balances,
+		Success: n.Outcome.Success,
+		Error:   n.digestText(firstLine(n.Outcome.Error)),
+	}
+	for _, f := range n.Flags {
+		if f.Message != "" {
+			f.Message = n.digestText(f.Message)
+		}
+		d.Flags = append(d.Flags, f)
+	}
+	for _, c := range n.Balances {
+		c.Address = n.digestText(c.Address)
+		d.Balances = append(d.Balances, c)
 	}
 	for _, p := range n.Pages {
 		d.Pages = append(d.Pages, digestPage{
-			Key: p.Key, Kind: p.Kind, Added: p.Added, Removed: p.Removed, Unified: p.Unified,
+			Key: normaliseProposalKey(p.Key), Kind: p.Kind, Added: p.Added, Removed: p.Removed,
+			Unified: n.digestText(p.Unified),
 		})
 	}
 	return d
+}
+
+// digestText replaces the publisher's own key addresses with their labels, so
+// the same proposal hashes the same from two keybases. Labels are what make an
+// address a role ("preview key fs1", "stand-in key fsuser"); every other
+// address is chain state and stays as it is.
+func (n *Note) digestText(s string) string {
+	if s == "" || len(n.Labels) == 0 {
+		return s
+	}
+	for addr, label := range n.Labels {
+		if addr != "" && label != "" {
+			s = strings.ReplaceAll(s, addr, label)
+		}
+	}
+	return s
+}
+
+var daoProposalKey = regexp.MustCompile(`^gno\.land/r/gov/dao:[0-9]+$`)
+
+// normaliseProposalKey removes the fork-local proposal id from a page key: it
+// depends on how many proposals the base already holds and on the setup
+// proposals a run executed. Two publishers of the same proposal must agree.
+func normaliseProposalKey(k string) string {
+	if daoProposalKey.MatchString(k) {
+		return "gno.land/r/gov/dao:<proposal>"
+	}
+	return k
 }

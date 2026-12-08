@@ -528,6 +528,47 @@ func TestDigestIgnoresRunLocalNoise(t *testing.T) {
 	}
 }
 
+// S2: the same proposal from two keybases must hash the same. Own-key
+// addresses (in the balance rows, the flags, the params diff context and the
+// error) become their role labels, and the fork-local proposal id in a page
+// key is normalised.
+func TestDigestIgnoresLocalKeyAddresses(t *testing.T) {
+	mk := func(addr, proposalKey string) *Note {
+		n := &Note{
+			Title:   "Set run submitters (GovDAO #31 on fork)",
+			Height:  1_910_655,
+			Outcome: Outcome{Success: true},
+			Labels:  map[string]string{addr: "preview key fs1 (voter, executes)"},
+			Balances: []BalanceChange{
+				{Address: addr, Denom: "ugnot", Before: 5_000_000, After: 3_999_900, Delta: -1_000},
+			},
+			Pages: []PageChange{{
+				Key: proposalKey, Kind: "changed", Added: 1, Removed: 1,
+				Unified: " vm:p:run_submitters = [\"" + addr + "\"]\n",
+			}},
+			Flags: []Flag{{High, "large-outflow", addr + " loses 1 GNOT"}},
+			Fees:  map[string]int64{addr: 1_000_000},
+		}
+		return n
+	}
+	a := mk("g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul", "gno.land/r/gov/dao:31")
+	b := mk("g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp", "gno.land/r/gov/dao:7")
+	if a.Digest() != b.Digest() {
+		t.Fatalf("digest depends on the local keybase:\n%s\n%s", a.Digest(), b.Digest())
+	}
+	// Normalising must not hide a real difference.
+	b.Balances[0].Delta--
+	if a.Digest() == b.Digest() {
+		t.Fatal("a balance change kept the digest")
+	}
+	// An address without a label is chain state and stays in the hash.
+	c := mk("g1mpkp5lm8lwpm0pym4388836d009zfe4maxlqsq", "gno.land/r/gov/dao:31")
+	c.Labels = nil
+	if a.Digest() == c.Digest() {
+		t.Fatal("an unlabelled address was normalised away")
+	}
+}
+
 // S4: every claim the note makes is covered, so a different result cannot keep
 // the same digest.
 func TestDigestCoversClaims(t *testing.T) {

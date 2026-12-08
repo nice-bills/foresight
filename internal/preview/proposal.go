@@ -230,6 +230,7 @@ func (r *Runner) ProposalCtx(ctx context.Context, title, bodyFile string) (*repo
 		beforeHeight, _, _ := c.Height()
 		n := report.Build(title, report.Snapshot{Height: beforeHeight}, report.Snapshot{Height: beforeHeight},
 			report.Outcome{Success: false, Error: "creating the proposal fails: " + create.Error, GasUsed: create.GasUsed}, r.Rules)
+		r.labelOwnKeys(n)
 		n.Caveats = append(n.Caveats, memberSwapCaveat)
 		if forkOnlyCreationFailure(create.Error, r.localAddresses()) {
 			n.Caveats = append(n.Caveats, creationForkCaveat)
