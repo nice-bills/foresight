@@ -39,6 +39,16 @@ What exists:
 - **Warm pool** — `foresight preview -warm` skips the cold node start: a warm
   hit was measured at 4.17 s wall against 21.8-22.2 s cold
   ([docs/fast-preview.md](docs/fast-preview.md)).
+- **E2E** — `scripts/e2e.sh` builds the binary and runs it on a real local
+  fork: every proposal fixture, every scored red-team attack, `-tx`,
+  `-msg-call`, the warm pool, the watcher, predict, and the failure drills. It
+  asserts note content and writes the pass/fail table to
+  [docs/e2e-results.md](docs/e2e-results.md).
+- **Red-team corpus** — `testdata/redteam/` holds 14 disguised attacks
+  (authority grants, a DAO swap, halts, parameter delegation, a split treasury
+  drain, a member add and removal). Each has a `.severity` file naming HIGH and
+  the evidence the note must show; [testdata/redteam/README.md](testdata/redteam/README.md)
+  lists them all.
 
 Known limits worth reading before trusting a note: the fork is a slim replay
 (non-governance realms and balances are not historical), and GovDAO T1 is
