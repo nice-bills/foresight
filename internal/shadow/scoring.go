@@ -123,11 +123,31 @@ type Record struct {
 type Chain interface {
 	PageAt(key string, height int64) (text string, missing bool, err error)
 	BalancesAt(addr string, height int64) (map[string]int64, error)
-	PackageAt(pkg string, height int64) (bool, error)
 	// HasHistory reports whether the node still serves state at height. A node
 	// with pruned history answers queries with empty data, which is why the
 	// scorer must ask instead of trusting an empty page.
 	HasHistory(height int64) (bool, error)
+}
+
+const (
+	// realmHistoryReason is why a realm page claim cannot be judged at all.
+	// Checked live 2026-12-09: vm/qrender at a block height returns the
+	// CURRENT page (proposal #18's page exists at blocks before its creation
+	// block 1,620,009), so a before/after pair of renders is the same page
+	// twice, or two different "latest" pages. Native module state (bank,
+	// params, validators) is versioned and does honour the height.
+	realmHistoryReason = "mainnet renders realm pages from its latest state: vm/qrender ignores the block height, " +
+		"so a historical realm page (member store, proposal page, treasury page) cannot be compared"
+	// vmHistoryReason is the same limit for the other VM queries shadow mode
+	// would need: qeval (pseudo-pages) and qfile (package existence).
+	vmHistoryReason = "mainnet answers VM queries (qeval, qfile) from its latest state; the package's history is not available"
+)
+
+// verifiablePage says which pseudo-pages mainnet can answer at a height:
+// validators and parameters are native module state, so they are versioned.
+// A realm page is not, however much we would like it to be.
+func verifiablePage(key string) bool {
+	return key == touch.ValidatorsKey || key == touch.ParamsKey
 }
 
 // Score compares one note to mainnet. ex may be nil when no execute
@@ -167,9 +187,12 @@ func Score(n *report.Note, m Meta, ex *Execution, c Chain) *Record {
 		key := mainnetPageKey(p.Key, m.Proposal)
 		text := "the page " + p.Key + " " + pageClaimVerb(p.Kind)
 		claim := Claim{Kind: "page", Subject: key, Text: text}
-		if !histOK {
+		switch {
+		case !verifiablePage(key):
+			claim.Verdict, claim.Detail = Unverifiable, realmHistoryReason
+		case !histOK:
 			claim.Verdict, claim.Detail = Unverifiable, histWhy
-		} else {
+		default:
 			claim.Verdict, claim.Detail = comparePage(c, key, r.BeforeHeight, r.AfterHeight)
 		}
 		pageClaims[key] = len(r.Claims)
@@ -193,11 +216,7 @@ func Score(n *report.Note, m Meta, ex *Execution, c Chain) *Record {
 
 	for _, pkg := range n.NewPkgs {
 		claim := Claim{Kind: "package", Subject: pkg, Text: "deploys " + pkg}
-		if !histOK {
-			claim.Verdict, claim.Detail = Unverifiable, histWhy
-		} else {
-			claim.Verdict, claim.Detail = comparePackage(c, pkg, r.BeforeHeight, r.AfterHeight)
-		}
+		claim.Verdict, claim.Detail = Unverifiable, vmHistoryReason
 		r.Claims = append(r.Claims, claim)
 	}
 
@@ -278,9 +297,34 @@ func scoreOutcome(n *report.Note, m Meta, ex *Execution) Claim {
 	return c
 }
 
+// validatorsApplyDelay is how many blocks after the execute transaction the
+// consensus set reflects it. A valset update is applied at the end of a block
+// (and here, about ten blocks after the proposal's transaction: measured live
+// 2026-12-09 at #20's block, 7 validators at 1,742,450 and 17 at 1,742,460).
+// Comparing the exact next block would report a real validator change as a
+// false alarm.
+const validatorsApplyDelay = 10
+
+// validatorAfter returns the height at which a validator change is visible,
+// clamped to the node's head so live scoring does not ask for a future block.
+func validatorAfter(c Chain, after int64) int64 {
+	h := after + validatorsApplyDelay
+	if hc, ok := c.(interface {
+		Head() (int64, error)
+	}); ok {
+		if head, err := hc.Head(); err == nil && head > 0 && h > head {
+			return head
+		}
+	}
+	return h
+}
+
 // comparePage renders one page key at the two heights and says whether it
 // really changed.
 func comparePage(c Chain, key string, before, after int64) (Verdict, string) {
+	if key == touch.ValidatorsKey {
+		after = validatorAfter(c, after)
+	}
 	a, amiss, err := c.PageAt(key, before)
 	if err != nil {
 		return Unverifiable, fmt.Sprintf("cannot read %s at block %d: %v", key, before, err)
@@ -321,26 +365,6 @@ func compareBalance(c Chain, b report.BalanceChange, before, after int64) (Verdi
 		return Confirmed, fmt.Sprintf("mainnet moved the same amount (%d %s)", real, b.Denom)
 	}
 	return Wrong, fmt.Sprintf("mainnet moved %d %s, the note said %d %s", real, b.Denom, b.Delta, b.Denom)
-}
-
-// comparePackage checks the deploy claim: absent before, live after.
-func comparePackage(c Chain, pkg string, before, after int64) (Verdict, string) {
-	was, err := c.PackageAt(pkg, before)
-	if err != nil {
-		return Unverifiable, fmt.Sprintf("cannot read %s at block %d: %v", pkg, before, err)
-	}
-	is, err := c.PackageAt(pkg, after)
-	if err != nil {
-		return Unverifiable, fmt.Sprintf("cannot read %s at block %d: %v", pkg, after, err)
-	}
-	switch {
-	case !was && is:
-		return Confirmed, "the package really appeared on mainnet"
-	case was:
-		return Wrong, "the package already existed on mainnet before the proposal"
-	default:
-		return Wrong, "the package does not exist on mainnet after the proposal"
-	}
 }
 
 // scoreFlag maps a red flag to the note claims that back it.
@@ -430,7 +454,7 @@ func findMisses(n *report.Note, c Chain, before, after int64) []Miss {
 	}
 	var out []Miss
 	for _, key := range evidencePages() {
-		if claimedPages[key] {
+		if claimedPages[key] || !verifiablePage(key) {
 			continue
 		}
 		v, d := comparePage(c, key, before, after)

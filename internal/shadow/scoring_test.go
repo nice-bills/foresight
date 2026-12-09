@@ -12,7 +12,6 @@ import (
 type fakeChain struct {
 	pages    map[string]map[int64]pageResult
 	balances map[string]map[int64]map[string]int64
-	packages map[string]map[int64]bool
 	known    map[int64]bool
 	probeErr error
 }
@@ -44,14 +43,6 @@ func (f *fakeChain) BalancesAt(addr string, h int64) (map[string]int64, error) {
 		return m, nil
 	}
 	return map[string]int64{}, nil
-}
-
-func (f *fakeChain) PackageAt(pkg string, h int64) (bool, error) {
-	byH, ok := f.packages[pkg]
-	if !ok {
-		return false, nil
-	}
-	return byH[h], nil
 }
 
 func (f *fakeChain) HasHistory(h int64) (bool, error) {
@@ -93,7 +84,7 @@ func TestScoreAllConfirmed(t *testing.T) {
 	addr := "g1treasury0000000000000000000000000000"
 	c := &fakeChain{
 		pages: map[string]map[int64]pageResult{
-			"gno.land/r/gov/dao/memberstore/v0:": byHeight("old\n", "new\n"),
+			"chain:validators": {10: {text: "g1a power 1\n"}, 21: {text: "g1a power 2\n"}},
 		},
 		balances: map[string]map[int64]map[string]int64{
 			addr: {10: {"ugnot": 1000}, 11: {"ugnot": 900}},
@@ -101,10 +92,10 @@ func TestScoreAllConfirmed(t *testing.T) {
 		known: history(),
 	}
 	n := note(
-		[]report.PageChange{{Key: "gno.land/r/gov/dao/memberstore/v0:", Kind: "changed"}},
+		[]report.PageChange{{Key: "chain:validators", Kind: "changed"}},
 		[]report.BalanceChange{{Address: addr, Denom: "ugnot", Before: 1000, After: 900, Delta: -100}},
 		[]report.Flag{
-			{Severity: report.High, Rule: "new-member", Message: "Adds x to the GovDAO member store (gno.land/r/gov/dao/memberstore/v0:)"},
+			{Severity: report.High, Rule: "sensitive-realm", Message: "Changes the consensus validator set (chain:validators)"},
 			{Severity: report.High, Rule: "large-outflow", Message: addr + " loses 0.0001 GNOT"},
 		},
 		true, "",
@@ -126,21 +117,21 @@ func TestScoreAllConfirmed(t *testing.T) {
 func TestScoreWrongPageAndFlag(t *testing.T) {
 	c := &fakeChain{
 		pages: map[string]map[int64]pageResult{
-			"gno.land/r/gov/dao/memberstore/v0:": byHeight("same\n", "same\n"),
+			"chain:params": byHeight("halt = 1\n", "halt = 1\n"),
 		},
 		known: history(),
 	}
 	n := note(
-		[]report.PageChange{{Key: "gno.land/r/gov/dao/memberstore/v0:", Kind: "changed"}},
+		[]report.PageChange{{Key: "chain:params", Kind: "changed"}},
 		nil,
-		[]report.Flag{{Severity: report.High, Rule: "new-member", Message: "Adds x to the GovDAO member store (gno.land/r/gov/dao/memberstore/v0:)"}},
+		[]report.Flag{{Severity: report.High, Rule: "param-set", Message: "Sets a chain parameter"}},
 		true, "",
 	)
 	r := Score(n, Meta{Proposal: 16}, executed(), c)
-	if c := find(r, "page", "gno.land/r/gov/dao/memberstore"); c == nil || c.Verdict != Wrong {
+	if c := find(r, "page", "chain:params"); c == nil || c.Verdict != Wrong {
 		t.Fatalf("page claim: %+v", r.Claims)
 	}
-	if f := find(r, "flag", "new-member"); f == nil || f.Verdict != Wrong {
+	if f := find(r, "flag", "param-set"); f == nil || f.Verdict != Wrong {
 		t.Fatalf("flag: %+v", r.Claims)
 	}
 }
@@ -165,7 +156,7 @@ func TestScoreMissedPage(t *testing.T) {
 func TestScoreNoHistory(t *testing.T) {
 	c := &fakeChain{known: map[int64]bool{}}
 	n := note(
-		[]report.PageChange{{Key: "gno.land/r/gov/dao/memberstore/v0:", Kind: "changed"}},
+		[]report.PageChange{{Key: "chain:validators", Kind: "changed"}},
 		[]report.BalanceChange{{Address: "g1x", Denom: "ugnot", Delta: -5}},
 		nil, true, "",
 	)
@@ -184,9 +175,10 @@ func TestScoreNoHistory(t *testing.T) {
 	}
 }
 
-// The note's GovDAO page key carries the fork's proposal id; mainnet's page has
-// its own. Scoring must compare the right page.
-func TestScoreMapsProposalPageID(t *testing.T) {
+// Realm pages are not versioned on mainnet: the proposal page claim is
+// unverifiable, but the fork id is still mapped to mainnet's id so the record
+// names the right page.
+func TestScoreRealmPageUnverifiable(t *testing.T) {
 	c := &fakeChain{
 		pages: map[string]map[int64]pageResult{
 			"gno.land/r/gov/dao:16": byHeight("OPEN\n", "ACCEPTED\n"),
@@ -195,8 +187,10 @@ func TestScoreMapsProposalPageID(t *testing.T) {
 	}
 	n := note([]report.PageChange{{Key: "gno.land/r/gov/dao:27", Kind: "changed"}}, nil, nil, true, "")
 	r := Score(n, Meta{Proposal: 16}, executed(), c)
-	if r.Claims[1].Subject != "gno.land/r/gov/dao:16" || r.Claims[1].Verdict != Confirmed {
-		t.Fatalf("claim: %+v", r.Claims[1])
+	cl := r.Claims[1]
+	if cl.Subject != "gno.land/r/gov/dao:16" || cl.Verdict != Unverifiable ||
+		!strings.Contains(cl.Detail, "vm/qrender") {
+		t.Fatalf("claim: %+v", cl)
 	}
 }
 
@@ -239,16 +233,14 @@ func TestScoreOutcomeFailure(t *testing.T) {
 	}
 }
 
-// A deploy claim is confirmed only if the package really appeared.
-func TestScorePackage(t *testing.T) {
-	c := &fakeChain{
-		packages: map[string]map[int64]bool{"gno.land/r/x": {10: false, 11: true}},
-		known:    history(),
-	}
+// Package history is VM state too: unverifiable, with the reason.
+func TestScorePackageUnverifiable(t *testing.T) {
+	c := &fakeChain{known: history()}
 	n := note(nil, nil, nil, true, "")
 	n.NewPkgs = []string{"gno.land/r/x"}
 	r := Score(n, Meta{Proposal: 16}, executed(), c)
-	if r.Claims[1].Kind != "package" || r.Claims[1].Verdict != Confirmed {
+	if r.Claims[1].Kind != "package" || r.Claims[1].Verdict != Unverifiable ||
+		!strings.Contains(r.Claims[1].Detail, "qfile") {
 		t.Fatalf("claim: %+v", r.Claims[1])
 	}
 }
@@ -257,7 +249,7 @@ func TestScorePackage(t *testing.T) {
 // silently wrong.
 func TestScoreProbeError(t *testing.T) {
 	c := &fakeChain{probeErr: errors.New("rpc down")}
-	n := note([]report.PageChange{{Key: "gno.land/r/gov/dao:16", Kind: "changed"}}, nil, nil, true, "")
+	n := note([]report.PageChange{{Key: "chain:params", Kind: "changed"}}, nil, nil, true, "")
 	r := Score(n, Meta{Proposal: 16}, executed(), c)
 	if !strings.Contains(r.Claims[1].Detail, "rpc down") || r.Claims[1].Verdict != Unverifiable {
 		t.Fatalf("claim: %+v", r.Claims[1])

@@ -36,6 +36,11 @@ What exists:
   extracts the creating transaction's body and previews it. Each report shows
   the fork height it ran at against mainnet's head. See
   [docs/watcher.md](docs/watcher.md).
+- **Shadow** — `foresight shadow retro` and `watch -shadow <jsonl>` score each
+  note's claims against mainnet's own execute transaction and historical native
+  state (parameters, validators, balances), one confirmed/wrong/unverifiable
+  verdict per claim, with the changes the note missed. See
+  [docs/shadow.md](docs/shadow.md).
 - **Warm pool** — `foresight preview -warm` skips the cold node start: a warm
   hit was measured at 4.17 s wall against 21.8-22.2 s cold
   ([docs/fast-preview.md](docs/fast-preview.md)).

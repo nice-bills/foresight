@@ -22,6 +22,9 @@ starts a node itself: previews go through `preview.Runner`, the same path as
 # what the deployment looks like in production: poll every minute, preview
 foresight watch -out data/watch
 
+# also grade each note against mainnet once its proposal executes
+foresight watch -out data/watch -shadow data/shadow/scoreboard.jsonl
+
 # first run that previews the two newest existing proposals, seeds the rest
 foresight watch -once -backfill 2 -out .cache/watch
 
@@ -37,7 +40,8 @@ Flags: `-rpc` (mainnet, default `https://rpc.gno.land`), `-indexer`
 `-dry`, `-out`, `-state` (default `<out>/state.json`), `-backfill` (first run
 only, see below), `-root` (repo root with `.cache/fork`, `bin/`,
 `data/local/keys`), `-max-blocks` (fallback block scan depth), `-pages`
-(GovDAO list pages to read, default 5).
+(GovDAO list pages to read, default 5), `-shadow` (scoreboard JSONL; empty
+disables shadow scoring, see [shadow.md](shadow.md)).
 
 ## First run and backfill
 

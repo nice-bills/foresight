@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -37,6 +38,9 @@ func (f fakeExecs) Resolve(exs map[int]*Execution, head map[int]string) {
 		ex.Executed = ex.Success && executedStatus(ex.Status)
 	}
 }
+
+// Head lets the scorer clamp the validator delay without a real node.
+func (f *fakeChain) Head() (int64, error) { return 1000, nil }
 
 // listServer answers abci_query for the GovDAO list page (page 1 only).
 func listServer(t *testing.T, page1 string) *rpc.Client {
@@ -113,7 +117,7 @@ func TestRetroReusesNoteAndDedupes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(recs) != 1 || recs[0].Confirmed != 3 || recs[0].Wrong != 0 {
+	if len(recs) != 1 || recs[0].Confirmed != 1 || recs[0].Unverifiable != 2 || recs[0].Wrong != 0 {
 		t.Fatalf("%+v", *recs[0])
 	}
 	if recs[0].PreviewBaseRelation != "before-execution" {
@@ -130,6 +134,40 @@ func TestRetroReusesNoteAndDedupes(t *testing.T) {
 	}
 	if rs, _ := Read(sb); len(rs) != 1 {
 		t.Fatalf("second run duplicated: %d", len(rs))
+	}
+}
+
+type errFinder struct{ c *watch.Creation }
+
+func (f errFinder) FindFrom(context.Context, int, int64) (*watch.Creation, error) { return f.c, nil }
+
+type errPreviewer struct{}
+
+func (errPreviewer) Preview(context.Context, watch.Proposal, string) (watch.Preview, error) {
+	return watch.Preview{}, errors.New("node took the port")
+}
+
+// A preview that fails falls back to an existing note: the scoreboard grades
+// the note, not this attempt.
+func TestRetroPreviewFailureFallsBackToNote(t *testing.T) {
+	dir := t.TempDir()
+	n := memberNote()
+	if err := writeNote(filepath.Join(dir, noteName(16)), watch.Proposal{ID: 16, Title: "p"}, n, n.Digest(), 5); err != nil {
+		t.Fatal(err)
+	}
+	recs, err := Retro(context.Background(), RetroOptions{
+		Client:     listServer(t, listPage(16)),
+		Executions: fakeExecs{16: {ID: 16, Height: 11, Success: true}},
+		OutDir:     dir, Scoreboard: filepath.Join(dir, "s.jsonl"), IDs: []int{16},
+		Finder:    errFinder{&watch.Creation{Height: 3, Body: "package main"}},
+		Previewer: errPreviewer{},
+		Chain:     changedChain(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recs) != 1 || recs[0].NoteSource != "reused-fallback" {
+		t.Fatalf("%+v", recs[0])
 	}
 }
 

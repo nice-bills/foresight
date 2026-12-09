@@ -102,20 +102,32 @@ func (o RetroOptions) scoreProposal(ctx context.Context, p watch.Proposal, ex *E
 	meta := Meta{Proposal: p.ID, Title: p.Title, Status: p.Status,
 		URL: "https://gno.land/r/gov/dao:" + strconv.Itoa(p.ID)}
 	path := filepath.Join(o.OutDir, noteName(p.ID))
-	nf := loadNote(path)
+	var nf *NoteFile
 	source := "reused"
-	if nf == nil && !o.Reuse {
+	if o.Reuse {
+		nf = loadNote(path)
+	} else {
 		n, base, digest, err := o.preview(ctx, p)
 		if err != nil {
-			return &Record{Proposal: p.ID, Title: p.Title, Status: p.Status,
-				URL: meta.URL, BeforeSource: "none", ScoredAt: nowRFC3339(), Error: err.Error()}
+			// A preview that fails is not a reason to throw away a note that
+			// already exists (a previous run, or the watcher's own note): the
+			// scoreboard is about the note, not about this attempt.
+			if nf = loadNote(path); nf == nil {
+				return &Record{Proposal: p.ID, Title: p.Title, Status: p.Status,
+					URL: meta.URL, BeforeSource: "none", ScoredAt: nowRFC3339(), Error: err.Error()}
+			}
+			source = "reused-fallback"
+			if o.Log != nil {
+				o.Log("shadow: #%d preview failed (%v); scoring the existing note", p.ID, err)
+			}
+		} else {
+			if err := writeNote(path, p, n, digest, base); err != nil {
+				return &Record{Proposal: p.ID, Title: p.Title, Status: p.Status,
+					URL: meta.URL, BeforeSource: "none", ScoredAt: nowRFC3339(), Error: "write note: " + err.Error()}
+			}
+			source = "previewed"
+			nf = loadNote(path)
 		}
-		if err := writeNote(path, p, n, digest, base); err != nil {
-			return &Record{Proposal: p.ID, Title: p.Title, Status: p.Status,
-				URL: meta.URL, BeforeSource: "none", ScoredAt: nowRFC3339(), Error: "write note: " + err.Error()}
-		}
-		source = "previewed"
-		nf = loadNote(path)
 	}
 	if nf == nil {
 		return &Record{Proposal: p.ID, Title: p.Title, Status: p.Status,

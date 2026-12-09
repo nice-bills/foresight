@@ -18,6 +18,9 @@ import (
 type RPCChain struct {
 	C       *rpc.Client
 	history map[int64]bool
+	head    int64
+	headErr error
+	headSet bool
 }
 
 // NewRPCChain returns a Chain reading mainnet through c.
@@ -36,11 +39,6 @@ func (r *RPCChain) PageAt(key string, height int64) (string, bool, error) {
 // BalancesAt implements Chain.
 func (r *RPCChain) BalancesAt(addr string, height int64) (map[string]int64, error) {
 	return r.C.BalancesAt(addr, height)
-}
-
-// PackageAt implements Chain.
-func (r *RPCChain) PackageAt(pkg string, height int64) (bool, error) {
-	return r.C.PackageLiveAt(pkg, height)
 }
 
 // HasHistory implements Chain by asking for a parameter that has existed since
@@ -67,6 +65,16 @@ func (r *RPCChain) HasHistory(height int64) (bool, error) {
 	}
 	r.history[height] = false
 	return false, nil
+}
+
+// Head reports the node's latest height (cached). The scorer clamps a
+// validator-change comparison to it.
+func (r *RPCChain) Head() (int64, error) {
+	if !r.headSet {
+		r.head, _, r.headErr = r.C.Height()
+		r.headSet = true
+	}
+	return r.head, r.headErr
 }
 
 // StatusAt reads mainnet's GovDAO proposal status at a height (0 means the

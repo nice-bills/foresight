@@ -1,0 +1,146 @@
+# Shadow mode: mainnet grades Foresight
+
+`foresight shadow` scores Foresight against the chain it claims to predict.
+Every preview note makes claims — *this proposal executes*, *this page changes*,
+*this balance moves*, *this flag fires*. When the proposal executes on mainnet,
+the chain has already answered those same questions. Shadow mode compares the
+two answers, one claim at a time, and writes the result to
+`data/shadow/scoreboard.jsonl`.
+
+Two paths use the same scorer:
+
+- **retro**: for every already-executed GovDAO proposal, take the note Foresight
+  produces (or reuses one) and compare it with what mainnet did.
+- **live**: the watcher stores each preview note with its digest; after the
+  proposal executes, the same scoring runs and appends one line. Nothing has to
+  be remembered by hand.
+
+Read-only towards mainnet: `vm/qrender`, `params`, `bank/balances`,
+`validators`, `block_results` and the tx-indexer. It never signs or sends a
+mainnet transaction.
+
+## Usage
+
+```sh
+# every executed proposal, previewing (or reusing) a note each: needs the fork,
+# so wrap it in the machine-wide node lock
+flock -w 7200 .cache/fork/heavy.lock -c \
+  './bin/foresight shadow retro -out .cache/shadow -scoreboard data/shadow/scoreboard.jsonl'
+
+# score notes the watcher already wrote (no node)
+./bin/foresight shadow score -out .cache/watch -scoreboard data/shadow/scoreboard.jsonl
+
+# keep the watcher live-scoring after every pass
+./bin/foresight watch -out data/watch -shadow data/shadow/scoreboard.jsonl
+
+# print the scoreboard (the Markdown below is generated from it)
+./bin/foresight shadow report -scoreboard data/shadow/scoreboard.jsonl
+```
+
+Retro flags: `-rpc`, `-indexer`, `-out` (notes and extracted bodies),
+`-scoreboard`, `-root`, `-ids`, `-pages`, `-reuse` (score existing notes, no
+node), `-timeout`, `-max-blocks`. `shadow score` and `watch -shadow` take
+`-out`, `-scoreboard`, `-rpc`, `-indexer`.
+
+## What mainnet can answer at a block height (measured 2026-12-09)
+
+The public RPC at `https://rpc.gno.land` is a full node with **pruned state**.
+Measured at head 2,162,839:
+
+| Query | Honours `height`? | Oldest height served | Evidence |
+|---|---|---|---|
+| `block_results?height=` | yes | every block (1 → head) | a block at 112,678 returns its transactions |
+| `bank/balances/<addr>` | yes | ~1,457,500 | `g1manfred…` balance: 106.86 GNOT at 1,500,000, 107.05 GNOT at head |
+| `params/<key>` | yes | ~1,457,500 | `node:p:halt_height`: `"1183000"` at 1,500,000, `"1651500"` at 1,700,000 |
+| `validators?height=` | yes | ~1,457,500 | 7 validators at 1,500,000, 17 after proposal #20 |
+| `vm/qrender` | **no** | n/a | proposal #18's page renders at block 1,460,000 although it was created at 1,620,009; the member-store page is identical at every in-window height |
+| `vm/qeval` | **no** | n/a | same VM store as qrender |
+| `vm/qfile` | **no** | n/a | same VM store as qrender |
+
+The window is a rolling one: the node starts answering at roughly the last
+700,000 blocks. Below that, native queries return empty data (sometimes garbage)
+rather than an error, so the scorer probes a parameter that must exist before
+believing a height is available; anything below is called **unverifiable**, not
+wrong.
+
+Consequences, stated plainly:
+
+- **The outcome is verifiable for every executed proposal** (the execute
+  transaction and its result, plus the proposal status).
+- **Native state changes are verifiable** for executions inside the window:
+  parameters (halt schedule, allowlists, fees), the consensus validator set, and
+  account balances.
+- **Realm page changes cannot be verified at a historical height.** A proposal
+  that adds a member, changes the treasury page or renders its own proposal page
+  gets an *unverifiable* page claim, with the reason, because mainnet only ever
+  answers with the latest realm state. The scoreboard does not pretend that two
+  renders of the same latest page prove anything.
+- A validator-set update becomes visible about ten blocks after the execute
+  transaction (7 validators at block 1,742,450, 17 at 1,742,460), so validator
+  claims are compared at `execute+10` (clamped to head).
+
+## How claims are graded
+
+Each claim gets one of three verdicts:
+
+- **confirmed** — mainnet did what the note said.
+- **wrong** — mainnet did something else (or nothing), and the state to prove it
+  is available.
+- **unverifiable** — mainnet cannot answer: pruned height, VM state that is not
+  versioned, or a fork-local account. Unverifiable claims are kept out of the
+  precision denominator and are never counted as misses.
+
+What is scored:
+
+- **outcome**: the note's success/failure claim vs the execute transaction's
+  result and GovDAO's status. A creation-failure note is a claim about the
+  proposal's existence and is wrong when mainnet has the proposal.
+- **page**: `chain:params` and `chain:validators` are compared at the two
+  heights. Realm pages are unverifiable (see above).
+- **balance**: every balance row's delta is compared with the real
+  `bank/balances` delta. Rows for the preview's own keys are unverifiable (they
+  are fork-local accounts, not mainnet ones).
+- **package**: a deploy claim is unverifiable, because `vm/qfile` is VM state.
+- **flag**: graded by the evidence claim it cites. A member flag whose member
+  page claim is unverifiable is unverifiable; a halt flag on a `chain:params`
+  claim that mainnet did not change is a **wrong** flag (a false alarm with a
+  reason).
+
+**Misses** are the recall half: a change mainnet really made on a page or
+treasury the preview is supposed to watch (`touch.Always`), which the note never
+mentioned. Misses are listed next to the false alarms; a scoreboard without
+them is a press release.
+
+## The retro scoreboard
+
+The notes in this run come from a fork built from mainnet history. The base is
+recorded per note. When the base is **after** the execute block, the note was
+made from a chain that already contains the proposal's effect, so a claim like
+"this proposal fails" can be an artifact of the stale base, not of the body.
+The scoreboard keeps that relation (`before-execution` / `after-execution`) next
+to every proposal, and the wrong claims below are explained on that basis.
+
+<!-- SCOREBOARD -->
+
+## Live mode
+
+`foresight watch -shadow data/shadow/scoreboard.jsonl` previews each new
+proposal as before, writes the note with its digest, and after each pass asks
+the tx-indexer for execute transactions. Every noted proposal that has executed
+is scored once per note digest and appended. A re-preview with a new digest is a
+new line on purpose: it is a different claim.
+
+Deduplication is by `(proposal, note digest)`, so restarting the watcher or
+running `shadow score` again never inflates the board.
+
+## Boundaries and honesty
+
+- No mainnet transactions are signed or sent; the only writes are local notes
+  and the scoreboard.
+- Retro previews run on the same local fork as `foresight preview`, with the
+  same limits: GovDAO T1 is swapped for local keys, and the slim fork replays
+  governance transactions only. Notes carry those caveats already.
+- The historical window moves with the head. A proposal executed more than ~700k
+  blocks ago can still be scored on outcome, but not on pages or balances.
+- Realm-page history would need an archive node or a full-replay source; until
+  the public RPC serves it, those claims stay unverifiable rather than guessed.
