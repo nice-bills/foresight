@@ -458,6 +458,13 @@ func deniedReason(page string) string {
 	return ""
 }
 
+// ProposalStatus exposes proposalStatus so shadow mode reads mainnet's GovDAO
+// page with the same rules a preview uses. Empty means "no status this code
+// can read".
+func ProposalStatus(page string) (status, reason string) {
+	return proposalStatus(page)
+}
+
 // waitAfter waits until the chain has committed a block after the execution,
 // then Settle longer. The validator set is updated at the end of the block, so
 // a snapshot taken in the same block as the transaction can miss it.

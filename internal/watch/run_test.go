@@ -176,6 +176,25 @@ func TestRunOnceWritesPreview(t *testing.T) {
 	}
 }
 
+func TestRunOnceCallsShadowScore(t *testing.T) {
+	dir := t.TempDir()
+	o := seededOpts(t, dir, &fakeFinder{creation: creations()}, &fakePreviewer{}, false)
+	calls := 0
+	o.Score = func(ctx context.Context) error {
+		calls++
+		if _, err := os.Stat(filepath.Join(dir, "proposal-20.json")); err != nil {
+			t.Errorf("scorer ran before the notes were written: %v", err)
+		}
+		return fmt.Errorf("scoreboard down")
+	}
+	if _, err := RunOnce(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatalf("score hook calls: %d", calls)
+	}
+}
+
 func TestRunOnceRetriesFailures(t *testing.T) {
 	dir := t.TempDir()
 	f := &fakeFinder{creation: creations(), errs: map[int]error{21: os.ErrDeadlineExceeded}}

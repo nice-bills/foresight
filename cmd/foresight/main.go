@@ -28,6 +28,7 @@ import (
 	"github.com/nice-bills/foresight/internal/preview"
 	"github.com/nice-bills/foresight/internal/report"
 	"github.com/nice-bills/foresight/internal/rpc"
+	"github.com/nice-bills/foresight/internal/shadow"
 	"github.com/nice-bills/foresight/internal/warm"
 	"github.com/nice-bills/foresight/internal/watch"
 )
@@ -57,6 +58,8 @@ func main() {
 		err = cmdPredict(os.Args[2:])
 	case "watch":
 		err = cmdWatch(os.Args[2:])
+	case "shadow":
+		err = cmdShadow(os.Args[2:])
 	default:
 		usage()
 	}
@@ -67,7 +70,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|predict|backtest|warm|watch [flags]")
+	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|predict|backtest|warm|watch|shadow [flags]")
 	os.Exit(2)
 }
 
@@ -627,6 +630,7 @@ func cmdWatch(args []string) error {
 	maxBlocks := fs.Int("max-blocks", 120, "how far back to scan blocks when the indexer misses a creation")
 	pages := fs.Int("pages", 5, "GovDAO list pages to read")
 	backfill := fs.Int("backfill", 0, "first run only: also preview the newest N proposals; closed ones are otherwise seeded as seen, open ones always previewed (0 previews no extra closed ones)")
+	shadowPath := fs.String("shadow", "", "append shadow scores for executed proposals to this scoreboard JSONL (empty disables)")
 	fs.Parse(args)
 	if *backfill < 0 {
 		return fmt.Errorf("watch: -backfill must be >= 0")
@@ -640,6 +644,7 @@ func cmdWatch(args []string) error {
 		return err
 	}
 	client := rpc.New(*rpcURL)
+	ix := watch.NewIndexer(*indexerURL)
 	o := &watch.Options{
 		Renderer:  client,
 		State:     st,
@@ -654,11 +659,23 @@ func cmdWatch(args []string) error {
 			return h, err
 		},
 		Finder: &watch.Finder{
-			Indexer:   watch.NewIndexer(*indexerURL),
+			Indexer:   ix,
 			Chain:     client,
 			MaxBlocks: *maxBlocks,
 			Log:       watchLogf,
 		},
+	}
+	if *shadowPath != "" {
+		o.Score = func(ctx context.Context) error {
+			_, err := shadow.ScoreNotes(ctx, shadow.ScoreOptions{
+				Client:     client,
+				Executions: &shadow.ExecutionFinder{Indexer: ix, Client: client, Log: watchLogf},
+				OutDir:     *out,
+				Scoreboard: *shadowPath,
+				Log:        watchLogf,
+			})
+			return err
+		}
 	}
 	if !*dry {
 		abs, _ := filepath.Abs(*root)

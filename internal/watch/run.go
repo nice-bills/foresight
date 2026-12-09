@@ -34,8 +34,12 @@ type Options struct {
 	// is, with a warning above StaleAfterBlocks. An error leaves the line out
 	// and is logged; it never aborts the pass.
 	MainnetHeight func() (int64, error)
-	Now           func() time.Time
-	Log           func(format string, a ...any)
+	// Score, when set, runs once at the end of a pass, after the state is
+	// saved. Shadow mode uses it to score notes whose proposals have executed
+	// since; an error is logged and never fails the pass.
+	Score func(ctx context.Context) error
+	Now   func() time.Time
+	Log   func(format string, a ...any)
 }
 
 // Summary counts one pass.
@@ -129,6 +133,13 @@ func RunOnce(ctx context.Context, o *Options) (Summary, error) {
 	if o.StatePath != "" {
 		if err := o.State.Save(o.StatePath); err != nil {
 			return sum, err
+		}
+	}
+	// Shadow scoring runs after the state is durable: a scoreboard append for a
+	// note the state does not know about would be the only record of it.
+	if o.Score != nil {
+		if err := o.Score(ctx); err != nil {
+			o.logf("watch: shadow scoring: %v", err)
 		}
 	}
 	return sum, nil
