@@ -1,6 +1,6 @@
 data/
 bin/
-.cache/
+/.cache
 *.db
 __pycache__/
 .cache
