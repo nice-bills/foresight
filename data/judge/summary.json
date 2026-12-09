@@ -1,0 +1,2445 @@
+{
+ "replayed_txs_in_judge_log": 351124,
+ "joined_with_mainnet": 351124,
+ "not_found_in_truth": 0,
+ "height_mismatch_at_position": 0,
+ "torn_judge_lines": 0,
+ "same_outcome": 334050,
+ "same_outcome_pct": 95.14,
+ "exact_gas": 0,
+ "exact_gas_pct": 0.0,
+ "gas_within_1pct": 326111,
+ "gas_within_1pct_pct": 92.88,
+ "same_error_class": 333774,
+ "same_error_class_pct": 95.06,
+ "same_events": 324129,
+ "same_events_pct": 92.31,
+ "height_min": 786,
+ "height_max": 1910636,
+ "outcome_mismatch_causes": [
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:unknown address error",
+   "txs": 2851
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-position-#] position does not exist || position with position id(#) doe",
+   "txs": 1873
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-router-#] slippage check failed || exactin: too few received (min:#, go",
+   "txs": 1759
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:insufficient balance",
+   "txs": 1663
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-gnft-#] token does not exist || token #",
+   "txs": 1179
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:insufficient balance: # available, # needed.",
+   "txs": 939
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-launchpad-#] not exist deposit || (#)",
+   "txs": 874
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-position-#] slippage failed || price slippage check(amount#(#) >= amoun",
+   "txs": 673
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-staker-#] requested data not found || positionid(#) not found",
+   "txs": 566
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-router-#] insufficient balance for swap || token=gno.land/r/gnoswap/gns",
+   "txs": 523
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-router-#] insufficient balance for swap || token=gno.land/r/#/wbubble.b",
+   "txs": 505
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "vesting-locked",
+   "txs": 356
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "out-of-gas",
+   "txs": 340
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "insufficient-coins",
+   "txs": 294
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:nothing to withdraw",
+   "txs": 260
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-launchpad-#] invalid owner || (#)",
+   "txs": 219
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:no such pool",
+   "txs": 189
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:col: not listed",
+   "txs": 171
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:reveal bridge: unexpected supply or target",
+   "txs": 167
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-router-#] insufficient balance for swap || token=gno.land/r/gnoland/wug",
+   "txs": 163
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:col: not owner",
+   "txs": 136
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:pad: tokens out below minout (slippage)",
+   "txs": 135
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-router-#] invalid input data || pool does not exist: gno.land/r/demo/de",
+   "txs": 132
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:send at least #ugnot for the bid, got #ugnot",
+   "txs": 124
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:pool is closed",
+   "txs": 90
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:pad: unknown launch",
+   "txs": 85
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-position-#] caller has no permission || caller(#) is not owner or appro",
+   "txs": 80
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:nothing revealed",
+   "txs": 75
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:wbubble: insufficient balance",
+   "txs": 70
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-pool-#] zero liquidity",
+   "txs": 55
+  }
+ ],
+ "class_mismatch_causes": [],
+ "gas_mismatch_by_msg": [
+  {
+   "msg": "/bank.MsgSend",
+   "txs": 221237
+  },
+  {
+   "msg": "/vm.m_call",
+   "txs": 111543
+  },
+  {
+   "msg": "/vm.m_enablepkg",
+   "txs": 623
+  },
+  {
+   "msg": "/vm.m_addpkg",
+   "txs": 594
+  },
+  {
+   "msg": "/auth.m_create_session",
+   "txs": 27
+  },
+  {
+   "msg": "/vm.m_run",
+   "txs": 22
+  },
+  {
+   "msg": "/auth.revoke_session",
+   "txs": 4
+  }
+ ],
+ "event_mismatch_shapes": [],
+ "gas_ratio_histogram": [
+  {
+   "ratio": 0.0,
+   "txs": 2906
+  },
+  {
+   "ratio": 0.02,
+   "txs": 37
+  },
+  {
+   "ratio": 0.03,
+   "txs": 96
+  },
+  {
+   "ratio": 0.04,
+   "txs": 105
+  },
+  {
+   "ratio": 0.05,
+   "txs": 863
+  },
+  {
+   "ratio": 0.06,
+   "txs": 765
+  },
+  {
+   "ratio": 0.07,
+   "txs": 168
+  },
+  {
+   "ratio": 0.08,
+   "txs": 151
+  },
+  {
+   "ratio": 0.09,
+   "txs": 221
+  },
+  {
+   "ratio": 0.1,
+   "txs": 706
+  },
+  {
+   "ratio": 0.11,
+   "txs": 306
+  },
+  {
+   "ratio": 0.12,
+   "txs": 205
+  },
+  {
+   "ratio": 0.13,
+   "txs": 153
+  },
+  {
+   "ratio": 0.14,
+   "txs": 260
+  },
+  {
+   "ratio": 0.15,
+   "txs": 154
+  },
+  {
+   "ratio": 0.16,
+   "txs": 65
+  },
+  {
+   "ratio": 0.17,
+   "txs": 122
+  },
+  {
+   "ratio": 0.18,
+   "txs": 180
+  },
+  {
+   "ratio": 0.19,
+   "txs": 102
+  },
+  {
+   "ratio": 0.2,
+   "txs": 97
+  },
+  {
+   "ratio": 0.21,
+   "txs": 122
+  },
+  {
+   "ratio": 0.22,
+   "txs": 187
+  },
+  {
+   "ratio": 0.23,
+   "txs": 110
+  },
+  {
+   "ratio": 0.24,
+   "txs": 115
+  },
+  {
+   "ratio": 0.25,
+   "txs": 69
+  },
+  {
+   "ratio": 0.26,
+   "txs": 131
+  },
+  {
+   "ratio": 0.27,
+   "txs": 103
+  },
+  {
+   "ratio": 0.28,
+   "txs": 64
+  },
+  {
+   "ratio": 0.29,
+   "txs": 41
+  },
+  {
+   "ratio": 0.3,
+   "txs": 28
+  },
+  {
+   "ratio": 0.31,
+   "txs": 80
+  },
+  {
+   "ratio": 0.32,
+   "txs": 46
+  },
+  {
+   "ratio": 0.33,
+   "txs": 70
+  },
+  {
+   "ratio": 0.34,
+   "txs": 31
+  },
+  {
+   "ratio": 0.35,
+   "txs": 33
+  },
+  {
+   "ratio": 0.36,
+   "txs": 38
+  },
+  {
+   "ratio": 0.37,
+   "txs": 169
+  },
+  {
+   "ratio": 0.38,
+   "txs": 229
+  },
+  {
+   "ratio": 0.39,
+   "txs": 62
+  },
+  {
+   "ratio": 0.4,
+   "txs": 23
+  },
+  {
+   "ratio": 0.41,
+   "txs": 15
+  },
+  {
+   "ratio": 0.42,
+   "txs": 16
+  },
+  {
+   "ratio": 0.43,
+   "txs": 23
+  },
+  {
+   "ratio": 0.44,
+   "txs": 30
+  },
+  {
+   "ratio": 0.45,
+   "txs": 13
+  },
+  {
+   "ratio": 0.46,
+   "txs": 41
+  },
+  {
+   "ratio": 0.47,
+   "txs": 42
+  },
+  {
+   "ratio": 0.48,
+   "txs": 50
+  },
+  {
+   "ratio": 0.49,
+   "txs": 52
+  },
+  {
+   "ratio": 0.5,
+   "txs": 89
+  },
+  {
+   "ratio": 0.51,
+   "txs": 39
+  },
+  {
+   "ratio": 0.52,
+   "txs": 53
+  },
+  {
+   "ratio": 0.53,
+   "txs": 81
+  },
+  {
+   "ratio": 0.54,
+   "txs": 84
+  },
+  {
+   "ratio": 0.55,
+   "txs": 79
+  },
+  {
+   "ratio": 0.56,
+   "txs": 72
+  },
+  {
+   "ratio": 0.57,
+   "txs": 75
+  },
+  {
+   "ratio": 0.58,
+   "txs": 129
+  },
+  {
+   "ratio": 0.59,
+   "txs": 129
+  },
+  {
+   "ratio": 0.6,
+   "txs": 258
+  }
+ ],
+ "per_msg_type": [
+  {
+   "msg": "/bank.MsgSend",
+   "txs": 221641,
+   "same_outcome": 221237,
+   "exact_gas": 0,
+   "same_class": 221236
+  },
+  {
+   "msg": "/vm.m_call",
+   "txs": 128177,
+   "same_outcome": 111543,
+   "exact_gas": 0,
+   "same_class": 111268
+  },
+  {
+   "msg": "/vm.m_enablepkg",
+   "txs": 641,
+   "same_outcome": 623,
+   "exact_gas": 0,
+   "same_class": 623
+  },
+  {
+   "msg": "/vm.m_addpkg",
+   "txs": 612,
+   "same_outcome": 594,
+   "exact_gas": 0,
+   "same_class": 594
+  },
+  {
+   "msg": "/auth.m_create_session",
+   "txs": 27,
+   "same_outcome": 27,
+   "exact_gas": 0,
+   "same_class": 27
+  },
+  {
+   "msg": "/vm.m_run",
+   "txs": 22,
+   "same_outcome": 22,
+   "exact_gas": 0,
+   "same_class": 22
+  },
+  {
+   "msg": "/auth.revoke_session",
+   "txs": 4,
+   "same_outcome": 4,
+   "exact_gas": 0,
+   "same_class": 4
+  }
+ ],
+ "examples": {
+  "gas": [
+   {
+    "h": 786,
+    "hash": "0",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 1234545,
+    "src_gas": 1237175,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 8197,
+    "hash": "1",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 620986,
+    "src_gas": 623596,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 8214,
+    "hash": "2",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 932115,
+    "src_gas": 934735,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 8466,
+    "hash": "3",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 932115,
+    "src_gas": 934735,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 9671,
+    "hash": "4",
+    "msgs": [
+     "/vm.m_addpkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 22435103,
+    "src_gas": 22597303,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 9672,
+    "hash": "5",
+    "msgs": [
+     "/vm.m_addpkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 13732964,
+    "src_gas": 13826324,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 9672,
+    "hash": "6",
+    "msgs": [
+     "/vm.m_enablepkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 8005023,
+    "src_gas": 7994518,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 9673,
+    "hash": "7",
+    "msgs": [
+     "/vm.m_addpkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 18121801,
+    "src_gas": 18249771,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 9673,
+    "hash": "8",
+    "msgs": [
+     "/vm.m_enablepkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 5132490,
+    "src_gas": 5135270,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 9674,
+    "hash": "9",
+    "msgs": [
+     "/vm.m_enablepkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 5413728,
+    "src_gas": 5415703,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 9674,
+    "hash": "10",
+    "msgs": [
+     "/vm.m_addpkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 33455375,
+    "src_gas": 33704595,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 9675,
+    "hash": "11",
+    "msgs": [
+     "/vm.m_addpkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 164055753,
+    "src_gas": 165336823,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 9675,
+    "hash": "12",
+    "msgs": [
+     "/vm.m_enablepkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 10026514,
+    "src_gas": 10025897,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 9676,
+    "hash": "13",
+    "msgs": [
+     "/vm.m_addpkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 385565491,
+    "src_gas": 388602281,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 9676,
+    "hash": "14",
+    "msgs": [
+     "/vm.m_enablepkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 20650902,
+    "src_gas": 20601182,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 9678,
+    "hash": "15",
+    "msgs": [
+     "/vm.m_enablepkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 95667806,
+    "src_gas": 95120403,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 10951,
+    "hash": "16",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 44305852,
+    "src_gas": 45390469,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 14482,
+    "hash": "17",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 622198,
+    "src_gas": 624828,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 14487,
+    "hash": "18",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 932191,
+    "src_gas": 934831,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 14491,
+    "hash": "19",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 1236687,
+    "src_gas": 1239337,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 14495,
+    "hash": "20",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 1236687,
+    "src_gas": 1239337,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 14502,
+    "hash": "21",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 1236687,
+    "src_gas": 1239337,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 14504,
+    "hash": "22",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 931309,
+    "src_gas": 933949,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 14573,
+    "hash": "23",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 932239,
+    "src_gas": 934869,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 15537,
+    "hash": "24",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 1234658,
+    "src_gas": 1237288,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 15542,
+    "hash": "25",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 1235729,
+    "src_gas": 1238359,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 15550,
+    "hash": "26",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 1235743,
+    "src_gas": 1238383,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 17031,
+    "hash": "27",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 42671164,
+    "src_gas": 43771641,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 19825,
+    "hash": "28",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 44189444,
+    "src_gas": 45293666,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 21409,
+    "hash": "29",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 44059436,
+    "src_gas": 45159718,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 25648,
+    "hash": "30",
+    "msgs": [
+     "/vm.m_addpkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 9716100,
+    "src_gas": 9770480,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 25649,
+    "hash": "31",
+    "msgs": [
+     "/vm.m_addpkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 26432739,
+    "src_gas": 26614679,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 25649,
+    "hash": "32",
+    "msgs": [
+     "/vm.m_enablepkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 8716966,
+    "src_gas": 8715286,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 25650,
+    "hash": "33",
+    "msgs": [
+     "/vm.m_addpkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 30247427,
+    "src_gas": 30450507,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 25650,
+    "hash": "34",
+    "msgs": [
+     "/vm.m_enablepkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 12372226,
+    "src_gas": 12371833,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 25651,
+    "hash": "35",
+    "msgs": [
+     "/vm.m_enablepkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 9795707,
+    "src_gas": 9783907,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 25651,
+    "hash": "36",
+    "msgs": [
+     "/vm.m_addpkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 14735393,
+    "src_gas": 14815923,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 25652,
+    "hash": "37",
+    "msgs": [
+     "/vm.m_addpkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 10497006,
+    "src_gas": 10544586,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 25652,
+    "hash": "38",
+    "msgs": [
+     "/vm.m_enablepkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 8401072,
+    "src_gas": 8398062,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   },
+   {
+    "h": 25653,
+    "hash": "39",
+    "msgs": [
+     "/vm.m_addpkg"
+    ],
+    "ok": true,
+    "src_ok": true,
+    "gas": 7032101,
+    "src_gas": 7051871,
+    "class": "",
+    "src_class": "",
+    "err": "",
+    "src_err": ""
+   }
+  ],
+  "outcome:fail->pass": [
+   {
+    "h": 67460,
+    "hash": "759",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 933233,
+    "src_gas": 935983,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 87299,
+    "hash": "1597",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 932574,
+    "src_gas": 935201,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 113853,
+    "hash": "2538",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 933138,
+    "src_gas": 935738,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 139546,
+    "hash": "4154",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 165114420,
+    "src_gas": 165175913,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 145261,
+    "hash": "4432",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 932298,
+    "src_gas": 934685,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 164335,
+    "hash": "5351",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 169930703,
+    "src_gas": 168342469,
+    "class": "",
+    "src_class": "storage-deposit",
+    "err": "",
+    "src_err": "storage deposit processing encountered one or more errors: lockStorageDeposit failed for realm gno.land/r/gnoland/wugnot: unable to transfer deposit gno.land/r/gnoland/wugnot, insu"
+   },
+   {
+    "h": 192346,
+    "hash": "6256",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 164452544,
+    "src_gas": 165124319,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 210864,
+    "hash": "7515",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 168897934,
+    "src_gas": 10143251,
+    "class": "",
+    "src_class": "vesting-locked",
+    "err": "",
+    "src_err": "vesting locked coins error"
+   },
+   {
+    "h": 211732,
+    "hash": "7580",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 934378,
+    "src_gas": 937008,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 220833,
+    "hash": "8090",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 165795325,
+    "src_gas": 169611855,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 264295,
+    "hash": "26279",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 169771261,
+    "src_gas": 10569085,
+    "class": "",
+    "src_class": "vesting-locked",
+    "err": "",
+    "src_err": "vesting locked coins error"
+   },
+   {
+    "h": 296842,
+    "hash": "41870",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 201680820,
+    "src_gas": 203075013,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 339064,
+    "hash": "50458",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 169300792,
+    "src_gas": 10215148,
+    "class": "",
+    "src_class": "vesting-locked",
+    "err": "",
+    "src_err": "vesting locked coins error"
+   },
+   {
+    "h": 349475,
+    "hash": "52357",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 1236752,
+    "src_gas": 1239186,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 357086,
+    "hash": "53644",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 931340,
+    "src_gas": 933960,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 421365,
+    "hash": "67188",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 49603508,
+    "src_gas": 50002217,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 434969,
+    "hash": "69538",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 163656002,
+    "src_gas": 10164814,
+    "class": "",
+    "src_class": "vesting-locked",
+    "err": "",
+    "src_err": "vesting locked coins error"
+   },
+   {
+    "h": 438521,
+    "hash": "70352",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 167768768,
+    "src_gas": 9929206,
+    "class": "",
+    "src_class": "vesting-locked",
+    "err": "",
+    "src_err": "vesting locked coins error"
+   },
+   {
+    "h": 449235,
+    "hash": "72848",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 178829951,
+    "src_gas": 10373797,
+    "class": "",
+    "src_class": "vesting-locked",
+    "err": "",
+    "src_err": "vesting locked coins error"
+   },
+   {
+    "h": 452465,
+    "hash": "73411",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 47366417,
+    "src_gas": 48730445,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 560931,
+    "hash": "92676",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 27566699,
+    "src_gas": 28784708,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 605163,
+    "hash": "103016",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 5319092,
+    "src_gas": 5461810,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 606184,
+    "hash": "103164",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 67624223,
+    "src_gas": 70516189,
+    "class": "",
+    "src_class": "storage-deposit",
+    "err": "",
+    "src_err": "storage deposit processing encountered one or more errors: lockStorageDeposit failed for realm gno.land/r/gnoswap/gov/staker: unable to transfer deposit gno.land/r/gnoswap/gov/stak"
+   },
+   {
+    "h": 658425,
+    "hash": "114362",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 934378,
+    "src_gas": 937008,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 658469,
+    "hash": "114369",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 934440,
+    "src_gas": 937080,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 830109,
+    "hash": "154862",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 931123,
+    "src_gas": 933713,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 893443,
+    "hash": "170766",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 934378,
+    "src_gas": 936998,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 978723,
+    "hash": "191262",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 49274963,
+    "src_gas": 10255907,
+    "class": "",
+    "src_class": "panic:send at least #ugnot for the bid, got #ugnot",
+    "err": "",
+    "src_err": "send at least 52915027ugnot for the bid, got 52678269ugnot"
+   },
+   {
+    "h": 978723,
+    "hash": "191263",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 49077215,
+    "src_gas": 10256716,
+    "class": "",
+    "src_class": "panic:send at least #ugnot for the bid, got #ugnot",
+    "err": "",
+    "src_err": "send at least 52915027ugnot for the bid, got 52678269ugnot"
+   },
+   {
+    "h": 989959,
+    "hash": "194059",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 167199769,
+    "src_gas": 201565982,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 1139073,
+    "hash": "225811",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 133370774,
+    "src_gas": 186623280,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 1313032,
+    "hash": "257753",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 126227427,
+    "src_gas": 141450344,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 1318530,
+    "hash": "258717",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 934378,
+    "src_gas": 624879,
+    "class": "",
+    "src_class": "vesting-locked",
+    "err": "",
+    "src_err": "vesting locked coins error"
+   },
+   {
+    "h": 1318549,
+    "hash": "258721",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 934378,
+    "src_gas": 624879,
+    "class": "",
+    "src_class": "vesting-locked",
+    "err": "",
+    "src_err": "vesting locked coins error"
+   },
+   {
+    "h": 1318553,
+    "hash": "258723",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 934378,
+    "src_gas": 624879,
+    "class": "",
+    "src_class": "vesting-locked",
+    "err": "",
+    "src_err": "vesting locked coins error"
+   },
+   {
+    "h": 1318558,
+    "hash": "258725",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 934378,
+    "src_gas": 624879,
+    "class": "",
+    "src_class": "vesting-locked",
+    "err": "",
+    "src_err": "vesting locked coins error"
+   },
+   {
+    "h": 1352739,
+    "hash": "265253",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 130412531,
+    "src_gas": 166610092,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 1405271,
+    "hash": "273156",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 78217882,
+    "src_gas": 160811093,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 1430970,
+    "hash": "277659",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 125623110,
+    "src_gas": 172383069,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   },
+   {
+    "h": 1437832,
+    "hash": "278431",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": true,
+    "src_ok": false,
+    "gas": 123154133,
+    "src_gas": 145979078,
+    "class": "",
+    "src_class": "out-of-gas",
+    "err": "",
+    "src_err": "out of gas error"
+   }
+  ],
+  "outcome:pass->fail": [
+   {
+    "h": 139559,
+    "hash": "4155",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 73649984,
+    "src_gas": 165176162,
+    "class": "panic:[gnoswap-pool-#] zero liquidity || both liquiditydelta and current position's li",
+    "src_class": "",
+    "err": "[GNOSWAP-POOL-007] zero liquidity || both liquidityDelta and current position's liquidity are zero",
+    "src_err": ""
+   },
+   {
+    "h": 140533,
+    "hash": "4241",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 622229,
+    "src_gas": 935820,
+    "class": "vesting-locked",
+    "src_class": "",
+    "err": "vesting locked coins error",
+    "src_err": ""
+   },
+   {
+    "h": 140574,
+    "hash": "4243",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 128733319,
+    "src_gas": 129038451,
+    "class": "storage-deposit",
+    "src_class": "",
+    "err": "storage deposit processing encountered one or more errors: lockStorageDeposit failed for realm gno.land/r/gnoswap/staker: unable to transfer deposit gno.land/r/gnoswap/staker, insu",
+    "src_err": ""
+   },
+   {
+    "h": 145301,
+    "hash": "4435",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 622105,
+    "src_gas": 935961,
+    "class": "vesting-locked",
+    "src_class": "",
+    "err": "vesting locked coins error",
+    "src_err": ""
+   },
+   {
+    "h": 149075,
+    "hash": "4536",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 110041448,
+    "src_gas": 165849038,
+    "class": "storage-deposit",
+    "src_class": "",
+    "err": "storage deposit processing encountered one or more errors: lockStorageDeposit failed for realm gno.land/r/gnoswap/staker: unable to transfer deposit gno.land/r/gnoswap/staker, insu",
+    "src_err": ""
+   },
+   {
+    "h": 149085,
+    "hash": "4539",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 19308415,
+    "src_gas": 179320847,
+    "class": "panic:[gnoswap-position-#] caller has no permission || caller(#) is not owner of posit",
+    "src_class": "",
+    "err": "[GNOSWAP-POSITION-001] caller has no permission || caller(g1hlytmzatfqaefdt8kgztajwp26d44suw8w5yhh) is not owner of positionId(68)",
+    "src_err": ""
+   },
+   {
+    "h": 149091,
+    "hash": "4540",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 7050275,
+    "src_gas": 11287126,
+    "class": "panic:insufficient balance: # available, # needed.",
+    "src_class": "",
+    "err": "Insufficient balance: 0 available, 1724758534 needed.",
+    "src_err": ""
+   },
+   {
+    "h": 149095,
+    "hash": "4541",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 123805957,
+    "src_gas": 158597028,
+    "class": "panic:[gnoswap-router-#] insufficient balance for swap || token=gno.land/r/gnoswap/gns",
+    "src_class": "",
+    "err": "[GNOSWAP-ROUTER-018] insufficient balance for swap || token=gno.land/r/gnoswap/gns.GNS, required=1617561233, available=0, payer=g1hlytmzatfqaefdt8kgztajwp26d44suw8w5yhh",
+    "src_err": ""
+   },
+   {
+    "h": 149154,
+    "hash": "4544",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 621082,
+    "src_gas": 934564,
+    "class": "insufficient-coins",
+    "src_class": "",
+    "err": "insufficient coins error",
+    "src_err": ""
+   },
+   {
+    "h": 149159,
+    "hash": "4545",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 0,
+    "src_gas": 934956,
+    "class": "insufficient-coins",
+    "src_class": "",
+    "err": "insufficient funds error",
+    "src_err": ""
+   },
+   {
+    "h": 149464,
+    "hash": "4549",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 143148779,
+    "src_gas": 130129323,
+    "class": "out-of-gas",
+    "src_class": "",
+    "err": "out of gas error",
+    "src_err": ""
+   },
+   {
+    "h": 150309,
+    "hash": "4622",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 141610911,
+    "src_gas": 128729335,
+    "class": "out-of-gas",
+    "src_class": "",
+    "err": "out of gas error",
+    "src_err": ""
+   },
+   {
+    "h": 150519,
+    "hash": "4630",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 7048158,
+    "src_gas": 11282946,
+    "class": "panic:insufficient balance: # available, # needed.",
+    "src_class": "",
+    "err": "Insufficient balance: 0 available, 523469928 needed.",
+    "src_err": ""
+   },
+   {
+    "h": 150523,
+    "hash": "4633",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 621113,
+    "src_gas": 934492,
+    "class": "insufficient-coins",
+    "src_class": "",
+    "err": "insufficient coins error",
+    "src_err": ""
+   },
+   {
+    "h": 150528,
+    "hash": "4635",
+    "msgs": [
+     "/bank.MsgSend"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 0,
+    "src_gas": 934912,
+    "class": "insufficient-coins",
+    "src_class": "",
+    "err": "insufficient funds error",
+    "src_err": ""
+   },
+   {
+    "h": 151790,
+    "hash": "4656",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 142235653,
+    "src_gas": 129306781,
+    "class": "out-of-gas",
+    "src_class": "",
+    "err": "out of gas error",
+    "src_err": ""
+   },
+   {
+    "h": 152734,
+    "hash": "4675",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 141761089,
+    "src_gas": 128875366,
+    "class": "out-of-gas",
+    "src_class": "",
+    "err": "out of gas error",
+    "src_err": ""
+   },
+   {
+    "h": 152809,
+    "hash": "4679",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 144260162,
+    "src_gas": 130938442,
+    "class": "out-of-gas",
+    "src_class": "",
+    "err": "out of gas error",
+    "src_err": ""
+   },
+   {
+    "h": 153195,
+    "hash": "4684",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 137639178,
+    "src_gas": 175032433,
+    "class": "panic:[gnoswap-position-#] slippage failed || price slippage check(amount#(#) >= amoun",
+    "src_class": "",
+    "err": "[GNOSWAP-POSITION-002] slippage failed || Price Slippage Check(amount0(326118113) >= amount0Min(324487522), amount1(2431427776) >= amount1Min(2436609956))",
+    "src_err": ""
+   },
+   {
+    "h": 153205,
+    "hash": "4685",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 7632629,
+    "src_gas": 129679495,
+    "class": "panic:[gnoswap-gnft-#] token does not exist || token #",
+    "src_class": "",
+    "err": "[GNOSWAP-GNFT-004] token does not exist || token 246",
+    "src_err": ""
+   },
+   {
+    "h": 154447,
+    "hash": "4704",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 7632598,
+    "src_gas": 127877009,
+    "class": "panic:[gnoswap-gnft-#] token does not exist || token #",
+    "src_class": "",
+    "err": "[GNOSWAP-GNFT-004] token does not exist || token 247",
+    "src_err": ""
+   },
+   {
+    "h": 154479,
+    "hash": "4709",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 7632598,
+    "src_gas": 127331696,
+    "class": "panic:[gnoswap-gnft-#] token does not exist || token #",
+    "src_class": "",
+    "err": "[GNOSWAP-GNFT-004] token does not exist || token 248",
+    "src_err": ""
+   },
+   {
+    "h": 154506,
+    "hash": "4711",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 7632629,
+    "src_gas": 128516368,
+    "class": "panic:[gnoswap-gnft-#] token does not exist || token #",
+    "src_class": "",
+    "err": "[GNOSWAP-GNFT-004] token does not exist || token 249",
+    "src_err": ""
+   },
+   {
+    "h": 154512,
+    "hash": "4712",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 182310803,
+    "src_gas": 165749726,
+    "class": "out-of-gas",
+    "src_class": "",
+    "err": "out of gas error",
+    "src_err": ""
+   },
+   {
+    "h": 154522,
+    "hash": "4713",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 19351189,
+    "src_gas": 177125109,
+    "class": "panic:[gnoswap-position-#] caller has no permission || caller(#) is not owner of posit",
+    "src_class": "",
+    "err": "[GNOSWAP-POSITION-001] caller has no permission || caller(g19l9wsymdh3mp7munzrlk8rs03ttnu2ua84t9u2) is not owner of positionId(157)",
+    "src_err": ""
+   },
+   {
+    "h": 154535,
+    "hash": "4715",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 6369848,
+    "src_gas": 11570030,
+    "class": "panic:insufficient balance",
+    "src_class": "",
+    "err": "insufficient balance",
+    "src_err": ""
+   },
+   {
+    "h": 154540,
+    "hash": "4716",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 7638017,
+    "src_gas": 13048873,
+    "class": "panic:insufficient balance",
+    "src_class": "",
+    "err": "insufficient balance",
+    "src_err": ""
+   },
+   {
+    "h": 154579,
+    "hash": "4719",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 114818606,
+    "src_gas": 163368246,
+    "class": "panic:insufficient balance",
+    "src_class": "",
+    "err": "insufficient balance",
+    "src_err": ""
+   },
+   {
+    "h": 154622,
+    "hash": "4720",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 126169713,
+    "src_gas": 160107430,
+    "class": "panic:[gnoswap-router-#] insufficient balance for swap || token=gno.land/r/gnoland/wug",
+    "src_class": "",
+    "err": "[GNOSWAP-ROUTER-018] insufficient balance for swap || token=gno.land/r/gnoland/wugnot.wugnot, required=900000, available=1480, payer=g1h3gmr3d27mq7tnaes0355fc5q6fjwhczeut70x",
+    "src_err": ""
+   },
+   {
+    "h": 154656,
+    "hash": "4721",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 7210105,
+    "src_gas": 11265951,
+    "class": "panic:insufficient balance: # available, # needed.",
+    "src_class": "",
+    "err": "Insufficient balance: 1480 available, 1106471 needed.",
+    "src_err": ""
+   },
+   {
+    "h": 154698,
+    "hash": "4722",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 7630399,
+    "src_gas": 127610772,
+    "class": "panic:[gnoswap-gnft-#] token does not exist || token #",
+    "src_class": "",
+    "err": "[GNOSWAP-GNFT-004] token does not exist || token 250",
+    "src_err": ""
+   },
+   {
+    "h": 155107,
+    "hash": "4736",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 274737812,
+    "src_gas": 295434857,
+    "class": "panic:[gnoswap-staker-#] requested data not found || positionid(#) not found",
+    "src_class": "",
+    "err": "[GNOSWAP-STAKER-013] requested data not found || positionId(243) not found",
+    "src_err": ""
+   },
+   {
+    "h": 155407,
+    "hash": "4743",
+    "msgs": [
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 6894432,
+    "src_gas": 10732701,
+    "class": "panic:insufficient balance: # available, # needed.",
+    "src_class": "",
+    "err": "Insufficient balance: 0 available, 2590593 needed.",
+    "src_err": ""
+   },
+   {
+    "h": 156035,
+    "hash": "4757",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 7630461,
+    "src_gas": 127756999,
+    "class": "panic:[gnoswap-gnft-#] token does not exist || token #",
+    "src_class": "",
+    "err": "[GNOSWAP-GNFT-004] token does not exist || token 251",
+    "src_err": ""
+   },
+   {
+    "h": 156136,
+    "hash": "4760",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 7632608,
+    "src_gas": 131870617,
+    "class": "panic:[gnoswap-gnft-#] token does not exist || token #",
+    "src_class": "",
+    "err": "[GNOSWAP-GNFT-004] token does not exist || token 252",
+    "src_err": ""
+   },
+   {
+    "h": 157532,
+    "hash": "4778",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 7634725,
+    "src_gas": 125086004,
+    "class": "panic:[gnoswap-gnft-#] token does not exist || token #",
+    "src_class": "",
+    "err": "[GNOSWAP-GNFT-004] token does not exist || token 253",
+    "src_err": ""
+   },
+   {
+    "h": 157586,
+    "hash": "4784",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 7634590,
+    "src_gas": 128017925,
+    "class": "panic:[gnoswap-gnft-#] token does not exist || token #",
+    "src_class": "",
+    "err": "[GNOSWAP-GNFT-004] token does not exist || token 254",
+    "src_err": ""
+   },
+   {
+    "h": 157614,
+    "hash": "4796",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 7634745,
+    "src_gas": 125525033,
+    "class": "panic:[gnoswap-gnft-#] token does not exist || token #",
+    "src_class": "",
+    "err": "[GNOSWAP-GNFT-004] token does not exist || token 255",
+    "src_err": ""
+   },
+   {
+    "h": 158206,
+    "hash": "4801",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 7634735,
+    "src_gas": 128975696,
+    "class": "panic:[gnoswap-gnft-#] token does not exist || token #",
+    "src_class": "",
+    "err": "[GNOSWAP-GNFT-004] token does not exist || token 256",
+    "src_err": ""
+   },
+   {
+    "h": 158222,
+    "hash": "4804",
+    "msgs": [
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call",
+     "/vm.m_call"
+    ],
+    "ok": false,
+    "src_ok": true,
+    "gas": 385276184,
+    "src_gas": 509925622,
+    "class": "panic:[gnoswap-staker-#] requested data not found || positionid(#) not found",
+    "src_class": "",
+    "err": "[GNOSWAP-STAKER-013] requested data not found || positionId(256) not found",
+    "src_err": ""
+   }
+  ]
+ }
+}

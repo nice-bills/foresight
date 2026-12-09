@@ -113,7 +113,11 @@ for i in $(seq "$done_n" $((N-1))); do
   [ "$i" == 0 ] && export FORESIGHT_RESUME=0
   HB=""
   if [ "$i" == 0 ]; then HB="1910637:"; fi
-  if [ "$i" == $((N-1)) ]; then HB="1910654:"; fi
+  # The last chunk's version must map to the consensus shape's last block
+  # height, or the node handshake replays a block against the replayed app and
+  # panics on the app hash. base-full ends at 1910654; a freshly built base may
+  # have made one more block, so allow the height to be set.
+  if [ "$i" == $((N-1)) ]; then HB="${FSNODE_EXACT_HEIGHT:-1910654}:"; fi
   args=(-data-dir "$ROOT/$D" -genesis "$ROOT/$X/gen-$k.json" -log-level info
         -skip-upgrade-height "$SKIP_UPGRADE")
   [ -n "$HB" ] && args+=(-set-height-base "$HB")
