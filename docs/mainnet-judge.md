@@ -85,3 +85,7 @@ is one line per joined tx (gitignored). This table is filled by the run.
 - 2026-12-09 18:45: method fixed (chunked replay + judge log + positional
   join). 18 chunk genesis files built; chunk 0 queued on the machine-wide
   `.cache/fork/heavy.lock` (another agent held it for a long shadow run).
+- 2026-12-09: truth fetch complete, 351,739 txs up to height 1,916,552. Checked
+  the positional join end to end: all 351,124 export heights equal the
+  indexer's row at the same position (0 mismatches), and both sides have
+  exactly 778 failed txs.

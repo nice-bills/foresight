@@ -68,7 +68,9 @@ JSON
 N=$(( ( $(wc -l < "$REPLAY") + CHUNK - 1) / CHUNK ))
 if [ ! -f "$X/chunks.ok" ] || [ "$(cat "$X/chunks.ok")" != "$N $CHUNK" ]; then
   echo "splitting $REPLAY into $N chunks of $CHUNK"
-  rm -f "$X"/chunk-*.jsonl "$X"/gen-*.json "$X"/chunks.ok "$X"/progress.tsv
+  # A different chunking invalidates the judge offsets too.
+  rm -f "$X"/chunk-*.jsonl "$X"/gen-*.json "$X"/chunks.ok "$X"/progress.tsv \
+    "$X"/judge.jsonl "$X"/run-*.log
   split -d -a 2 -l "$CHUNK" "$REPLAY" "$X/chunk-"
   for f in "$X"/chunk-*; do mv "$f" "$f.jsonl"; done
   for i in $(seq 0 $((N-1))); do
@@ -118,7 +120,13 @@ for i in $(seq "$done_n" $((N-1))); do
   t0=$(date +%s)
   off=$(( i * CHUNK ))  # split -l CHUNK: every earlier chunk has exactly CHUNK lines
   echo "== chunk $k/$((N-1)): $(wc -l < "$X/chunk-$k.jsonl") txs at offset $off, genesis $(du -h "$X/gen-$k.json" | cut -f1)"
-  systemd-run --user --scope -p Nice=5 \
+  # Crash window: fsreplay can commit and die before progress.tsv is written.
+  # The run log is the evidence; trust it and skip the re-execution, which
+  # would apply this chunk twice on state that already has it.
+  if grep -q "chunk committed" "$X/run-$k.log" 2>/dev/null; then
+    echo "chunk $k already committed (run-$k.log); recording it without re-running"
+  else
+  nice -n 5 systemd-run --user --scope \
       -p MemoryHigh="$MEM_HIGH" -p MemoryMax="$MEM_MAX" -p MemorySwapMax="$SWAP_MAX" \
       --setenv=GOMAXPROCS="$NPROC" --setenv=GOMEMLIMIT="$GOMEMLIMIT_V" \
       --setenv=GNOROOT="$GNOROOT" --setenv=FORESIGHT_RESUME="$FORESIGHT_RESUME" \
@@ -128,6 +136,7 @@ for i in $(seq "$done_n" $((N-1))); do
   if ! grep -q "chunk committed" "$X/run-$k.log"; then
     echo "chunk $k failed, see $X/run-$k.log" >&2
     exit 1
+  fi
   fi
   printf '%s\t%s\t%s\n' "$i" "$(date +%s)" "$(grep -o 'app hash [0-9A-F]*' "$X/run-$k.log" | cut -d' ' -f3)" >> "$X/progress.tsv"
   echo "chunk $k done in $(( $(date +%s) - t0 ))s"
