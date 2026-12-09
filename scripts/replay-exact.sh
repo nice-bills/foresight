@@ -49,6 +49,9 @@ MEM_MAX="${FSNODE_MEMORY_MAX:-9800M}"
 SWAP_MAX="${FSNODE_MEMORY_SWAP_MAX:-14G}"
 NPROC="${FSNODE_GOMAXPROCS:-4}"
 SKIP_UPGRADE="${FSNODE_SKIP_UPGRADE:-0}"
+# The machine has one cold-node slot; other agents queue on the same lock, so a
+# chunk may wait a long time before it runs. Set FSNODE_FLOCK_WAIT to change it.
+FLOCK_WAIT="${FSNODE_FLOCK_WAIT:-7200}"
 export FORESIGHT_REPLAY_FAILED=1
 export FORESIGHT_JUDGE_OUT="$ROOT/$X/judge.jsonl"
 
@@ -90,7 +93,14 @@ if [ ! -f "$X/chunks.ok" ] || [ "$(cat "$X/chunks.ok")" != "$N $CHUNK" ]; then
 fi
 
 # --- 2. replay chunks ---------------------------------------------------------
+# One claim for the whole replay: the lock is held during every chunk run and
+# not released between them (a release is a race another agent's job can win,
+# and the replay would spend its time re-queuing). fork.sh takes the same file
+# for its single run; nothing else may run a cold node while this one does.
 D="$X/node"
+exec 9>"$ROOT/$F/heavy.lock"
+flock -w "$FLOCK_WAIT" 9 || { echo "another heavy run holds $F/heavy.lock; re-run later" >&2; exit 1; }
+echo "heavy lock held"
 done_n=0
 if [ -s "$X/progress.tsv" ]; then done_n=$(tail -n1 "$X/progress.tsv" | cut -f1); fi
 echo "resume: $done_n/$N chunks done"
@@ -106,14 +116,14 @@ for i in $(seq "$done_n" $((N-1))); do
         -skip-upgrade-height "$SKIP_UPGRADE")
   [ -n "$HB" ] && args+=(-set-height-base "$HB")
   t0=$(date +%s)
-  echo "== chunk $k/$((N-1)): $(wc -l < "$X/chunk-$k.jsonl") txs, genesis $(du -h "$X/gen-$k.json" | cut -f1)"
-  flock -w 900 "$ROOT/$F/heavy.lock" \
-    systemd-run --user --scope -p Nice=5 \
+  off=$(( i * CHUNK ))  # split -l CHUNK: every earlier chunk has exactly CHUNK lines
+  echo "== chunk $k/$((N-1)): $(wc -l < "$X/chunk-$k.jsonl") txs at offset $off, genesis $(du -h "$X/gen-$k.json" | cut -f1)"
+  systemd-run --user --scope -p Nice=5 \
       -p MemoryHigh="$MEM_HIGH" -p MemoryMax="$MEM_MAX" -p MemorySwapMax="$SWAP_MAX" \
       --setenv=GOMAXPROCS="$NPROC" --setenv=GOMEMLIMIT="$GOMEMLIMIT_V" \
       --setenv=GNOROOT="$GNOROOT" --setenv=FORESIGHT_RESUME="$FORESIGHT_RESUME" \
       --setenv=FORESIGHT_REPLAY_FAILED=1 --setenv=FORESIGHT_JUDGE_OUT="$FORESIGHT_JUDGE_OUT" \
-      --setenv=FORESIGHT_JUDGE_CHUNK="$k" \
+      --setenv=FORESIGHT_JUDGE_CHUNK="$k" --setenv=FORESIGHT_JUDGE_OFFSET="$off" \
       "$ROOT/bin/fsreplay" "${args[@]}" 2>&1 | tee "$X/run-$k.log" | grep -E "chunk committed|Genesis replay report|ERROR" || true
   if ! grep -q "chunk committed" "$X/run-$k.log"; then
     echo "chunk $k failed, see $X/run-$k.log" >&2

@@ -63,10 +63,10 @@ def test_events_same_shape_both_sides():
 
 def test_judge_log_last_line_wins_and_genesis_skipped():
     lines = [
-        {"h": 0, "hash": "genesis", "ok": True, "gas": 1, "events": []},
-        {"h": 100, "hash": "aa", "ok": True, "gas": 10, "events": []},
-        {"h": 100, "hash": "aa", "ok": False, "gas": 11, "events": []},
-        {"h": 101, "hash": "bb", "ok": True, "gas": 12, "events": []},
+        {"ix": 0, "h": 0, "hash": "genesis", "ok": True, "gas": 1, "events": []},
+        {"ix": 0, "off": 100, "h": 100, "hash": "aa", "ok": True, "gas": 10, "events": []},
+        {"ix": 0, "off": 100, "h": 100, "hash": "aa", "ok": False, "gas": 11, "events": []},
+        {"ix": 1, "off": 100, "h": 101, "hash": "bb", "ok": True, "gas": 12, "events": []},
     ]
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
         for l in lines:
@@ -78,8 +78,8 @@ def test_judge_log_last_line_wins_and_genesis_skipped():
     finally:
         os.unlink(path)
     assert bad == 1, bad
-    assert set(by_hash) == {"aa", "bb"}
-    assert by_hash["aa"]["ok"] is False and by_hash["aa"]["gas"] == 11
+    assert set(by_hash) == {100, 101}
+    assert by_hash[100]["ok"] is False and by_hash[100]["gas"] == 11
 
 
 def test_pct():

@@ -300,7 +300,7 @@ index 8fca66f..ec6f8c8 100644
  		ResponseBase: res.ResponseBase,
 diff --git i/gno.land/pkg/gnoland/foresight_judge.go w/gno.land/pkg/gnoland/foresight_judge.go
 new file mode 100644
-index 0000000..7a831f4
+index 0000000..44d734b
 --- /dev/null
 +++ w/gno.land/pkg/gnoland/foresight_judge.go
 @@ -0,0 +1,171 @@
@@ -326,8 +326,8 @@ index 0000000..7a831f4
 +	"sync"
 +
 +	"github.com/gnolang/gno/gno.land/pkg/sdk/vm"
-+	abci "github.com/gnolang/gno/tm2/pkg/bft/abci/types"
 +	"github.com/gnolang/gno/tm2/pkg/amino"
++	abci "github.com/gnolang/gno/tm2/pkg/bft/abci/types"
 +	"github.com/gnolang/gno/tm2/pkg/sdk"
 +	"github.com/gnolang/gno/tm2/pkg/sdk/auth"
 +	"github.com/gnolang/gno/tm2/pkg/sdk/bank"
@@ -367,22 +367,22 @@ index 0000000..7a831f4
 +
 +// foresightJudgeLine is one replayed tx, source result next to ours.
 +type foresightJudgeLine struct {
-+	Ix       int      `json:"ix"`
-+	Chunk    string   `json:"chunk,omitempty"`
-+	H        int64    `json:"h"`
-+	Ts       int64    `json:"ts"`
-+	Hash     string   `json:"hash"`
-+	Msgs     []string `json:"msgs"`
-+	Sender   string   `json:"sender,omitempty"`
-+	SrcOK    bool     `json:"src_ok"`
-+	SrcGas   int64    `json:"src_gas,omitempty"`
-+	SrcWanted int64   `json:"src_gas_wanted,omitempty"`
-+	OK       bool     `json:"ok"`
-+	Gas      int64    `json:"gas"`
-+	GasWanted int64   `json:"gas_wanted"`
-+	Err      string   `json:"err,omitempty"`
-+	Log      string   `json:"log,omitempty"`
-+	Events   []json.RawMessage `json:"events,omitempty"`
++	Ix        int               `json:"ix"`
++	Chunk     string            `json:"chunk,omitempty"`
++	H         int64             `json:"h"`
++	Ts        int64             `json:"ts"`
++	Hash      string            `json:"hash"`
++	Msgs      []string          `json:"msgs"`
++	Sender    string            `json:"sender,omitempty"`
++	SrcOK     bool              `json:"src_ok"`
++	SrcGas    int64             `json:"src_gas,omitempty"`
++	SrcWanted int64             `json:"src_gas_wanted,omitempty"`
++	OK        bool              `json:"ok"`
++	Gas       int64             `json:"gas"`
++	GasWanted int64             `json:"gas_wanted"`
++	Err       string            `json:"err,omitempty"`
++	Log       string            `json:"log,omitempty"`
++	Events    []json.RawMessage `json:"events,omitempty"`
 +}
 +
 +func foresightMsgInfo(msg std.Msg) (typ, sender string) {
@@ -433,14 +433,14 @@ index 0000000..7a831f4
 +	}
 +	h := sha256.Sum256(bz)
 +	line := foresightJudgeLine{
-+		Ix:     txIdx,
-+		Chunk:  foresightEnv("FORESIGHT_JUDGE_CHUNK"),
-+		Hash:   base64.StdEncoding.EncodeToString(h[:]),
-+		OK:     !res.IsErr(),
-+		Gas:    res.GasUsed,
++		Ix:        txIdx,
++		Chunk:     foresightEnv("FORESIGHT_JUDGE_CHUNK"),
++		Hash:      base64.StdEncoding.EncodeToString(h[:]),
++		OK:        !res.IsErr(),
++		Gas:       res.GasUsed,
 +		GasWanted: res.GasWanted,
-+		Err:    "",
-+		Log:    foresightClip(res.Log, 400),
++		Err:       "",
++		Log:       foresightClip(res.Log, 400),
 +	}
 +	if metadata != nil {
 +		line.H = metadata.BlockHeight
@@ -489,10 +489,10 @@ index 5e9eadd..5d039f1 100644
  		logger.Warn("ignoring unknown top-level genesis field", "field", key)
  		return nil
 diff --git i/tm2/pkg/sdk/baseapp.go w/tm2/pkg/sdk/baseapp.go
-index c8f0514..c183765 100644
+index c8f0514..7ca6668 100644
 --- i/tm2/pkg/sdk/baseapp.go
 +++ w/tm2/pkg/sdk/baseapp.go
-@@ -95,6 +95,47 @@ type BaseApp struct {
+@@ -95,6 +95,63 @@ type BaseApp struct {
  
  	// application's version string
  	appVersion string
@@ -537,10 +537,26 @@ index c8f0514..c183765 100644
 +		return version
 +	}
 +	return app.fsHeightBase + (version - app.fsHeightBaseVersion)
++}
++
++// foresightVersionFor is the inverse: the committed version a chain height
++// maps to. Queries load a store version by height, and a chunked replay
++// commits once per chunk, so the two differ. Heights below the base (mainnet
++// history before the last chunk) have no stored version; clamping to 1 lets
++// such a query fail the same way a pruned node does.
++func (app *BaseApp) foresightVersionFor(height int64) int64 {
++	if app.fsHeightBase == 0 {
++		return height
++	}
++	v := app.fsHeightBaseVersion + (height - app.fsHeightBase)
++	if v < 1 {
++		return 1
++	}
++	return v
  }
  
  var _ abci.Application = (*BaseApp)(nil)
-@@ -184,7 +225,7 @@ func (app *BaseApp) LastCommitID() store.CommitID {
+@@ -184,7 +241,7 @@ func (app *BaseApp) LastCommitID() store.CommitID {
  
  // LastBlockHeight returns the last committed block height.
  func (app *BaseApp) LastBlockHeight() int64 {
@@ -549,7 +565,7 @@ index c8f0514..c183765 100644
  }
  
  // initializes the app from app.cms after loading.
-@@ -198,6 +239,15 @@ func (app *BaseApp) initFromMainStore() error {
+@@ -198,6 +255,15 @@ func (app *BaseApp) initFromMainStore() error {
  		return errors.New("baseapp expects MultiStore with 'main' Store")
  	}
  
@@ -565,7 +581,7 @@ index c8f0514..c183765 100644
  	// Load the consensus params from the main store. If the consensus params are
  	// nil, it will be saved later during InitChain.
  	//
-@@ -347,7 +397,7 @@ func (app *BaseApp) Info(req abci.RequestInfo) (res abci.ResponseInfo) {
+@@ -347,7 +413,7 @@ func (app *BaseApp) Info(req abci.RequestInfo) (res abci.ResponseInfo) {
  	lastCommitID := app.writtenCommitID()
  
  	res.Data = []byte(app.Name())
@@ -574,3 +590,18 @@ index c8f0514..c183765 100644
  	res.LastBlockAppHash = lastCommitID.Hash
  	return
  }
+diff --git i/tm2/pkg/sdk/helpers.go w/tm2/pkg/sdk/helpers.go
+index 0f77696..2fbed38 100644
+--- i/tm2/pkg/sdk/helpers.go
++++ w/tm2/pkg/sdk/helpers.go
+@@ -91,6 +91,10 @@ func (app *BaseApp) Simulate(txBytes []byte) (result Result) {
+ 	height := header.GetHeight()
+ 	if height < 1 {
+ 		height = app.writtenCommitID().Version
++	} else {
++		// foresight local patch: a chunked replay's committed version is not
++		// the chain height (see SetForesightHeightBase); map before loading.
++		height = app.foresightVersionFor(height)
+ 	}
+ 	if height < 1 {
+ 		// Nothing has been committed at all, so there is no snapshot to take:

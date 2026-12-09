@@ -108,8 +108,15 @@ def our_events(evs):
 
 
 def load_judge(path):
-    """Last line wins: a resumed chunk re-executes its txs and appends again."""
-    by_hash = {}
+    """Index by global replay position; last line wins.
+
+    The join is positional, not by hash: a re-serialized MsgAddPackage body does
+    not always reproduce mainnet's tx hash, but the export order is the chain
+    order. `off` is the number of txs before this chunk, so off+ix is the global
+    position; a resumed chunk re-executes its txs and appends again, and the
+    last line for a position is the completed run's.
+    """
+    by_pos = {}
     bad = 0
     with open(path) as f:
         for line in f:
@@ -120,20 +127,22 @@ def load_judge(path):
                 continue
             if not d.get("h"):
                 continue  # the chain's own genesis txs, not history
-            by_hash[d["hash"]] = d
-    return by_hash, bad
+            by_pos[int(d.get("off", 0)) + int(d["ix"])] = d
+    return by_pos, bad
 
 
 def load_truth(path):
-    by_hash = {}
+    """Mainnet's txs in chain order; position k is export line k for the range
+    the export covers, which make_replay.py checks against data/heights.jsonl."""
+    rows = []
     with open(path) as f:
         for line in f:
             try:
-                d = json.loads(line)
+                rows.append(json.loads(line))
             except ValueError:
                 continue
-            by_hash.setdefault(d["hash"], d)
-    return by_hash
+    rows.sort(key=lambda d: (d["h"], d["i"]))
+    return rows
 
 
 def pct(a, b):
@@ -151,9 +160,22 @@ def main():
 
     judge, bad_lines = load_judge(a.judge)
     truth = load_truth(a.truth)
-    joined = [(h, judge[h], truth[h]) for h in judge if h in truth]
-    joined.sort(key=lambda x: (x[2]["h"], x[2]["i"]))
-    missing = len(judge) - len(joined)
+    # Positional join, with the height cross-checked. A height mismatch would
+    # mean the export and the indexer disagree about order, which
+    # make_replay.py already rejects; count it rather than hide it.
+    joined = []
+    missing = 0
+    height_mismatch = 0
+    for pos in sorted(judge):
+        if pos >= len(truth) or pos < 0:
+            missing += 1
+            continue
+        t = truth[pos]
+        j = judge[pos]
+        if t["h"] != j["h"]:
+            height_mismatch += 1
+            continue
+        joined.append((str(pos), j, t))
 
     os.makedirs(a.outdir, exist_ok=True)
     results = open(os.path.join(a.outdir, "results.jsonl"), "w")
@@ -249,6 +271,7 @@ def main():
         "replayed_txs_in_judge_log": len(judge),
         "joined_with_mainnet": n,
         "not_found_in_truth": missing,
+        "height_mismatch_at_position": height_mismatch,
         "torn_judge_lines": bad_lines,
         "same_outcome": same_outcome,
         "same_outcome_pct": pct(same_outcome, n),
@@ -283,7 +306,8 @@ def main():
     with open(os.path.join(a.outdir, "summary.json"), "w") as f:
         json.dump(summary, f, indent=1, sort_keys=False)
 
-    print("joined %d (%d judge txs not in truth, %d torn lines)" % (n, missing, bad_lines))
+    print("joined %d (%d judge txs outside truth, %d height mismatches, %d torn lines)" % (
+        n, missing, height_mismatch, bad_lines))
     print("same outcome %d/%d (%.2f%%)" % (same_outcome, n, pct(same_outcome, n)))
     print("exact gas   %d/%d (%.2f%%), within 1%% %d (%.2f%%)" % (
         exact_gas, n, pct(exact_gas, n), gas_1pct, pct(gas_1pct, n)))

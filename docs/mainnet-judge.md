@@ -18,27 +18,57 @@ to `indexer.gno.land` and `rpc.gno.land`.
    the chain's own 96 genesis txs excluded (they are still in the genesis).
 2. **Truth.** `scripts/fetch_truth.py` asks the tx-indexer for every tx once
    and keeps the compact result `.cache/fork/truth.jsonl`: height, index,
-   hash, success, gas, error and the four event shapes. The join to our replay
-   is by tx hash (sha256 of the amino-encoded body), never by position.
+   success, gas, error and the four event shapes.
 3. **Replay.** A local patch to the gno build (scripts/gno-local.patch) adds two
    switches to the genesis replay: `FORESIGHT_REPLAY_FAILED=1` executes failed
    txs instead of skipping them, and `FORESIGHT_JUDGE_OUT` appends one JSON line
-   per tx (our outcome, gas, error, events, next to the source metadata). The
-   replay runs with `gas_replay_mode` unset — the real VM gas meter, not
-   `source` — and each tx's header height/time is the tx's own, as the hardfork
-   replay format already does.
+   per historical tx (our outcome, gas, error, events, next to the source
+   metadata). The replay runs with `gas_replay_mode` unset — the real VM gas
+   meter, not `source` — and each tx's header height/time is the tx's own, as
+   the hardfork replay format already does.
 4. **Resumability.** `scripts/replay-exact.sh` splits the history into 18
    chunks of 20k txs and runs `bin/fsreplay` once per chunk on the same data
    dir: chunk 0 does InitGenesis, later chunks skip it (`FORESIGHT_RESUME=1`)
    and commit once. A crash costs one chunk. `.cache/fork/exact/progress.tsv`
    lists the committed chunks; re-running the script continues after it.
-5. **Score.** `scripts/judge.py` dedupes the judge log by hash (a resumed chunk
+5. **Join.** By replay position, not by tx hash. A re-serialized
+   `MsgAddPackage` body does not always reproduce mainnet's hash (only 14 of
+   100 checked bodies at height 9,671 did), but the export order is the chain
+   order: `make_replay.py` already proves every body's height lies in its
+   export file's block range, and the indexer dump is ordered by (height,
+   index). Each judge line carries `off` (txs before this chunk) plus `ix`, so
+   `off+ix` is the global position; the height is cross-checked against the
+   indexer's row.
+6. **Score.** `scripts/judge.py` dedupes by position (a resumed chunk
    re-executes its txs), joins with the truth and computes same outcome, exact
    gas, same error class and same events per tx. Every joined tx counts.
 
+## What the replay cannot reproduce, by construction
+
+These are named before the score, not after, and they are *not* excluded from
+the numbers:
+
+- **Account sequences are not advanced.** The hardfork replay skips signature
+  verification, and with it the ante handler's sequence increment. A mainnet tx
+  that failed on a stale/future sequence is therefore not reproduced; the tx
+  executes and may pass.
+- **Signatures are not verified.** A tx that failed mainnet signature checks
+  can pass here.
+- **Storage deposit pricing and gas metering are v1.8.0's**, which may differ
+  from the binary that executed an old tx (this is what `gas_replay_mode=source`
+  exists to hide; we do not use it, because hiding it is the point of the judge).
+- **Commits happen per chunk, not per height.** State-dependent effects of
+  `EndBlock` between two mainnet heights (validator set changes, proposal
+  tallies updated by the end blocker) are applied on the next replayed height,
+  not at their exact height. The query store version is therefore not the chain
+  height; the node's reported height is mapped (see `SetForesightHeightBase` in
+  scripts/gno-local.patch), and historical queries by height are unavailable on
+  base-exact.
+
 ## Numbers
 
-Filled in by the run; `data/judge/summary.json` is the machine-readable copy.
+`data/judge/summary.json` is the machine-readable copy; `data/judge/results.jsonl`
+is one line per joined tx (gitignored). This table is filled by the run.
 
 | | |
 |---|---|
@@ -52,5 +82,6 @@ Filled in by the run; `data/judge/summary.json` is the machine-readable copy.
 
 ## Progress log
 
-- 2026-12-09: method fixed (chunked replay + judge log + hash join). Building
-  the 18 chunk genesis files, then the replay.
+- 2026-12-09 18:45: method fixed (chunked replay + judge log + positional
+  join). 18 chunk genesis files built; chunk 0 queued on the machine-wide
+  `.cache/fork/heavy.lock` (another agent held it for a long shadow run).
