@@ -54,6 +54,19 @@ func (c *Client) call(method string, params any, out any) error {
 
 // Query runs an abci_query and returns the data, or the VM error.
 func (c *Client) Query(path, data string) (string, error) {
+	return c.queryAt(path, data, 0)
+}
+
+// QueryAt is Query against the node's state at height. Nodes that keep
+// historical versions answer it; a node that pruned that height answers with
+// empty data rather than an error, so a caller cannot tell "the page renders
+// nothing" from "the state is gone" without probing a value it knows exists
+// (see shadow.HistoryAt).
+func (c *Client) QueryAt(path, data string, height int64) (string, error) {
+	return c.queryAt(path, data, height)
+}
+
+func (c *Client) queryAt(path, data string, height int64) (string, error) {
 	var r struct {
 		Response struct {
 			ResponseBase struct {
@@ -64,6 +77,9 @@ func (c *Client) Query(path, data string) (string, error) {
 		} `json:"response"`
 	}
 	params := map[string]any{"path": path, "data": base64.StdEncoding.EncodeToString([]byte(data))}
+	if height > 0 {
+		params["height"] = strconv.FormatInt(height, 10)
+	}
 	if err := c.call("abci_query", params, &r); err != nil {
 		return "", err
 	}
@@ -85,11 +101,21 @@ func (c *Client) Render(pkgPath, path string) (string, error) {
 	return c.Query("vm/qrender", pkgPath+":"+path)
 }
 
+// RenderAt is Render at a historical block height.
+func (c *Client) RenderAt(pkgPath, path string, height int64) (string, error) {
+	return c.QueryAt("vm/qrender", pkgPath+":"+path, height)
+}
+
 // Eval evaluates one expression in pkgPath's scope, read-only, and returns what
 // it prints. It is the same vm/qeval query gnoweb uses, and the way to read
 // state a realm does not render (a getter, or a package variable).
 func (c *Client) Eval(pkgPath, expr string) (string, error) {
 	return c.Query("vm/qeval", pkgPath+"."+expr)
+}
+
+// EvalAt is Eval at a historical block height.
+func (c *Client) EvalAt(pkgPath, expr string, height int64) (string, error) {
+	return c.QueryAt("vm/qeval", pkgPath+"."+expr, height)
 }
 
 // EvalType runs Eval and keeps only the concrete type the value prints at the
@@ -99,7 +125,24 @@ func (c *Client) Eval(pkgPath, expr string) (string, error) {
 // value, or anything without a trailing "} type", the trimmed output is
 // returned unchanged.
 func (c *Client) EvalType(pkgPath, expr string) (string, error) {
-	out, err := c.Eval(pkgPath, expr)
+	return c.evalTypeAt(pkgPath, expr, 0)
+}
+
+// EvalTypeAt is EvalType at a historical block height.
+func (c *Client) EvalTypeAt(pkgPath, expr string, height int64) (string, error) {
+	return c.evalTypeAt(pkgPath, expr, height)
+}
+
+func (c *Client) evalTypeAt(pkgPath, expr string, height int64) (string, error) {
+	var (
+		out string
+		err error
+	)
+	if height > 0 {
+		out, err = c.EvalAt(pkgPath, expr, height)
+	} else {
+		out, err = c.Eval(pkgPath, expr)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -126,14 +169,36 @@ func (c *Client) Param(key string) (string, error) {
 	return c.Query("params/"+key, "")
 }
 
+// ParamAt is Param at a historical block height.
+func (c *Client) ParamAt(key string, height int64) (string, error) {
+	return c.QueryAt("params/"+key, "", height)
+}
+
 // Params returns one "key = value" line per key, in the order given, with
 // "(unset)" where the chain has no value. That page is how a preview sees a
 // proposal like "halt the chain at block N", whose only effect is a parameter
 // no realm renders.
 func (c *Client) Params(keys []string) (string, error) {
+	return c.paramsAt(keys, 0)
+}
+
+// ParamsAt is Params at a historical block height.
+func (c *Client) ParamsAt(keys []string, height int64) (string, error) {
+	return c.paramsAt(keys, height)
+}
+
+func (c *Client) paramsAt(keys []string, height int64) (string, error) {
 	var b strings.Builder
 	for _, k := range keys {
-		v, err := c.Param(k)
+		var (
+			v   string
+			err error
+		)
+		if height > 0 {
+			v, err = c.ParamAt(k, height)
+		} else {
+			v, err = c.Param(k)
+		}
 		if err != nil {
 			return "", fmt.Errorf("param %s: %w", k, err)
 		}
@@ -154,6 +219,23 @@ func (c *Client) PackageLive(pkgPath string) bool {
 	return err == nil
 }
 
+// PackageLiveAt reports whether pkgPath exists at a historical block height.
+// It separates "not deployed yet" (false, nil) from a query that failed for
+// another reason, so a deploy claim can be scored instead of guessed.
+func (c *Client) PackageLiveAt(pkgPath string, height int64) (bool, error) {
+	out, err := c.QueryAt("vm/qfile", pkgPath, height)
+	if err != nil {
+		m := strings.ToLower(err.Error())
+		for _, s := range []string{"package not found", "unknown package", "does not exist"} {
+			if strings.Contains(m, s) {
+				return false, nil
+			}
+		}
+		return false, err
+	}
+	return out != "", nil
+}
+
 // coinRe reads one coin from the bank query's amino string ("5ugnot",
 // "3/gno.land/r/x:gold"). The denom class mirrors std's reDnmString: a leading
 // slash is legal for a realm-issued denom, and dropping it would merge two
@@ -166,6 +248,27 @@ func (c *Client) Balances(addr string) (map[string]int64, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseBalances(raw)
+}
+
+// BalancesAt is Balances at a historical block height. A node that no longer
+// keeps that height answers with binary garbage instead of an error, so the
+// reply is parsed strictly: anything that is not the quoted coin list the bank
+// module returns is reported as unreadable historical state, never as a
+// balance of zero (which would look like a real change).
+func (c *Client) BalancesAt(addr string, height int64) (map[string]int64, error) {
+	raw, err := c.QueryAt("bank/balances/"+addr, "", height)
+	if err != nil {
+		return nil, err
+	}
+	var s string
+	if json.Unmarshal([]byte(raw), &s) != nil {
+		return nil, fmt.Errorf("balance %s at height %d: reply is not a coin list (historical state not kept?)", addr, height)
+	}
+	return parseBalances(raw)
+}
+
+func parseBalances(raw string) (map[string]int64, error) {
 	var s string
 	if json.Unmarshal([]byte(raw), &s) != nil {
 		s = raw
@@ -380,13 +483,26 @@ func errorLine(s string) string {
 // Validators returns the consensus validator set as "address power" lines,
 // sorted, so it can be diffed like a page.
 func (c *Client) Validators() (string, error) {
+	return c.validatorsAt(0)
+}
+
+// ValidatorsAt is Validators at a historical block height.
+func (c *Client) ValidatorsAt(height int64) (string, error) {
+	return c.validatorsAt(height)
+}
+
+func (c *Client) validatorsAt(height int64) (string, error) {
 	var r struct {
 		Validators []struct {
 			Address string `json:"address"`
 			Power   string `json:"voting_power"`
 		} `json:"validators"`
 	}
-	if err := c.call("validators", map[string]any{}, &r); err != nil {
+	params := map[string]any{}
+	if height > 0 {
+		params["height"] = strconv.FormatInt(height, 10)
+	}
+	if err := c.call("validators", params, &r); err != nil {
 		return "", err
 	}
 	lines := make([]string, 0, len(r.Validators))

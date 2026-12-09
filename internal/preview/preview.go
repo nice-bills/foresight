@@ -58,13 +58,24 @@ const ValidatorsKey = touch.ValidatorsKey
 // other failure fails the snapshot: an error string recorded as page text would
 // be diffed as a change and invent findings.
 func Snapshot(c *rpc.Client, pages, addrs []string) (report.Snapshot, error) {
-	h, _, err := c.Height()
-	if err != nil {
-		return report.Snapshot{}, err
+	return SnapshotAt(c, pages, addrs, 0)
+}
+
+// SnapshotAt is Snapshot at a historical block height (0 means the head). It is
+// how shadow mode takes the same "before" and "after" pictures a preview takes,
+// but on mainnet's own state.
+func SnapshotAt(c *rpc.Client, pages, addrs []string, height int64) (report.Snapshot, error) {
+	h := height
+	if h <= 0 {
+		var err error
+		h, _, err = c.Height()
+		if err != nil {
+			return report.Snapshot{}, err
+		}
 	}
 	s := report.Snapshot{Height: h, Pages: map[string]string{}, Balances: map[string]map[string]int64{}}
 	for _, key := range pages {
-		page, missing, err := snapshotPage(c, key)
+		page, missing, err := PageAt(c, key, h)
 		if err != nil {
 			return s, fmt.Errorf("%s: %w", key, err)
 		}
@@ -76,13 +87,28 @@ func Snapshot(c *rpc.Client, pages, addrs []string) (report.Snapshot, error) {
 		s.Pages[key] = page
 	}
 	for _, a := range addrs {
-		b, err := c.Balances(a)
+		var (
+			b   map[string]int64
+			err error
+		)
+		if height > 0 {
+			b, err = c.BalancesAt(a, h)
+		} else {
+			b, err = c.Balances(a)
+		}
 		if err != nil {
 			return s, fmt.Errorf("balance %s: %w", a, err)
 		}
 		s.Balances[a] = b
 	}
 	return s, nil
+}
+
+// PageAt resolves one page key at a block height, the same way a preview
+// resolves it: a realm render, or the state query behind a pseudo-page. A
+// missing realm is (empty, true, nil) — not an error.
+func PageAt(c *rpc.Client, key string, height int64) (page string, missing bool, err error) {
+	return snapshotPage(c, key, height)
 }
 
 // RecordPackages marks which of pkgs exist on the chain, so a deploy that
@@ -100,10 +126,10 @@ func RecordPackages(s *report.Snapshot, c *rpc.Client, pkgs []string) {
 // as missing, which is not an error. A pseudo-page has no "missing" state: any
 // failure (including one that says "not found") fails the snapshot, because an
 // empty params or authority list would diff as a real change.
-func snapshotPage(c *rpc.Client, key string) (page string, missing bool, err error) {
+func snapshotPage(c *rpc.Client, key string, height int64) (page string, missing bool, err error) {
 	pseudo := isPseudoPage(key)
 	for attempt := 0; attempt < 2; attempt++ {
-		page, err = queryPage(c, key)
+		page, err = queryPage(c, key, height)
 		if err == nil {
 			return page, false, nil
 		}
@@ -125,19 +151,31 @@ func isPseudoPage(key string) bool {
 }
 
 // queryPage reads one page key, resolving the pseudo-pages that hold state no
-// realm renders.
-func queryPage(c *rpc.Client, key string) (string, error) {
+// realm renders. Height 0 means the node's head.
+func queryPage(c *rpc.Client, key string, height int64) (string, error) {
+	at := func(fn func() (string, error), fnAt func() (string, error)) (string, error) {
+		if height > 0 {
+			return fnAt()
+		}
+		return fn()
+	}
 	switch key {
 	case touch.ValidatorsKey:
-		return c.Validators()
+		return at(c.Validators, func() (string, error) { return c.ValidatorsAt(height) })
 	case touch.ParamsKey:
-		return c.Params(touch.ParamKeys)
+		return at(func() (string, error) { return c.Params(touch.ParamKeys) },
+			func() (string, error) { return c.ParamsAt(touch.ParamKeys, height) })
 	case touch.GovDAOAllowedKey:
-		return c.Eval(daoPkgPath, "AllowedDAOs()")
+		return at(func() (string, error) { return c.Eval(daoPkgPath, "AllowedDAOs()") },
+			func() (string, error) { return c.EvalAt(daoPkgPath, "AllowedDAOs()", height) })
 	case touch.GovDAOImplKey:
-		return c.EvalType(daoPkgPath, "dao")
+		return at(func() (string, error) { return c.EvalType(daoPkgPath, "dao") },
+			func() (string, error) { return c.EvalTypeAt(daoPkgPath, "dao", height) })
 	}
 	pkg, path, _ := strings.Cut(key, ":")
+	if height > 0 {
+		return c.RenderAt(pkg, path, height)
+	}
 	return c.Render(pkg, path)
 }
 

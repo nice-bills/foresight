@@ -32,6 +32,13 @@ var renderHeightLine = regexp.MustCompile(`(?m)^## Valset at height \d+$`)
 // characters wide, so a note keeps the media type and drops the bytes.
 var inlineImage = regexp.MustCompile(`data:([a-z]+/[a-z0-9.+-]+);base64,[A-Za-z0-9+/=]+`)
 
+// NormalizePage is normalizePage for callers outside the package: it is how a
+// mainnet page at two heights is compared without the render-height line
+// becoming a fake change. See normalizePage for what it strips.
+func NormalizePage(s string, snapshotHeight int64) string {
+	return normalizePage(s, snapshotHeight)
+}
+
 // normalizePage removes parts of a rendered page that differ between two
 // snapshots without telling the reader anything: the block height the page was
 // rendered at (only when it is this snapshot's own height) and inline image
