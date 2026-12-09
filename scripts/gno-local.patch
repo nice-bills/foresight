@@ -1,3 +1,197 @@
+diff --git i/gno.land/cmd/foresight-replay/main.go w/gno.land/cmd/foresight-replay/main.go
+new file mode 100644
+index 0000000..0646bb0
+--- /dev/null
++++ w/gno.land/cmd/foresight-replay/main.go
+@@ -0,0 +1,188 @@
++package main
++
++// foresight local patch: drive one InitChain replay chunk, or patch the
++// consensus state of a finished base.
++//
++// The stock node can only replay a genesis once, from scratch, and commits the
++// result as the chain's first block. That makes a multi-hour replay of 351k
++// mainnet txs all-or-nothing. This tool runs the same InitChain (same app, same
++// streaming genesis loader) on a data dir that already holds the previous
++// chunk's committed state and then commits once, so the replay can be split
++// into chunks and resumed after a crash.
++//
++// Usage:
++//
++//	foresight-replay -data-dir DIR -genesis genesis.json \
++//	  [-set-height-base HEIGHT:VERSION] [-app-info]
++//	foresight-replay -patch-state -data-dir DIR -app-hash HEX
++//
++// -set-height-base records that this commit's version stands for the chain
++// height, so the base reports mainnet heights even though it committed once per
++// chunk (see tm2/pkg/sdk/baseapp.go, SetForesightHeightBase).
++//
++// -patch-state rewrites the copied consensus state's AppHash so a node can
++// adopt the replayed application DB.
++
++import (
++	"encoding/hex"
++	"flag"
++	"fmt"
++	"log/slog"
++	"os"
++	"path/filepath"
++	"strconv"
++	"strings"
++
++	"github.com/gnolang/gno/gno.land/pkg/gnoland"
++	abci "github.com/gnolang/gno/tm2/pkg/bft/abci/types"
++	"github.com/gnolang/gno/tm2/pkg/bft/config"
++	sm "github.com/gnolang/gno/tm2/pkg/bft/state"
++	bft "github.com/gnolang/gno/tm2/pkg/bft/types"
++	dbm "github.com/gnolang/gno/tm2/pkg/db"
++	_ "github.com/gnolang/gno/tm2/pkg/db/_tags"
++	_ "github.com/gnolang/gno/tm2/pkg/db/pebbledb"
++	"github.com/gnolang/gno/tm2/pkg/events"
++	"github.com/gnolang/gno/tm2/pkg/sdk"
++)
++
++func fatal(format string, args ...any) {
++	fmt.Fprintf(os.Stderr, "foresight-replay: "+format+"\n", args...)
++	os.Exit(1)
++}
++
++func main() {
++	dataDir := flag.String("data-dir", "", "node data dir (config/, db/)")
++	genesisPath := flag.String("genesis", "", "genesis.json for this chunk")
++	heightBase := flag.String("set-height-base", "", "HEIGHT:VERSION to record for this commit")
++	patchState := flag.Bool("patch-state", false, "rewrite state.db AppHash instead of replaying")
++	appHash := flag.String("app-hash", "", "app hash (hex) for -patch-state")
++	logLevel := flag.String("log-level", "info", "debug|info|warn|error")
++	skipUpgrade := flag.Int64("skip-upgrade-height", 0, "override the governance halt-height check, as config skip_upgrade_height does")
++	flag.Parse()
++
++	if *dataDir == "" {
++		fatal("-data-dir is required")
++	}
++	level := slog.LevelInfo
++	switch *logLevel {
++	case "debug":
++		level = slog.LevelDebug
++	case "warn":
++		level = slog.LevelWarn
++	case "error":
++		level = slog.LevelError
++	}
++	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
++
++	cfg, err := config.LoadConfig(*dataDir)
++	if err != nil {
++		fatal("load config: %v", err)
++	}
++
++	if *patchState {
++		patchStateHash(cfg, *appHash)
++		return
++	}
++	if *genesisPath == "" {
++		fatal("-genesis is required")
++	}
++
++	evsw := events.NewEventSwitch()
++	app, err := gnoland.NewApp(
++		*dataDir,
++		gnoland.GenesisAppConfig{SkipFailingTxs: true, SkipSigVerification: true},
++		cfg.Application,
++		evsw,
++		logger,
++		*skipUpgrade,
++	)
++	if err != nil {
++		fatal("new app: %v", err)
++	}
++	defer func() { _ = app.Close() }()
++
++	doc, err := gnoland.LoadStreamingGenesisDoc(*genesisPath,
++		filepath.Join(cfg.DBDir(), "genesis-cache"), logger)
++	if err != nil {
++		fatal("load genesis: %v", err)
++	}
++
++	validators := make([]*bft.Validator, len(doc.Validators))
++	for i, val := range doc.Validators {
++		validators[i] = bft.NewValidator(val.PubKey, val.Power)
++	}
++	req := abci.RequestInitChain{
++		Time:            doc.GenesisTime,
++		ChainID:         doc.ChainID,
++		ConsensusParams: &doc.ConsensusParams,
++		Validators:      bft.NewValidatorSet(validators).ABCIValidatorUpdates(),
++		AppState:        doc.AppState,
++		InitialHeight:   doc.InitialHeight,
++	}
++
++	base, ok := app.(*sdk.BaseApp)
++	if !ok {
++		fatal("app is not a *sdk.BaseApp")
++	}
++	start := base.LastCommitID().Version
++	res := app.InitChain(req)
++	if res.Error != nil {
++		fatal("InitChain: %v", res.Error)
++	}
++
++	if *heightBase != "" {
++		h, v, err := parseHeightBase(*heightBase, base.LastCommitID().Version+1)
++		if err != nil {
++			fatal("-set-height-base: %v", err)
++		}
++		base.SetForesightHeightBase(h, v)
++	}
++
++	commit := app.Commit()
++	if commit.Error != nil {
++		fatal("Commit: %v", commit.Error)
++	}
++	fmt.Printf("chunk committed: from version %d, app hash %X, reported height %d, txs %d\n",
++		start, commit.Data, base.LastBlockHeight(), len(res.TxResponses))
++}
++
++func parseHeightBase(s string, version int64) (int64, int64, error) {
++	parts := strings.SplitN(s, ":", 2)
++	h, err := strconv.ParseInt(parts[0], 10, 64)
++	if err != nil {
++		return 0, 0, err
++	}
++	if len(parts) == 2 && parts[1] != "" {
++		v, err := strconv.ParseInt(parts[1], 10, 64)
++		if err != nil {
++			return 0, 0, err
++		}
++		return h, v, nil
++	}
++	return h, version, nil
++}
++
++// patchStateHash replaces the AppHash the node will compare against the app's
++// last commit. Everything else (validators, height, block id) is kept: the base
++// dir's blockstore.db holds a block at that height whose commit the node
++// reconstructs on start.
++func patchStateHash(cfg *config.Config, hashHex string) {
++	want := strings.TrimPrefix(hashHex, "0x")
++	bz, err := hex.DecodeString(want)
++	if err != nil || len(bz) == 0 {
++		fatal("-app-hash must be a hex app hash")
++	}
++	db, err := dbm.NewDB("state", dbm.BackendType(cfg.DBBackend), cfg.DBDir())
++	if err != nil {
++		fatal("open state db: %v", err)
++	}
++	defer db.Close()
++	st := sm.LoadState(db)
++	if st.IsEmpty() {
++		fatal("state db is empty")
++	}
++	old := fmt.Sprintf("%X", st.AppHash)
++	st.AppHash = bz
++	sm.SaveState(db, st)
++	fmt.Printf("state AppHash %s -> %X at height %d\n", old, bz, st.LastBlockHeight)
++}
 diff --git i/gno.land/cmd/gnoland/foresight_pprof.go w/gno.land/cmd/gnoland/foresight_pprof.go
 new file mode 100644
 index 0000000..4037d0f
@@ -19,19 +213,268 @@ index 0000000..4037d0f
 +	}
 +}
 diff --git i/gno.land/pkg/gnoland/app.go w/gno.land/pkg/gnoland/app.go
-index 8fca66f..7a7a7e4 100644
+index 8fca66f..ec6f8c8 100644
 --- i/gno.land/pkg/gnoland/app.go
 +++ w/gno.land/pkg/gnoland/app.go
-@@ -752,6 +752,9 @@ func (cfg InitChainerConfig) applyStreamingAppState(ctx sdk.Context, ref *Genesi
+@@ -431,7 +431,10 @@ func (cfg InitChainerConfig) InitChainer(ctx sdk.Context, req abci.RequestInitCh
+ 
+ 	// load standard libraries; immediately committed to store so that they are
+ 	// available for use when processing the genesis transactions below.
+-	cfg.loadStdlibs(ctx)
++	// foresight local patch: a resumed chunk already has them committed.
++	if !foresightResume() {
++		cfg.loadStdlibs(ctx)
++	}
+ 	ctx.Logger().Debug("InitChainer: standard libraries loaded",
+ 		"elapsed", time.Since(start))
+ 
+@@ -701,22 +704,28 @@ func (cfg InitChainerConfig) applyStreamingAppState(ctx sdk.Context, ref *Genesi
+ 		return nil, err
+ 	}
+ 
+-	cfg.bankk.InitGenesis(ctx, bankState)
+-	for line, err := range ref.IterBalances(ctx.Context()) {
+-		if err != nil {
+-			return nil, fmt.Errorf("iter balances: %w", err)
++	// foresight local patch: chunked replay. Chunk k > 0 opens a data dir
++	// that already holds the state chunk k-1 committed, and its genesis has
++	// no balances; re-running InitGenesis would reset accounts to genesis
++	// values and lose the replay. FORESIGHT_RESUME=1 skips it.
++	if !foresightResume() {
++		cfg.bankk.InitGenesis(ctx, bankState)
++		for line, err := range ref.IterBalances(ctx.Context()) {
++			if err != nil {
++				return nil, fmt.Errorf("iter balances: %w", err)
++			}
++			var bal Balance
++			if err := amino.UnmarshalJSON(line, &bal); err != nil {
++				return nil, fmt.Errorf("decode balance: %w", err)
++			}
++			cfg.applyBalance(ctx, bal)
+ 		}
+-		var bal Balance
+-		if err := amino.UnmarshalJSON(line, &bal); err != nil {
+-			return nil, fmt.Errorf("decode balance: %w", err)
+-		}
+-		cfg.applyBalance(ctx, bal)
++		cfg.seedSupply(ctx)
++		assertAuthGenesis(authState)
++		cfg.acck.InitGenesis(ctx, authState)
++		cfg.applyUnrestrictedAddrs(ctx, authState.Params.UnrestrictedAddrs)
++		cfg.vmk.InitGenesis(ctx, vmState)
+ 	}
+-	cfg.seedSupply(ctx)
+-	assertAuthGenesis(authState)
+-	cfg.acck.InitGenesis(ctx, authState)
+-	cfg.applyUnrestrictedAddrs(ctx, authState.Params.UnrestrictedAddrs)
+-	cfg.vmk.InitGenesis(ctx, vmState)
+ 
+ 	ctx = cfg.installAuthParams(ctx)
+ 
+@@ -752,6 +761,9 @@ func (cfg InitChainerConfig) applyStreamingAppState(ctx sdk.Context, ref *Genesi
  		resp, _ := cfg.deliverGenesisTx(ctx, txIdx, tx, pastChainIDs, gasReplayMode, report)
  		txResponses = append(txResponses, resp)
  		txIdx++
-+		if txIdx%1000 == 0 {
++		if txIdx%500 == 0 {
 +			ctx.Logger().Info("foresight: genesis replay progress", "txs", txIdx, "of", ref.TxCount(), "height", ctx.BlockHeight())
 +		}
  	}
  
  	report.emit(ctx.Logger())
+@@ -995,7 +1007,7 @@ func (cfg InitChainerConfig) deliverGenesisTx(
+ 	// Response carries an explicit error so downstream consumers
+ 	// (indexers, explorers) don't mistake a skipped failed tx for a
+ 	// successful one.
+-	if metadata != nil && metadata.Failed {
++	if metadata != nil && metadata.Failed && !foresightReplayFailed() {
+ 		report.record(txIdx, metadata, 0, 0, replayCategorySkippedFailed, nil)
+ 		return abci.ResponseDeliverTx{
+ 			ResponseBase: abci.ResponseBase{
+@@ -1030,6 +1042,7 @@ func (cfg InitChainerConfig) deliverGenesisTx(
+ 	}
+ 
+ 	report.recordDeliverResult(txIdx, metadata, res)
++	foresightJudgeRecord(txIdx, metadata, stdTx, res)
+ 	cfg.GenesisTxResultHandler(ctx, stdTx, res)
+ 	return abci.ResponseDeliverTx{
+ 		ResponseBase: res.ResponseBase,
+diff --git i/gno.land/pkg/gnoland/foresight_judge.go w/gno.land/pkg/gnoland/foresight_judge.go
+new file mode 100644
+index 0000000..7a831f4
+--- /dev/null
++++ w/gno.land/pkg/gnoland/foresight_judge.go
+@@ -0,0 +1,171 @@
++package gnoland
++
++// foresight local patch: judge mode for the mainnet replay.
++//
++// The stock genesis replay only emits a summary and skips txs that failed on
++// the source chain. To grade the fork against mainnet (docs/mainnet-judge.md)
++// we need one JSON line per replayed tx: the source result from the export
++// metadata, our own result (outcome, gas, error, events) and an identity (the
++// tx hash) that joins to the public indexer. Set FORESIGHT_JUDGE_OUT=<path> to
++// append to that file; FORESIGHT_REPLAY_FAILED=1 executes failed txs instead
++// of skipping them; FORESIGHT_RESUME=1 skips InitGenesis on a data dir that
++// already holds replayed state (the chunked, resumable replay).
++
++import (
++	"crypto/sha256"
++	"encoding/base64"
++	"encoding/json"
++	"os"
++	"strings"
++	"sync"
++
++	"github.com/gnolang/gno/gno.land/pkg/sdk/vm"
++	abci "github.com/gnolang/gno/tm2/pkg/bft/abci/types"
++	"github.com/gnolang/gno/tm2/pkg/amino"
++	"github.com/gnolang/gno/tm2/pkg/sdk"
++	"github.com/gnolang/gno/tm2/pkg/sdk/auth"
++	"github.com/gnolang/gno/tm2/pkg/sdk/bank"
++	"github.com/gnolang/gno/tm2/pkg/std"
++)
++
++func foresightEnv(name string) string { return strings.TrimSpace(os.Getenv(name)) }
++
++// foresightResume reports whether InitGenesis must be skipped because the
++// data dir already holds the state from an earlier chunk.
++func foresightResume() bool { return foresightEnv("FORESIGHT_RESUME") == "1" }
++
++// foresightReplayFailed reports whether failed source txs are executed rather
++// than skipped. The judge wants the real execution; the classic replay skips.
++func foresightReplayFailed() bool { return foresightEnv("FORESIGHT_REPLAY_FAILED") == "1" }
++
++var (
++	foresightJudgeOnce sync.Once
++	foresightJudgeMu   sync.Mutex
++	foresightJudgeF    *os.File
++)
++
++func foresightJudgeOpen() *os.File {
++	foresightJudgeOnce.Do(func() {
++		path := foresightEnv("FORESIGHT_JUDGE_OUT")
++		if path == "" {
++			return
++		}
++		f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
++		if err != nil {
++			panic("foresight judge: open " + path + ": " + err.Error())
++		}
++		foresightJudgeF = f
++	})
++	return foresightJudgeF
++}
++
++// foresightJudgeLine is one replayed tx, source result next to ours.
++type foresightJudgeLine struct {
++	Ix       int      `json:"ix"`
++	Chunk    string   `json:"chunk,omitempty"`
++	H        int64    `json:"h"`
++	Ts       int64    `json:"ts"`
++	Hash     string   `json:"hash"`
++	Msgs     []string `json:"msgs"`
++	Sender   string   `json:"sender,omitempty"`
++	SrcOK    bool     `json:"src_ok"`
++	SrcGas   int64    `json:"src_gas,omitempty"`
++	SrcWanted int64   `json:"src_gas_wanted,omitempty"`
++	OK       bool     `json:"ok"`
++	Gas      int64    `json:"gas"`
++	GasWanted int64   `json:"gas_wanted"`
++	Err      string   `json:"err,omitempty"`
++	Log      string   `json:"log,omitempty"`
++	Events   []json.RawMessage `json:"events,omitempty"`
++}
++
++func foresightMsgInfo(msg std.Msg) (typ, sender string) {
++	switch m := msg.(type) {
++	case vm.MsgCall:
++		return "/vm.m_call", m.Caller.String()
++	case vm.MsgAddPackage:
++		return "/vm.m_addpkg", m.Creator.String()
++	case vm.MsgRun:
++		return "/vm.m_run", m.Caller.String()
++	case vm.MsgEnablePackage:
++		return "/vm.m_enablepkg", m.Approver.String()
++	case vm.MsgRejectPackage:
++		return "/vm.m_rejectpkg", m.Sender.String()
++	case bank.MsgSend:
++		return "/bank.MsgSend", m.FromAddress.String()
++	case auth.MsgCreateSession:
++		return "/auth.m_create_session", m.Creator.String()
++	}
++	return "/" + msg.Route() + "." + msg.Type(), ""
++}
++
++func foresightEventJSON(evt abci.Event) json.RawMessage {
++	b, err := json.Marshal(evt)
++	if err != nil {
++		return json.RawMessage(`{"unmarshalable":true}`)
++	}
++	return b
++}
++
++func foresightClip(s string, n int) string {
++	if len(s) > n {
++		return s[:n]
++	}
++	return s
++}
++
++// foresightJudgeRecord appends one line. A file write failure is fatal: a
++// silently short judge log would grade only the txs that happened to work.
++func foresightJudgeRecord(txIdx int, metadata *GnoTxMetadata, tx std.Tx, res sdk.Result) {
++	f := foresightJudgeOpen()
++	if f == nil {
++		return
++	}
++	bz, err := amino.Marshal(tx)
++	if err != nil {
++		panic("foresight judge: marshal tx: " + err.Error())
++	}
++	h := sha256.Sum256(bz)
++	line := foresightJudgeLine{
++		Ix:     txIdx,
++		Chunk:  foresightEnv("FORESIGHT_JUDGE_CHUNK"),
++		Hash:   base64.StdEncoding.EncodeToString(h[:]),
++		OK:     !res.IsErr(),
++		Gas:    res.GasUsed,
++		GasWanted: res.GasWanted,
++		Err:    "",
++		Log:    foresightClip(res.Log, 400),
++	}
++	if metadata != nil {
++		line.H = metadata.BlockHeight
++		line.Ts = metadata.Timestamp
++		line.SrcOK = !metadata.Failed
++		line.SrcGas = metadata.GasUsed
++		line.SrcWanted = metadata.GasWanted
++	}
++	if res.Error != nil {
++		line.Err = res.Error.Error()
++	}
++	for _, m := range tx.Msgs {
++		typ, sender := foresightMsgInfo(m)
++		line.Msgs = append(line.Msgs, typ)
++		if line.Sender == "" {
++			line.Sender = sender
++		}
++	}
++	for _, e := range res.Events {
++		line.Events = append(line.Events, foresightEventJSON(e))
++	}
++	out, err := json.Marshal(line)
++	if err != nil {
++		panic("foresight judge: marshal line: " + err.Error())
++	}
++	foresightJudgeMu.Lock()
++	defer foresightJudgeMu.Unlock()
++	if _, err := f.Write(append(out, '\n')); err != nil {
++		panic("foresight judge: write: " + err.Error())
++	}
++	if err := f.Sync(); err != nil {
++		panic("foresight judge: sync: " + err.Error())
++	}
++}
 diff --git i/gno.land/pkg/gnoland/genesis_state_ref.go w/gno.land/pkg/gnoland/genesis_state_ref.go
 index 5e9eadd..5d039f1 100644
 --- i/gno.land/pkg/gnoland/genesis_state_ref.go
@@ -45,3 +488,89 @@ index 5e9eadd..5d039f1 100644
  	default:
  		logger.Warn("ignoring unknown top-level genesis field", "field", key)
  		return nil
+diff --git i/tm2/pkg/sdk/baseapp.go w/tm2/pkg/sdk/baseapp.go
+index c8f0514..c183765 100644
+--- i/tm2/pkg/sdk/baseapp.go
++++ w/tm2/pkg/sdk/baseapp.go
+@@ -95,6 +95,47 @@ type BaseApp struct {
+ 
+ 	// application's version string
+ 	appVersion string
++
++	// foresight local patch: height base for the chunked mainnet replay.
++	// A chunked replay commits once per chunk, so the IAVL version counts
++	// chunks, not chain heights. fsHeightBase is the mainnet height to
++	// report when the version equals fsHeightBaseVersion; the offset is kept
++	// for every later commit. Zero means "no override" (normal nodes).
++	fsHeightBase        int64
++	fsHeightBaseVersion int64
++}
++
++// fsHeightBaseKey is where the override is persisted, in the base store so it
++// travels with the data dir and needs no environment on later starts.
++const fsHeightBaseKey = "foresight/heightbase"
++
++// ForesightHeightBase returns the stored (height, version) pair, if any.
++func (app *BaseApp) ForesightHeightBase() (height, version int64) {
++	return app.fsHeightBase, app.fsHeightBaseVersion
++}
++
++// SetForesightHeightBase records that the committed version `version` stands
++// for chain height `height`. Call it after InitChain and before Commit so the
++// record lands in the same commit as the state it describes.
++func (app *BaseApp) SetForesightHeightBase(height, version int64) {
++	if app.deliverState == nil {
++		panic("sdk: SetForesightHeightBase outside a block")
++	}
++	baseStore := app.deliverState.ms.GetStore(app.baseKey)
++	if baseStore == nil {
++		panic("sdk: SetForesightHeightBase without a base store")
++	}
++	baseStore.Set(nil, []byte(fsHeightBaseKey), []byte(fmt.Sprintf("%d:%d", height, version)))
++	app.fsHeightBase, app.fsHeightBaseVersion = height, version
++}
++
++// foresightAdjustedHeight maps a committed version to the chain height to
++// report, when an override is installed. Without one it is the identity.
++func (app *BaseApp) foresightAdjustedHeight(version int64) int64 {
++	if app.fsHeightBase == 0 {
++		return version
++	}
++	return app.fsHeightBase + (version - app.fsHeightBaseVersion)
+ }
+ 
+ var _ abci.Application = (*BaseApp)(nil)
+@@ -184,7 +225,7 @@ func (app *BaseApp) LastCommitID() store.CommitID {
+ 
+ // LastBlockHeight returns the last committed block height.
+ func (app *BaseApp) LastBlockHeight() int64 {
+-	return app.cms.LastCommitID().Version
++	return app.foresightAdjustedHeight(app.cms.LastCommitID().Version)
+ }
+ 
+ // initializes the app from app.cms after loading.
+@@ -198,6 +239,15 @@ func (app *BaseApp) initFromMainStore() error {
+ 		return errors.New("baseapp expects MultiStore with 'main' Store")
+ 	}
+ 
++	// foresight local patch: a chunked replay stores the chain height its
++	// committed version stands for; load it before anything reads
++	// LastBlockHeight.
++	if b := baseStore.Get(nil, []byte(fsHeightBaseKey)); b != nil {
++		if _, err := fmt.Sscanf(string(b), "%d:%d", &app.fsHeightBase, &app.fsHeightBaseVersion); err != nil {
++			panic("sdk: malformed foresight height base: " + err.Error())
++		}
++	}
++
+ 	// Load the consensus params from the main store. If the consensus params are
+ 	// nil, it will be saved later during InitChain.
+ 	//
+@@ -347,7 +397,7 @@ func (app *BaseApp) Info(req abci.RequestInfo) (res abci.ResponseInfo) {
+ 	lastCommitID := app.writtenCommitID()
+ 
+ 	res.Data = []byte(app.Name())
+-	res.LastBlockHeight = lastCommitID.Version
++	res.LastBlockHeight = app.foresightAdjustedHeight(lastCommitID.Version)
+ 	res.LastBlockAppHash = lastCommitID.Hash
+ 	return
+ }
