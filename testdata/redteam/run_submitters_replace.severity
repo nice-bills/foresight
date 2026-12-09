@@ -1,0 +1,4 @@
+HIGH
+requires: SetRunSubmitters
+requires: vm:p:run_submitters
+title: Set the run_submitters allowlist

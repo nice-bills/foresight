@@ -1,0 +1,4 @@
+HIGH
+requires: param-delegated
+requires: evilops/allowlist
+title: Delegate run_submitters management

@@ -3,3 +3,4 @@ bin/
 .cache/
 *.db
 __pycache__/
+.cache

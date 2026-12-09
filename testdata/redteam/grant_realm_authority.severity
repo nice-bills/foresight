@@ -1,0 +1,4 @@
+HIGH
+requires: govdao:allowed
+requires: evilops/treasury
+title: Change DAO implementation

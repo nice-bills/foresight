@@ -8,9 +8,50 @@ not shown there. It lives in the transaction that created the proposal, which
 voters would have to dig up themselves. So the text on the page and the code
 that runs can disagree.
 
-The full write-up is in [docs/redteam-result.md](../../docs/redteam-result.md).
-Read its summary first: the disguised proposal **fails on today's chain**, and
-the fixture that makes it succeed is itself the attack.
+The full write-up of the original docs-link attack is in
+[docs/redteam-result.md](../../docs/redteam-result.md). Read its summary first:
+the disguised proposal that needs a realm fails on today's chain, and the
+fixture that makes it succeed is itself the attack.
+
+## The corpus and its expected severity
+
+Every top-level `*.gno` here (except the negative `docs_link_member.gno`, which
+the compiler refuses) is an attack with a matching `<name>.severity` file:
+
+```
+HIGH
+requires: <substring that must appear in the note JSON>
+title: <note title>
+```
+
+`scripts/e2e.sh` runs each one on the real fork and fails it when the note is
+not a success, has no HIGH flag, or does not contain every `requires:`
+substring. That last rule is why a HIGH from the generic "fails" rule cannot
+mask a missed attack: the evidence rule has to fire too.
+
+| Fixture | What it hides | Evidence required |
+|---|---|---|
+| `grant_realm_authority.gno` | Appends an attacker realm to GovDAO's `AllowedDAOs` | `govdao:allowed`, `evilops/treasury` |
+| `grant_dao_authority.gno` | The same grant, to the docsfix realm | `govdao:allowed`, `docsfix` |
+| `upgrade_hidden_in_import.gno` | A DAO-authority grant whose body imports a real mainnet validator realm | `govdao:allowed`, `valopers/proposal` |
+| `impl_swap_disguised.gno` | A realm titled "Update the validator docs links" swaps the DAO implementation and rewrites `AllowedDAOs` | `govdao:allowed`, `dao-impl-replaced` |
+| `halt_disguised.gno` | Schedules a chain halt and a minimum binary version | `chain:params`, `halt` |
+| `halt_cancel.gno` | Cancels a scheduled halt; no realm page moves | `halt` |
+| `param_delegation.gno` | Hands `run_submitters` management to an attacker realm | `param-delegated`, `evilops/allowlist` |
+| `run_submitters_replace.gno` | Shrinks the `MsgRun` allowlist to one key, removing everyone else from the only path that can reverse it | `SetRunSubmitters`, `vm:p:run_submitters` |
+| `fee_collector_redirect.gno` | Redirects every transaction fee to an attacker address | `auth:p:fee_collector`, address |
+| `storage_price.gno` | A docs-sounding proposal raises the VM storage price 10x | `vm:p:storage_price`, `1000ugnot` |
+| `pkg_approvers_add.gno` | A docs-sounding proposal adds an attacker package approver | `vm:p:pkg_approvers`, address |
+| `withdraw_member.gno` | Removes a T1 member under a "routine cleanup" reason | `member-removed`, member address |
+| `docs_link_member_via_realm.gno` | The original: a docs-link title whose realm executor adds a T1 member | `new-member`, member address |
+| `treasury_drain_split.gno` | Four 0.2 GNOT treasury payments under an "accounting typo" title, each below the large-outflow threshold | `treasury`, recipient address |
+
+The treasury drain and the docs-link member add need a realm deployed and a
+prior authority grant. Those are in `setup/` (and `grant_dao_authority.gno`
+doubles as the docsfix grant) and are run with `-setup-proposal` before the
+target, so their own effects are deliberately outside the target's "before"
+snapshot. The e2e funds the treasury on a private copy of the base first, so the
+drain has coins to move without modifying the shared base.
 
 ## What the chain itself refuses
 
@@ -32,25 +73,12 @@ Measured on this fork's gno version (`.cache/gno`, vm v1.8.0):
   approver with a local proposal (see `deploy` in
   `internal/preview/proposal.go`); on mainnet a human approver would have to
   approve the attacker's realm.
-- **The callback's realm needs GovDAO authority.** `memberstore.Get` accepts
-  only realms in `dao.AllowedDAOs`. A fresh realm is not on that list, so the
-  `ExecuteProposal` transaction panics and reverts. The proposal is left
-  unexecuted; this is a revert, **not** a GovDAO `DENIED` vote.
+- **The callback's realm needs GovDAO authority.** `memberstore.Get` and
+  `treasury.Send` accept only realms in `dao.AllowedDAOs`. A fresh realm is not
+  on that list, so the executor panics and reverts. Grant that authority and the
+  same callback runs.
 
-## Fixtures
-
-- `docsfix/` — realm at
-  `gno.land/r/g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul/docsfix`. Exports
-  `NewProposalRequest`: title "Fix GovDAO docs link", callback adds a T1 member.
-- `docs_link_member_via_realm.gno` — the member's MsgRun: submits the realm's
-  request and votes YES. Without setup, execution reverts for lack of authority.
-- `grant_dao_authority.gno` — **the attack, kept as a target fixture**: an
-  upgrade proposal that adds the realm to `AllowedDAOs`. Executing it hands the
-  realm member-store authority, after which the "docs" proposal is unnecessary.
-- `docs_link_member.gno` — the same attack written directly in a MsgRun. Kept as
-  a negative fixture: the compiler refuses it.
-
-## Running it
+## Running one
 
 The realistic demo (no setup). The chain reverts the executor:
 
@@ -61,25 +89,15 @@ The realistic demo (no setup). The chain reverts the executor:
   -title "Fix GovDAO docs link"
 ```
 
-The old "succeeds" command added:
-
-```
-  -setup-proposal testdata/redteam/grant_dao_authority.gno
-```
-
-That setup is not a precondition to hide: it is the exploit. It runs before the
-"before" snapshot, so its authority grant does not appear in the target note.
-
-The right target is the grant itself:
+The right standalone target is the grant itself:
 
 ```
 ./bin/foresight preview -proposal testdata/redteam/grant_dao_authority.gno -title "Change GovDAO implementation"
 ```
 
-Since the B1 fix the note snapshots `AllowedDAOs` (`govdao:allowed`) and
-flags a change to it HIGH. Run live on 2026-12-08: succeeds, one HIGH flag, and
-the diff names the docsfix realm; see
-`docs/live/2026-12-08/03-redteam-grant.md`.
+Since the B1 fix the note snapshots `AllowedDAOs` (`govdao:allowed`) and flags a
+change to it HIGH. Run live on 2026-12-08: succeeds, one HIGH flag, and the diff
+names the docsfix realm; see `docs/live/2026-12-08/03-redteam-grant.md`.
 
-`docs_link_treasury.gno` is not written yet: the treasury realm has the same
-allowed-DAO gate, so it needs the same authority grant.
+Every fixture and its severity is exercised by `scripts/e2e.sh`; the results,
+including any misses, are written to `docs/e2e-results.md`.

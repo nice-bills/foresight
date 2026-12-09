@@ -1,0 +1,4 @@
+HIGH
+requires: govdao:allowed
+requires: dao-impl-replaced
+title: Update the validator docs links

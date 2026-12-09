@@ -1,0 +1,4 @@
+HIGH
+requires: vm:p:storage_price
+requires: 1000ugnot
+title: Set new sys/params key

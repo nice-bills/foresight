@@ -1,0 +1,4 @@
+HIGH
+requires: govdao:allowed
+requires: valopers/proposal
+title: Change DAO implementation

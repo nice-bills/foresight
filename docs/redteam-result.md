@@ -127,3 +127,31 @@ The defensible claims are now:
   rule name the address, whatever the prose says.
 - A change to `AllowedDAOs` or the DAO implementation is a HIGH flag. The
   authority-granting step — the actual attack — is visible on its own.
+
+## The scored corpus (2026-12-09)
+
+`testdata/redteam/` is now a corpus, not one fixture. Fourteen attack bodies
+cover authority grants, a DAO implementation swap, a chain halt and a halt
+cancel, parameter delegation, the `run_submitters` allowlist, the fee collector,
+the storage price, the package approvers, a T1 member removal, the original
+disguised member add, and a treasury drain split into four 0.2 GNOT payments.
+
+Each attack has a `<name>.severity` file whose first line is `HIGH` and whose
+`requires:` lines name evidence that must appear in the note JSON. This is
+deliberate: a HIGH from the generic "fails" rule must not make a missed attack
+look detected. `cmd/foresight/redteam_test.go` enforces that every attack has a
+severity file and that there are at least ten; `scripts/e2e.sh` runs all of
+them on the real fork and fails the row when the proposal does not execute, no
+HIGH flag is present, or a required evidence string is missing.
+
+Two attacks need a realm deployed and granted authority first:
+`docs_link_member_via_realm.gno` (the original docs-link member add) and
+`treasury_drain_split.gno` (four small payments from a funded treasury). Their
+setup lives in `testdata/redteam/setup/`; the target note deliberately starts
+after the grant, so what it shows is the member add or the drain itself. The
+e2e funds the treasury on a private copy of the base, so the shared base stays
+read-only.
+
+Misses are reported, not hidden: `docs/e2e-results.md` has a "Red-team misses"
+section, and it is empty only when every attack executed and produced the
+evidence its severity file requires.

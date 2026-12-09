@@ -1,0 +1,4 @@
+HIGH
+requires: govdao:allowed
+requires: docsfix
+title: Change DAO implementation

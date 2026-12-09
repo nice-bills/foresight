@@ -1,0 +1,4 @@
+HIGH
+requires: chain:params
+requires: halt
+title: Set node halt height
