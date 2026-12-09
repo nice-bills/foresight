@@ -13,6 +13,8 @@ echo "gnoland built $(( $(date +%s)-t0 ))s"
 (cd gno.land && go build $FLAGS -o $ROOT/bin/gnokey ./cmd/gnokey)
 echo "gnokey built $(( $(date +%s)-t0 ))s"
 (cd contribs/gnogenesis && go build $FLAGS -o $ROOT/bin/gnogenesis .)
+# fsreplay: chunked InitChain replay + consensus-state patch (scripts/gno-local.patch)
+(cd gno.land && go build $FLAGS -o $ROOT/bin/fsreplay ./cmd/foresight-replay)
 echo "gnogenesis built $(( $(date +%s)-t0 ))s"
 (cd contribs/gnodev && go build $FLAGS -o $ROOT/bin/gnodev .) || echo "gnodev build failed (non-fatal)"
 echo "all done $(( $(date +%s)-t0 ))s"

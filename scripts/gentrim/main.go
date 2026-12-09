@@ -42,6 +42,7 @@ func main() {
 	addrsF := flag.String("addrs", "", "allowlist file, one address per line")
 	keepAll := flag.Bool("keep-all-balances", false, "copy every gen account balance (ignore -addrs)")
 	txsF := flag.String("txs", "", "comma separated jsonl files appended to app_state.txs")
+	noBaseTxs := flag.Bool("no-base-txs", false, "drop the source genesis app_state.txs (chunked replay: only chunk 0 applies them)")
 	extraF := flag.String("extra-txs", "", "jsonl appended last (migration txs)")
 	out := flag.String("out", "", "output genesis")
 	extraBal := flag.String("extra-balances", "", "file of 'addr=NNNugnot' lines appended to balances")
@@ -220,6 +221,9 @@ func main() {
 				for dec.More() {
 					var raw json.RawMessage
 					must(dec.Decode(&raw))
+					if *noBaseTxs {
+						continue
+					}
 					if !first {
 						w.WriteString(",\n")
 					}

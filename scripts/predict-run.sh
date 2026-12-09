@@ -15,6 +15,7 @@ source "$ROOT/scripts/env.sh"
 cd "$ROOT"
 F=.cache/fork
 BASE="$F/base"; GENESIS="$F/genesis_full.json"; UNIT=foresight-predict; OUT=data/backtest
+CORPORA="failed govdao"
 RESTART=(); LIMIT=(); TIMEOUT=45s
 while [ $# -gt 0 ]; do case "$1" in
   --base) BASE="$2"; shift 2;;
@@ -23,6 +24,7 @@ while [ $# -gt 0 ]; do case "$1" in
   --out) OUT="$2"; shift 2;;
   --timeout) TIMEOUT="$2"; shift 2;;
   --limit) LIMIT=(-limit "$2"); shift 2;;
+  --corpora) CORPORA="$2"; shift 2;;
   --restart) RESTART=(-restart); shift;;
   *) echo "unknown arg $1" >&2; exit 2;;
 esac; done
@@ -78,13 +80,22 @@ echo "node up from $BASE in $(( $(now) - t0 ))s; height $(curl -s "http://$NODE/
 stop() { systemctl --user stop "$UNIT" 2>/dev/null || true; }
 trap stop EXIT
 
-# 2. predict + score each corpus
-for c in failed govdao; do
+# 2. predict each corpus
+TRUTH=(); PRED=(); SKIP=()
+for c in $CORPORA; do
   corpus="data/corpus/$c.jsonl"; pred="$OUT/$c.preds.jsonl"
   t=$(now)
   foresight predict -corpus "$corpus" -out "$pred" -node "$NODE" -timeout "$TIMEOUT" "${RESTART[@]}" "${LIMIT[@]}"
   echo "$c: $(($(now) - t))s" | tee -a "$OUT/timings.txt"
-  foresight backtest -truth "$corpus" -pred "$pred" -skipped "$pred.skipped.jsonl" | tee "$OUT/$c.table.md"
+  TRUTH+=(-truth "$corpus"); PRED+=(-pred "$pred")
+  [ -s "$pred.skipped.jsonl" ] && SKIP=(-skipped "$pred.skipped.jsonl")
+done
+
+# 3. one confusion matrix over every corpus predicted, plus one table per corpus
+foresight backtest "${TRUTH[@]}" "${PRED[@]}" "${SKIP[@]}" | tee "$OUT/combined.table.md"
+for c in $CORPORA; do
+  foresight backtest -truth "data/corpus/$c.jsonl" -pred "$OUT/$c.preds.jsonl" \
+    -skipped "$OUT/$c.preds.jsonl.skipped.jsonl" | tee "$OUT/$c.table.md"
 done
 
 echo "total $(($(now) - t0))s (node start included); tables in $OUT/" | tee -a "$OUT/timings.txt"
