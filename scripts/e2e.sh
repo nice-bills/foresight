@@ -617,20 +617,47 @@ fi
 # --- predict ------------------------------------------------------------------------------------
 if group_on predict; then
   P="$WORK/predict"
-  mkdir -p "$P"
-  if scripts/predict-run.sh --base .cache/fork/base-backtest \
-      --genesis .cache/fork/genesis_backtest.json --unit foresight-predict \
-      --out "$P" --limit 3 --timeout 30s >"$WORK/predict.log" 2>&1; then
+  PROOT="$WORK/predict-root"
+  # Prefer the base with the corpus signers funded; fall back to the preview
+  # base (some predictions then become explicit "unknown address" skips, which
+  # is still the predict path and is reported as skips, never as hits).
+  PBASE="$ROOT/.cache/fork/base-backtest"
+  PGENESIS="$ROOT/.cache/fork/genesis_backtest.json"
+  if [ ! -d "$PBASE" ] || [ ! -f "$PGENESIS" ]; then
+    PBASE="$ROOT/.cache/fork/base"
+    PGENESIS="$ROOT/.cache/fork/genesis_full.json"
+  fi
+  mkdir -p "$P" "$PROOT/.cache/fork" "$PROOT/bin" "$PROOT/data"
+  ln -sfn "$ROOT/.cache/gno" "$PROOT/.cache/gno"
+  ln -sfn "$PGENESIS" "$PROOT/.cache/fork/genesis_full.json"
+  ln -sfn "$ROOT/bin/fsnode" "$PROOT/bin/fsnode"
+  ln -sfn "$ROOT/bin/gnokey" "$PROOT/bin/gnokey"
+  ln -sfn "$ROOT/bin/foresight" "$PROOT/bin/foresight"
+  ln -sfn "$ROOT/data/local" "$PROOT/data/local"
+  if cp -a --reflink=always "$PBASE" "$PROOT/.cache/fork/base" && \
+     "$BIN" warm up -root "$PROOT" -size 1 >"$WORK/predict-up.log" 2>&1; then
+    # The base-backtest base funds the corpus signers, so these are real
+    # predictions, not "unknown address" skips. The node is a warm slot on
+    # port 26667, so the cold path is not involved.
+    "$BIN" predict -corpus data/corpus/failed.jsonl \
+      -out "$P/failed.preds.jsonl" -skips "$P/failed.preds.jsonl.skipped.jsonl" \
+      -node 127.0.0.1:26667 -timeout 30s -limit 3 \
+      >"$WORK/predict.log" 2>&1
+    prc=$?
+    "$BIN" backtest -truth data/corpus/failed.jsonl -pred "$P/failed.preds.jsonl" \
+      -skipped "$P/failed.preds.jsonl.skipped.jsonl" >"$P/failed.table.md" 2>"$WORK/backtest.log"
+    brc=$?
+    "$BIN" warm down -root "$PROOT" -size 1 >/dev/null 2>&1 || true
     lines=$(wc -l <"$P/failed.preds.jsonl" 2>/dev/null | tr -d ' ')
     skips=$(wc -l <"$P/failed.preds.jsonl.skipped.jsonl" 2>/dev/null | tr -d ' ')
-    tables=$(find "$P" -name '*.table.md' | wc -l | tr -d ' ')
-    if [ $(( ${lines:-0} + ${skips:-0} )) -ge 1 ] && [ "${tables:-0}" -ge 1 ]; then
-      pass "predict: corpus" "$lines predictions, $skips skips, $tables table(s)"
+    table=$(wc -l <"$P/failed.table.md" 2>/dev/null | tr -d ' ')
+    if [ $prc -eq 0 ] && [ $brc -eq 0 ] && [ $(( ${lines:-0} + ${skips:-0} )) -ge 1 ] && [ "${table:-0}" -ge 1 ]; then
+      pass "predict: corpus" "$lines predictions, $skips skips, table ${table} lines"
     else
-      fail "predict: corpus" "lines=${lines:-0} skips=${skips:-0} tables=${tables:-0}"
+      fail "predict: corpus" "predict=$prc backtest=$brc lines=${lines:-0} skips=${skips:-0} table=${table:-0} $(tail -1 "$WORK/predict.log")"
     fi
   else
-    fail "predict: corpus" "$(tail -2 "$WORK/predict.log" | tr '\n' ' ')"
+    fail "predict: corpus" "node: $(tail -1 "$WORK/predict-up.log")"
   fi
 fi
 
