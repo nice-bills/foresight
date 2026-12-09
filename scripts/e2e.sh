@@ -314,7 +314,7 @@ seed_treasury_base() {
   fi
   "$ROOT/bin/gnokey" maketx send \
     -to g19fggfr4r6ajvd6ctlx9gd5j5fanerxfmyf737t -send 200000000ugnot \
-    -gas-fee 1000000ugnot -gas-wanted 200000 \
+    -gas-fee 1000000ugnot -gas-wanted 2000000 \
     -broadcast -chainid gnoland-1 -remote 127.0.0.1:26657 \
     -insecure-password-stdin -home "$ROOT/data/local/keys" fs1 <<<"" >>"$log" 2>&1
   local rc=$?
