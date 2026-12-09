@@ -1031,3 +1031,38 @@ func TestProposalCancelStopsTheNode(t *testing.T) {
 		t.Fatalf("a cancelled run still sent transactions: %v", s.keys.calls)
 	}
 }
+
+// A setup realm's source can name the beneficiary of the proposal's effect.
+// The target body does not carry that literal, so setupAddresses must read the
+// deployed source or the recipient's balance row is missing from the note.
+func TestSetupAddressesReadsDeployedSource(t *testing.T) {
+	dir := t.TempDir()
+	const want1 = "g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp"
+	const want2 = "g1667atzp3l9zpgt3z8lv0hdmezeauyd2w7ncecy"
+	const testOnly = "g1manfred47kzduec920z88wfr64ylksmdcedlf5"
+	if err := os.WriteFile(filepath.Join(dir, "drain.gno"), []byte(
+		"package drain\n\nconst a = address(\""+want1+"\")\nvar b = \""+want2+"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "drain_test.gno"), []byte(
+		"package drain\n\nconst c = address(\""+testOnly+"\")\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte(want1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := setupAddresses([]Pkg{{Dir: dir}})
+	seen := map[string]bool{}
+	for _, a := range got {
+		seen[a] = true
+	}
+	if !seen[want1] || !seen[want2] {
+		t.Fatalf("setupAddresses = %v, want both %s and %s", got, want1, want2)
+	}
+	if seen[testOnly] {
+		t.Fatalf("setupAddresses read a _test.gno file: %v", got)
+	}
+	if len(got) != 2 {
+		t.Fatalf("setupAddresses = %v, want exactly the two source addresses", got)
+	}
+}

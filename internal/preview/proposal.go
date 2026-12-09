@@ -274,6 +274,11 @@ func (r *Runner) ProposalCtx(ctx context.Context, title, bodyFile string) (*repo
 	// subtracts again (ExcludeFee). Dropping them used to hide a payout to a
 	// member entirely.
 	addrs := plan.Addrs
+	// A setup package can name the beneficiary of the effect (a treasury
+	// payment to an address written only in a deployed realm, for example).
+	// The target body does not carry that literal, so without reading the
+	// deployed source the recipient's balance would be missing from the note.
+	addrs = append(addrs, setupAddresses(r.Setup)...)
 	for _, v := range r.Voters {
 		if a, err := r.Keys.Address(v); err == nil {
 			addrs = append(addrs, a)
@@ -633,6 +638,37 @@ func setupPaths(pkgs []Pkg) []string {
 	out := make([]string, 0, len(pkgs))
 	for _, p := range pkgs {
 		out = append(out, p.Path)
+	}
+	return out
+}
+
+// setupAddresses returns the account addresses named in the source of the
+// packages a preview deploys. A proposal's executor may live in that source and
+// pay an address that appears only there (a treasury drain, for example), so
+// the recipient's balance has to be in the snapshot plan even though the target
+// body never carries the literal.
+//
+// Test files are skipped because the chain does not deploy them; a missing or
+// unreadable file is ignored, since the deploy step already fails loudly if the
+// package cannot be read.
+func setupAddresses(pkgs []Pkg) []string {
+	var out []string
+	for _, p := range pkgs {
+		entries, err := os.ReadDir(p.Dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			name := e.Name()
+			if e.IsDir() || !strings.HasSuffix(name, ".gno") || strings.HasSuffix(name, "_test.gno") {
+				continue
+			}
+			b, err := os.ReadFile(filepath.Join(p.Dir, name))
+			if err != nil {
+				continue
+			}
+			out = append(out, touch.Addresses(string(b))...)
+		}
 	}
 	return out
 }
