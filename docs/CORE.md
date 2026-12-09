@@ -146,3 +146,30 @@ On-chain parts (after the core works): `p/.../pagediff` (line diff of two page o
   of ACCEPTED (now status REPLACED, executed); RPC errors took the first line
   of gno's `%#v` dump (`--= Error =--`) instead of the message-trace line, so
   "package not found" never reached `missingPage`.
+
+### 2026-12-09 (e2e + red-team sub-agent)
+- `testdata/redteam/` is now a scored corpus of 14 attacks: authority grants
+  (two realms and a real mainnet realm via a blank import), a disguised DAO
+  implementation swap, halt and halt-cancel, run_submitters delegation and
+  replacement, fee collector, storage price, package approvers, a T1 member
+  removal, the original docs-link member add, and a treasury drain split into
+  four 0.2 GNOT payments. Each has a `.severity` file with `HIGH` and the
+  evidence the note must contain; `cmd/foresight/redteam_test.go` enforces the
+  pairing and a floor of ten.
+- `scripts/e2e.sh` builds `bin/foresight`, takes the machine-wide
+  `.cache/fork/heavy.lock`, and runs 56 content assertions on the real binary
+  and a real local fork: 5 proposal fixtures (digest stable across two runs),
+  all 14 attacks, 3 `-tx` files and `-msg-call`, warm up/hit/refill/down with
+  warm hit 3.7-4.0s vs 21.6s cold and the same digest as cold, watch
+  `-dry`/`-once` seeding and `-backfill 1`, predict on three corpus txs, and
+  the five failure drills. Result: **56/56**, `docs/e2e-results.md`.
+- Product bug found and fixed with a unit test: a proposal whose executor lives
+  in a deployed setup realm can pay an address that appears only in that
+  realm's source, so the recipient's balance row was missing from the note
+  (the treasury drain showed only the treasury losing coins). `setupAddresses`
+  reads the deployed non-test source into the snapshot plan.
+- Harness bugs found by the same run: the treasury funding send had no password
+  line and too little gas; the watch summary indexed the state map by a number
+  (keys are strings). All fixed in the script; no product behaviour changed.
+- `go vet ./...`, `go test -race -p 2 ./...`, `scripts/test-all.sh` pass; no
+  node left running; branch `t3/e2e`, nothing pushed.
