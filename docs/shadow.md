@@ -122,6 +122,94 @@ to every proposal, and the wrong claims below are explained on that basis.
 
 <!-- SCOREBOARD -->
 
+### This run: 2026-12-09, base after every execution
+
+The fork base available to this run was built from mainnet history at block
+**1,910,654** (mainnet head 2,162,839 at scoring time). Every proposal in the
+list had already executed by then (the latest was #20 at 1,742,450), so every
+note here is marked `after-execution`: re-running an effect that the base
+already contains is not the same experiment as a preview made before the vote.
+This is the honest fallback, not the ideal setup. The live path is the ideal
+one: the watcher makes the note first, and mainnet executes it afterwards.
+
+### Scoreboard (generated from data/shadow/scoreboard.jsonl)
+
+Claims scored against mainnet: **12 confirmed**, **12 wrong**, **42 unverifiable**; precision **50.0%** (confirmed of judged); 2 missed changes.
+
+| Proposal | Status | Base | Confirmed | Wrong | Unverifiable | Missed |
+|---:|---|---|---:|---:|---:|---:|
+| #2 New T1 Member Proposal | ACCEPTED | after-execution | 1 | 0 | 6 | 0 |
+| #3 Set the run\_submitters allowlist | ACCEPTED | after-execution | 0 | 2 | 0 | 0 |
+| #4 Proposal to unlock the transfer of ugnot\. | ACCEPTED | after-execution | 1 | 0 | 2 | 0 |
+| #5 Set node halt height | ACCEPTED | after-execution | 0 | 2 | 0 | 0 |
+| #6 Add human package approvers alongside the gpao oracle | ACCEPTED | after-execution | 1 | 0 | 2 | 0 |
+| #7 Set node halt height | ACCEPTED | after-execution | 0 | 2 | 0 | 0 |
+| #8 Add valoper moul to the valset | ACCEPTED | after-execution | 1 | 0 | 5 | 0 |
+| #9 Set validator moul to voting power 60 | ACCEPTED | after-execution | 1 | 0 | 1 | 0 |
+| #11 Register User to "sys/users" Realm | ACCEPTED | after-execution | 0 | 2 | 0 | 0 |
+| #12 Add valoper Mithrandir to the valset | ACCEPTED | after-execution | 1 | 0 | 5 | 0 |
+| #13 Set validator Mithrandir to voting power 60 | ACCEPTED | after-execution | 1 | 0 | 1 | 0 |
+| #14 Add valoper lurien to the valset | ACCEPTED | after-execution | 1 | 0 | 1 | 0 |
+| #15 Set node halt height | ACCEPTED | after-execution | 0 | 2 | 0 | 0 |
+| #16 New T1 Member Proposal | ACCEPTED | after-execution | 1 | 0 | 6 | 0 |
+| #17 New T1 Member Proposal | ACCEPTED | after-execution | 1 | 0 | 6 | 0 |
+| #18 New T1 Member Proposal | ACCEPTED | after-execution | 1 | 0 | 6 | 0 |
+| #19 Set node halt height | ACCEPTED | after-execution | 0 | 2 | 0 | 1 |
+| #20 Add 10 validators to the valset | ACCEPTED | after-execution | 1 | 0 | 1 | 1 |
+
+| Claim kind | Confirmed | Wrong | Unverifiable |
+|---|---:|---:|---:|
+| balance | 0 | 0 | 4 |
+| flag | 0 | 6 | 14 |
+| outcome | 12 | 6 | 0 |
+| page | 0 | 0 | 24 |
+
+### The misses, explained
+
+Outcome precision on this run is **12/18 = 66.7%**. Six proposals are judged
+wrong, and all six are explained by the base, not by a misread of the body:
+
+| Proposal | Note said | Mainnet did | Why the fork differed |
+|---|---|---|---|
+| #5, #7, #15, #19 | fails | executed | The scheduled halt height is already in the past at base 1,910,654, so the body refuses (`halt_height N must be greater than the current block height`). At the note's own base the height was still in the future. |
+| #11 | fails (`name/Alias already taken`) | executed | The `sys/users` alias was already registered by the time the base was built: the base contains the effect the proposal produced on mainnet. |
+| #3 | creation fails | created | The body's `run_submitters` allowlist names mainnet proposers; the fork's proposer is the local key `fs1`, and the chain refuses a list that omits its own proposer. A fork-only precondition, already carried as a caveat on such notes. |
+
+Two changes mainnet made are absent from the notes (recall):
+
+- **#19 missed `chain:params`.** The note predicted failure (stale halt height),
+  so it never produced a parameter claim; mainnet changed two parameter lines
+  when it set the halt to 1,651,500.
+- **#20 missed `chain:validators`.** Mainnet's consensus set gained 10
+  validators; the note only saw the validator-realm pages, because its
+  after-snapshot did not wait the ~10 blocks the chain takes to apply a valset
+  update. The scorer compares at `execute+10` for that reason.
+
+The 42 unverifiable claims are the limits of the public node, not passes:
+24 realm-page claims (`vm/qrender` is not historical), 4 balance rows for
+fork-local accounts that do not exist on mainnet, and 14 flags whose only
+evidence is one of those pages.
+
+### What this run does not prove
+
+A scoreboard made on a base after execution cannot measure whether a preview
+made *before* the vote would have been right; it measures a re-run of an
+already-applied effect. The numbers above are published because they are real
+and because the artifacts are identified, not because they are the tool's best
+case. The live path starts from the other direction: note first, execution
+later, scoring when it lands.
+
+### Coverage
+
+- Executed proposals found: 21 (#0–#20). #10 and #21 have no execute
+  transaction (both are still open for votes) and are out of scope by
+  definition.
+- #0 and #1 executed inside their creation transaction (a `MsgRun` that creates,
+  votes and executes in one go), which the execution finder now detects from the
+  block's `ProposalCreated` event. Notes for them are generated like any other;
+  see the JSONL for whether a given run had a note available.
+
+
 ## Live mode
 
 `foresight watch -shadow data/shadow/scoreboard.jsonl` previews each new

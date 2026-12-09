@@ -76,7 +76,15 @@ func Retro(ctx context.Context, o RetroOptions) ([]*Record, error) {
 	}
 	ids := o.IDs
 	if len(ids) == 0 {
-		ids = sortedIDs(exs)
+		// Every closed proposal is scored, even when the indexer missed its
+		// execute transaction: that becomes an unverifiable outcome with the
+		// reason, not a proposal silently absent from the scoreboard.
+		for _, p := range ps {
+			if executedStatus(p.Status) || strings.EqualFold(p.Status, "DENIED") {
+				ids = append(ids, p.ID)
+			}
+		}
+		sort.Ints(ids)
 	}
 	var out []*Record
 	for _, id := range ids {

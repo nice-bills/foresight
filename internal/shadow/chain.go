@@ -113,6 +113,7 @@ func (f *ExecutionFinder) Executions(ctx context.Context, afterHeight int64) (ma
 		return out, nil
 	}
 	cursor := afterHeight
+	events := map[int64][][]rpc.Event{}
 	for page := 0; page < 20; page++ {
 		txs, err := f.Indexer.Since(ctx, cursor, 1000)
 		if err != nil {
@@ -132,6 +133,31 @@ func (f *ExecutionFinder) Executions(ctx context.Context, afterHeight int64) (ma
 				}
 				out[id] = &Execution{ID: id, Height: tx.Height, Hash: tx.Hash, Success: tx.Success}
 			}
+			// Proposals #1 and #2 were created, voted and executed inside one
+			// MsgRun: there is no MsgCall(ExecuteProposal) to find. The
+			// ProposalCreated event of the same transaction names the proposal
+			// the run executed.
+			if createdAndExecuted(tx) {
+				evs, seen := events[tx.Height]
+				if !seen {
+					evs, err = f.Client.BlockEvents(tx.Height)
+					if err != nil {
+						// A transient RPC failure must not silently drop the
+						// proposal from the retro run; it is logged, and the
+						// proposal is still scored on the rest of the evidence.
+						f.logf("shadow: block %d events for a create+execute run: %v", tx.Height, err)
+						continue
+					}
+					events[tx.Height] = evs
+				}
+				created := proposalIDAt(evs, tx.Index)
+				if created < 0 {
+					continue
+				}
+				if _, ok := out[created]; !ok {
+					out[created] = &Execution{ID: created, Height: tx.Height, Hash: tx.Hash, Success: tx.Success}
+				}
+			}
 		}
 		if len(txs) < 1000 {
 			break
@@ -143,6 +169,53 @@ func (f *ExecutionFinder) Executions(ctx context.Context, afterHeight int64) (ma
 		cursor = last
 	}
 	return out, nil
+}
+
+// createdAndExecuted reports whether a MsgRun both creates a proposal and
+// calls ExecuteProposal in the same transaction. Such a run leaves no separate
+// execute transaction to find.
+func createdAndExecuted(tx watch.Tx) bool {
+	for _, m := range tx.Messages {
+		if m.Value.Package == nil {
+			continue
+		}
+		creates, executes := false, false
+		for _, f := range m.Value.Package.Files {
+			if strings.Contains(f.Body, "CreateProposal(") {
+				creates = true
+			}
+			if strings.Contains(f.Body, "ExecuteProposal(") {
+				executes = true
+			}
+		}
+		if creates && executes {
+			return true
+		}
+	}
+	return false
+}
+
+// proposalIDAt reads the ProposalCreated id from a block's event list at a
+// transaction index, or -1.
+func proposalIDAt(evs [][]rpc.Event, txIndex int) int {
+	if txIndex < 0 || txIndex >= len(evs) {
+		return -1
+	}
+	for _, e := range evs[txIndex] {
+		if e.Type != "ProposalCreated" {
+			continue
+		}
+		if id, err := strconv.Atoi(e.Attr("id")); err == nil {
+			return id
+		}
+	}
+	return -1
+}
+
+func (f *ExecutionFinder) logf(format string, a ...any) {
+	if f != nil && f.Log != nil {
+		f.Log(format, a...)
+	}
 }
 
 // isExecute reports whether a message is GovDAO's ExecuteProposal call.

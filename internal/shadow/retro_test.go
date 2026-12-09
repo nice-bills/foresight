@@ -236,3 +236,20 @@ func TestNotesListsIDs(t *testing.T) {
 		t.Fatalf("%v %v", ids, err)
 	}
 }
+
+// A closed proposal whose execute transaction the indexer did not return is
+// still scored (outcome unverifiable), never silently dropped from coverage.
+func TestRetroDefaultsToEveryClosedProposal(t *testing.T) {
+	dir := t.TempDir()
+	recs, err := Retro(context.Background(), RetroOptions{
+		Client:     listServer(t, listPage(16, 17)),
+		Executions: fakeExecs{16: {ID: 16, Height: 11, Success: true}},
+		OutDir:     dir, Scoreboard: filepath.Join(dir, "s.jsonl"), Reuse: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recs) != 2 || recs[0].Proposal != 16 || recs[1].Proposal != 17 {
+		t.Fatalf("%+v", recs)
+	}
+}

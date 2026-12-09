@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/nice-bills/foresight/internal/rpc"
+	"github.com/nice-bills/foresight/internal/watch"
 )
 
 // probeServer answers abci_query with the data map for path at height. A nil
@@ -86,5 +87,33 @@ func TestMainnetPageKey(t *testing.T) {
 	}
 	if !strings.Contains(realmHistoryReason, "vm/qrender") {
 		t.Fatal("the unverifiable reason must say why")
+	}
+}
+
+// Proposals #1 and #2 create, vote and execute inside one MsgRun: the execute
+// is not a separate MsgCall, so the events of that transaction are the only way
+// to name the proposal it executed.
+func TestCreatedAndExecuted(t *testing.T) {
+	run := watch.Tx{Messages: []watch.Message{{Value: watch.MessageValue{Package: &watch.Package{
+		Files: []watch.File{{Body: "pid := dao.MustCreateProposal(cross(cur), r)\ndao.ExecuteProposal(cross(cur), pid)"}},
+	}}}}}
+	if !createdAndExecuted(run) {
+		t.Fatal("create+execute run not recognised")
+	}
+	voteOnly := watch.Tx{Messages: []watch.Message{{Value: watch.MessageValue{Package: &watch.Package{
+		Files: []watch.File{{Body: "pid := dao.MustCreateProposal(cross(cur), r)\ndao.MustVoteOnProposalSimple(cross(cur), pid, \"YES\")"}},
+	}}}}}
+	if createdAndExecuted(voteOnly) {
+		t.Fatal("create+vote run called an execute")
+	}
+	evs := [][]rpc.Event{
+		{},
+		{{Type: "ProposalCreated", Attrs: []rpc.Attr{{Key: "id", Value: "1"}}}},
+	}
+	if got := proposalIDAt(evs, 1); got != 1 {
+		t.Fatalf("id %d", got)
+	}
+	if got := proposalIDAt(evs, 5); got != -1 {
+		t.Fatalf("out of range id %d", got)
 	}
 }
