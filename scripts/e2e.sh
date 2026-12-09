@@ -316,7 +316,7 @@ seed_treasury_base() {
     -to g19fggfr4r6ajvd6ctlx9gd5j5fanerxfmyf737t -send 200000000ugnot \
     -gas-fee 1000000ugnot -gas-wanted 200000 \
     -broadcast -chainid gnoland-1 -remote 127.0.0.1:26657 \
-    -insecure-password-stdin -home "$ROOT/data/local/keys" fs1 >>"$log" 2>&1
+    -insecure-password-stdin -home "$ROOT/data/local/keys" fs1 <<<"" >>"$log" 2>&1
   local rc=$?
   sleep 3
   systemctl --user stop foresight-seed 2>/dev/null || true
@@ -573,8 +573,8 @@ if group_on watch; then
   if "$BIN" watch -once -backfill 1 -pages 1 -out "$W3" -state "$W3/state.json" \
       >"$WORK/watch-live.log" 2>&1; then
     id=$(jq -r '[.proposals[]? | select(.done==true and (.digest // "") != "")][0].id' "$W3/state.json" 2>/dev/null)
-    digest=$(jq -r --arg id "$id" '.proposals[$id|tonumber].digest // empty' "$W3/state.json" 2>/dev/null)
-    bh=$(jq -r --arg id "$id" '.proposals[$id|tonumber] | .json_file // empty' "$W3/state.json" 2>/dev/null)
+    digest=$(jq -r --arg id "$id" '.proposals[$id].digest // empty' "$W3/state.json" 2>/dev/null)
+    bh=$(jq -r --arg id "$id" '.proposals[$id] | .json_file // empty' "$W3/state.json" 2>/dev/null)
     baseh=""; mainh=""
     if [ -n "$bh" ] && [ -f "$W3/$bh" ]; then
       baseh=$(jq -r '.base_height // 0' "$W3/$bh" 2>/dev/null)
