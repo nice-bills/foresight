@@ -78,7 +78,7 @@ def compact_events(events):
     for e in events or []:
         kind = e.get("__typename")
         if kind == "GnoEvent":
-            out.append({"t": "GnoEvent", "p": e.get("pkg_path", ""),
+            out.append({"t": "GnoEvent", "ty": e.get("type", ""), "p": e.get("pkg_path", ""),
                         "a": {a["key"]: a["value"] for a in e.get("attrs") or []}})
         elif kind == "TransferEvent":
             out.append({"t": "TransferEvent", "from": e.get("from", ""),

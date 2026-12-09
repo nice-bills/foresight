@@ -65,6 +65,16 @@ def err_class(err):
     return "panic:" + normalize(first_line(e))
 
 
+def coins_str(coins):
+    """std.Coins.String(): sorted by denom, amount glued to denom."""
+    if not coins:
+        return ""
+    if isinstance(coins, str):
+        return coins
+    parts = ["%s%s" % (c.get("amount", ""), c.get("denom", "")) for c in coins]
+    return ",".join(sorted(parts, key=lambda p: p.lstrip("0123456789")))
+
+
 def truth_events(evs):
     """Normalize mainnet events (fetch_truth.py shape) for comparison."""
     out = []
@@ -73,7 +83,7 @@ def truth_events(evs):
         if t == "TransferEvent":
             out.append(("transfer", e.get("from", ""), e.get("to", ""), e.get("c", "")))
         elif t == "GnoEvent":
-            out.append(("gno", e.get("p", ""), e.get("a", {}).get("event", ""),
+            out.append(("gno", e.get("p", ""), e.get("ty", ""),
                         repr(sorted((e.get("a") or {}).items()))))
         elif t == "StorageDepositEvent":
             out.append(("deposit", e.get("p", ""), e.get("b", 0)))
@@ -92,11 +102,10 @@ def our_events(evs):
             out.append(("other", repr(e)[:60]))
             continue
         if "coins" in e and "from" in e and "to" in e:
-            out.append(("transfer", e.get("from", ""), e.get("to", ""), e.get("coins", "")))
+            out.append(("transfer", e.get("from", ""), e.get("to", ""), coins_str(e.get("coins"))))
         elif "attrs" in e and "pkg_path" in e:
             attrs = {a.get("key", ""): a.get("value", "") for a in e.get("attrs") or []}
-            # The gno event type is the first attr pair (gno emits it as a pair).
-            out.append(("gno", e.get("pkg_path", ""), attrs.get("event", ""),
+            out.append(("gno", e.get("pkg_path", ""), e.get("type", ""),
                         repr(sorted(attrs.items()))))
         elif "fee_refund" in e:
             out.append(("unlock", e.get("pkg_path", ""), e.get("bytes_delta", 0)))

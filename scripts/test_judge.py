@@ -45,14 +45,13 @@ def test_normalize():
 def test_events_same_shape_both_sides():
     mainnet = [
         {"t": "TransferEvent", "from": "g1a", "to": "g1b", "c": "10ugnot"},
-        {"t": "GnoEvent", "p": "gno.land/r/x", "a": {"event": "Transfer", "k": "v"}},
+        {"t": "GnoEvent", "ty": "Transfer", "p": "gno.land/r/x", "a": {"k": "v"}},
         {"t": "StorageDepositEvent", "b": 12, "f": "1200ugnot", "p": "gno.land/r/x"},
         {"t": "StorageUnlockEvent", "b": -3, "f": "300ugnot", "p": "gno.land/r/x", "w": False},
     ]
     ours = [
-        {"from": "g1a", "to": "g1b", "coins": "10ugnot"},
-        {"type": "Transfer", "attrs": [{"key": "event", "value": "Transfer"},
-                                       {"key": "k", "value": "v"}], "pkg_path": "gno.land/r/x"},
+        {"from": "g1a", "to": "g1b", "coins": [{"denom": "ugnot", "amount": 10}]},
+        {"type": "Transfer", "attrs": [{"key": "k", "value": "v"}], "pkg_path": "gno.land/r/x"},
         {"bytes_delta": 12, "fee_delta": {"denom": "ugnot", "amount": 1200},
          "pkg_path": "gno.land/r/x"},
         {"bytes_delta": -3, "fee_refund": {"denom": "ugnot", "amount": 300},

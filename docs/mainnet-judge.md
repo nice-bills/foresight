@@ -19,18 +19,29 @@ to `indexer.gno.land` and `rpc.gno.land`.
 2. **Truth.** `scripts/fetch_truth.py` asks the tx-indexer for every tx once
    and keeps the compact result `.cache/fork/truth.jsonl`: height, index,
    success, gas, error and the four event shapes.
-3. **Replay.** A local patch to the gno build (scripts/gno-local.patch) adds two
-   switches to the genesis replay: `FORESIGHT_REPLAY_FAILED=1` executes failed
-   txs instead of skipping them, and `FORESIGHT_JUDGE_OUT` appends one JSON line
-   per historical tx (our outcome, gas, error, events, next to the source
-   metadata). The replay runs with `gas_replay_mode` unset — the real VM gas
-   meter, not `source` — and each tx's header height/time is the tx's own, as
-   the hardfork replay format already does.
+3. **Replay.** A local patch to the gno build (scripts/gno-local.patch) adds
+   the switches to the genesis replay: `FORESIGHT_REPLAY_FAILED=1` executes
+   failed txs instead of skipping them, `FORESIGHT_RESUME=1` continues on a
+   committed data dir, and `FORESIGHT_JUDGE_OUT` appends one JSON line per
+   historical tx (our outcome, gas, error, events, next to the source
+   metadata). `FORESIGHT_SIG_GAS=1` adds back the signature-verification gas
+   the replay skips: 590 ugnot-gas for ed25519 and 1000 for secp256k1, the
+   values in mainnet's `auth.params`. `FORESIGHT_JUDGE_OFFSET` (the chunk's
+   first global position) and `FORESIGHT_JUDGE_CHUNK` are recorded on every
+   line. The replay runs with `gas_replay_mode` unset — the real VM gas meter,
+   not `source` — and each tx's header height/time is the tx's own, as the
+   hardfork replay format already does.
 4. **Resumability.** `scripts/replay-exact.sh` splits the history into 18
    chunks of 20k txs and runs `bin/fsreplay` once per chunk on the same data
    dir: chunk 0 does InitGenesis, later chunks skip it (`FORESIGHT_RESUME=1`)
    and commit once. A crash costs one chunk. `.cache/fork/exact/progress.tsv`
-   lists the committed chunks; re-running the script continues after it.
+   lists the committed chunks; re-running the script continues after it. At
+   the end the replayed app DB takes its consensus shape (state.db +
+   blockstore.db) from a `scripts/fork.sh` base — same one local validator,
+   same chain id, a committed block at 1910654 — and `fsreplay -patch-state`
+   rewrites the state's AppHash to the replayed one. `base-full` is preferred
+   when present; `base` is the same shape and is the fallback on a clean
+   rebuild (`FSNODE_EXACT_SHAPE` overrides).
 5. **Join.** By replay position, not by tx hash. A re-serialized
    `MsgAddPackage` body does not always reproduce mainnet's hash (only 14 of
    100 checked bodies at height 9,671 did), but the export order is the chain
@@ -53,7 +64,9 @@ the numbers:
   that failed on a stale/future sequence is therefore not reproduced; the tx
   executes and may pass.
 - **Signatures are not verified.** A tx that failed mainnet signature checks
-  can pass here.
+  can pass here. The *gas* those verifications cost is added back per
+  signature (`FORESIGHT_SIG_GAS=1`) so the gas comparison is not systematically
+  low, but the outcome comparison is not corrected.
 - **Storage deposit pricing and gas metering are v1.8.0's**, which may differ
   from the binary that executed an old tx (this is what `gas_replay_mode=source`
   exists to hide; we do not use it, because hiding it is the point of the judge).

@@ -303,7 +303,7 @@ new file mode 100644
 index 0000000..44d734b
 --- /dev/null
 +++ w/gno.land/pkg/gnoland/foresight_judge.go
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,210 @@
 +package gnoland
 +
 +// foresight local patch: judge mode for the mainnet replay.
@@ -322,12 +322,15 @@ index 0000000..44d734b
 +	"encoding/base64"
 +	"encoding/json"
 +	"os"
++	"strconv"
 +	"strings"
 +	"sync"
 +
 +	"github.com/gnolang/gno/gno.land/pkg/sdk/vm"
 +	"github.com/gnolang/gno/tm2/pkg/amino"
 +	abci "github.com/gnolang/gno/tm2/pkg/bft/abci/types"
++	"github.com/gnolang/gno/tm2/pkg/crypto/ed25519"
++	"github.com/gnolang/gno/tm2/pkg/crypto/secp256k1"
 +	"github.com/gnolang/gno/tm2/pkg/sdk"
 +	"github.com/gnolang/gno/tm2/pkg/sdk/auth"
 +	"github.com/gnolang/gno/tm2/pkg/sdk/bank"
@@ -368,6 +371,7 @@ index 0000000..44d734b
 +// foresightJudgeLine is one replayed tx, source result next to ours.
 +type foresightJudgeLine struct {
 +	Ix        int               `json:"ix"`
++	Off       int64             `json:"off"`
 +	Chunk     string            `json:"chunk,omitempty"`
 +	H         int64             `json:"h"`
 +	Ts        int64             `json:"ts"`
@@ -420,6 +424,33 @@ index 0000000..44d734b
 +	return s
 +}
 +
++// foresightSigGas is the ante handler's signature-verification charge for this
++// tx, which the skip-genesis-sig-verification path never consumes.
++func foresightSigGas(tx std.Tx) int64 {
++	var gas int64
++	for _, sig := range tx.Signatures {
++		switch sig.PubKey.(type) {
++		case ed25519.PubKeyEd25519:
++			gas += 590
++		case secp256k1.PubKeySecp256k1:
++			gas += 1000
++		}
++	}
++	return gas
++}
++
++func foresightJudgeInt(name string) int64 {
++	v := foresightEnv(name)
++	if v == "" {
++		return 0
++	}
++	n, err := strconv.ParseInt(v, 10, 64)
++	if err != nil {
++		panic("foresight judge: bad " + name + ": " + err.Error())
++	}
++	return n
++}
++
 +// foresightJudgeRecord appends one line. A file write failure is fatal: a
 +// silently short judge log would grade only the txs that happened to work.
 +func foresightJudgeRecord(txIdx int, metadata *GnoTxMetadata, tx std.Tx, res sdk.Result) {
@@ -434,6 +465,7 @@ index 0000000..44d734b
 +	h := sha256.Sum256(bz)
 +	line := foresightJudgeLine{
 +		Ix:        txIdx,
++		Off:       foresightJudgeInt("FORESIGHT_JUDGE_OFFSET"),
 +		Chunk:     foresightEnv("FORESIGHT_JUDGE_CHUNK"),
 +		Hash:      base64.StdEncoding.EncodeToString(h[:]),
 +		OK:        !res.IsErr(),
@@ -451,6 +483,13 @@ index 0000000..44d734b
 +	}
 +	if res.Error != nil {
 +		line.Err = res.Error.Error()
++	}
++	// FORESIGHT_SIG_GAS=1 adds the signature-verification gas the replay
++	// skipped (the node runs with --skip-genesis-sig-verification). Mainnet's
++	// auth params price one verification at 590 (ed25519) or 1000 (secp256k1);
++	// without this correction every compared gas number is low by that amount.
++	if foresightEnv("FORESIGHT_SIG_GAS") == "1" {
++		line.Gas += foresightSigGas(tx)
 +	}
 +	for _, m := range tx.Msgs {
 +		typ, sender := foresightMsgInfo(m)

@@ -40,7 +40,6 @@ esac; done
 REPLAY="$F/replay-full.jsonl"
 GEN="$F/gen-00.json"
 mkdir -p "$X"
-cp -f bin/fsnode bin/gnoland 2>/dev/null || true
 
 # --- memory guards, same shape as fork.sh -------------------------------------
 GOMEMLIMIT_V="${FSNODE_GOMEMLIMIT:-8GiB}"
@@ -53,6 +52,7 @@ SKIP_UPGRADE="${FSNODE_SKIP_UPGRADE:-0}"
 # chunk may wait a long time before it runs. Set FSNODE_FLOCK_WAIT to change it.
 FLOCK_WAIT="${FSNODE_FLOCK_WAIT:-7200}"
 export FORESIGHT_REPLAY_FAILED=1
+export FORESIGHT_SIG_GAS=1
 export FORESIGHT_JUDGE_OUT="$ROOT/$X/judge.jsonl"
 
 # --- 0. inputs ----------------------------------------------------------------
@@ -130,7 +130,8 @@ for i in $(seq "$done_n" $((N-1))); do
       -p MemoryHigh="$MEM_HIGH" -p MemoryMax="$MEM_MAX" -p MemorySwapMax="$SWAP_MAX" \
       --setenv=GOMAXPROCS="$NPROC" --setenv=GOMEMLIMIT="$GOMEMLIMIT_V" \
       --setenv=GNOROOT="$GNOROOT" --setenv=FORESIGHT_RESUME="$FORESIGHT_RESUME" \
-      --setenv=FORESIGHT_REPLAY_FAILED=1 --setenv=FORESIGHT_JUDGE_OUT="$FORESIGHT_JUDGE_OUT" \
+      --setenv=FORESIGHT_REPLAY_FAILED=1 --setenv=FORESIGHT_SIG_GAS="$FORESIGHT_SIG_GAS" \
+      --setenv=FORESIGHT_JUDGE_OUT="$FORESIGHT_JUDGE_OUT" \
       --setenv=FORESIGHT_JUDGE_CHUNK="$k" --setenv=FORESIGHT_JUDGE_OFFSET="$off" \
       "$ROOT/bin/fsreplay" "${args[@]}" 2>&1 | tee "$X/run-$k.log" | grep -E "chunk committed|Genesis replay report|ERROR" || true
   if ! grep -q "chunk committed" "$X/run-$k.log"; then
@@ -150,15 +151,23 @@ done
 # start) stays.
 APP_HASH=$(tail -n1 "$X/progress.tsv" | cut -f3)
 [ -n "$APP_HASH" ] || { echo "no app hash in progress.tsv" >&2; exit 1; }
-if [ ! -d "$F/base-full" ]; then
-  echo "missing $F/base-full (its state.db/blockstore.db carry the consensus shape)" >&2
+# The consensus shape (state.db + blockstore.db) comes from a fork base built
+# by scripts/fork.sh: same single local validator, same chain id, and a
+# committed block at the height the last chunk maps to (1910654). base-full is
+# the historical choice; base is the same shape and is the one a clean rebuild
+# has, so prefer base-full when it exists and fall back to base.
+SHAPE="${FSNODE_EXACT_SHAPE:-$F/base-full}"
+[ -d "$SHAPE" ] || SHAPE="$F/base"
+if [ ! -d "$SHAPE" ]; then
+  echo "missing a consensus shape: neither $F/base-full nor $F/base exists" >&2
   exit 1
 fi
+echo "consensus shape: $SHAPE"
 rm -rf "$BASE"; mkdir -p "$(dirname "$BASE")"
 cp -a --reflink=always "$D" "$BASE"
 rm -rf "$BASE/db/genesis-cache"
-cp -a --reflink=always "$F/base-full/db/state.db" "$BASE/db/state.db"
-cp -a --reflink=always "$F/base-full/db/blockstore.db" "$BASE/db/blockstore.db"
+cp -a --reflink=always "$SHAPE/db/state.db" "$BASE/db/state.db"
+cp -a --reflink=always "$SHAPE/db/blockstore.db" "$BASE/db/blockstore.db"
 "$ROOT/bin/fsreplay" -patch-state -data-dir "$ROOT/$BASE" -app-hash "$APP_HASH"
 # A genesis for starting the node on the base: no txs, no balances (they are in
 # the app DB), initial_height one past the last mainnet height.
