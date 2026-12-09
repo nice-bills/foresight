@@ -134,10 +134,12 @@ one: the watcher makes the note first, and mainnet executes it afterwards.
 
 ### Scoreboard (generated from data/shadow/scoreboard.jsonl)
 
-Claims scored against mainnet: **12 confirmed**, **12 wrong**, **42 unverifiable**; precision **50.0%** (confirmed of judged); 2 missed changes.
+Claims scored against mainnet: **12 confirmed**, **16 wrong**, **42 unverifiable**; precision **42.9%** (confirmed of judged); 2 missed changes.
 
 | Proposal | Status | Base | Confirmed | Wrong | Unverifiable | Missed |
 |---:|---|---|---:|---:|---:|---:|
+| #0 Set node halt height | ACCEPTED | after-execution | 0 | 2 | 0 | 0 |
+| #1 New T1 Member Proposal | ACCEPTED | after-execution | 0 | 2 | 0 | 0 |
 | #2 New T1 Member Proposal | ACCEPTED | after-execution | 1 | 0 | 6 | 0 |
 | #3 Set the run\_submitters allowlist | ACCEPTED | after-execution | 0 | 2 | 0 | 0 |
 | #4 Proposal to unlock the transfer of ugnot\. | ACCEPTED | after-execution | 1 | 0 | 2 | 0 |
@@ -160,17 +162,39 @@ Claims scored against mainnet: **12 confirmed**, **12 wrong**, **42 unverifiable
 | Claim kind | Confirmed | Wrong | Unverifiable |
 |---|---:|---:|---:|
 | balance | 0 | 0 | 4 |
-| flag | 0 | 6 | 14 |
-| outcome | 12 | 6 | 0 |
+| flag | 0 | 8 | 14 |
+| outcome | 12 | 8 | 0 |
 | page | 0 | 0 | 24 |
+
+### Wrong claims and misses
+- #0 flag: high fails: The transaction fails: creating the proposal fails: proposal didn't reach supermajority yet: 66.66 — mainnet created the proposal (status ACCEPTED)
+- #0 outcome: the proposal cannot be created: creating the proposal fails: proposal didn't reach supermajority yet: 66.66 — mainnet created the proposal (status ACCEPTED)
+- #1 flag: high fails: The transaction fails: creating the proposal fails: proposal didn't reach supermajority yet: 66.66 — mainnet created the proposal (status ACCEPTED)
+- #1 outcome: the proposal cannot be created: creating the proposal fails: proposal didn't reach supermajority yet: 66.66 — mainnet created the proposal (status ACCEPTED)
+- #11 flag: high fails: The transaction fails: r/sys/users: name/Alias already taken — mainnet executed it at block 674123
+- #11 outcome: the proposal fails: r/sys/users: name/Alias already taken — mainnet executed it at block 674123
+- #15 flag: high fails: The transaction fails: halt_height 1183000 must be greater than the current block height 1910656 — mainnet executed it at block 1182720
+- #15 outcome: the proposal fails: halt_height 1183000 must be greater than the current block height 1910656 — mainnet executed it at block 1182720
+- #19 flag: high fails: The transaction fails: halt_height 1651500 must be greater than the current block height 1910655 — mainnet executed it at block 1634861
+- #19 missed page chain:params — the page really changed on mainnet (+2/-2 lines, blocks 1634860→1634861)
+- #19 outcome: the proposal fails: halt_height 1651500 must be greater than the current block height 1910655 — mainnet executed it at block 1634861
+- #20 missed page chain:validators — the page really changed on mainnet (+10/-0 lines, blocks 1742449→1742460)
+- #3 flag: high fails: The transaction fails: creating the proposal fails: refusing to propose a run_submitters allowlist that omits the proposer g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul: a non-empty list that names nobody who can create a proposal cannot be changed back — mainnet created the proposal (status ACCEPTED)
+- #3 outcome: the proposal cannot be created: creating the proposal fails: refusing to propose a run_submitters allowlist that omits the proposer g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul: a non-empty list that names nobody who can create a proposal cannot be changed back — mainnet created the proposal (status ACCEPTED)
+- #5 flag: high fails: The transaction fails: halt_height 113000 must be greater than the current block height 1910654 — mainnet executed it at block 112830
+- #5 outcome: the proposal fails: halt_height 113000 must be greater than the current block height 1910654 — mainnet executed it at block 112830
+- #7 flag: high fails: The transaction fails: halt_height 162200 must be greater than the current block height 1910654 — mainnet executed it at block 161985
+- #7 outcome: the proposal fails: halt_height 162200 must be greater than the current block height 1910654 — mainnet executed it at block 161985
 
 ### The misses, explained
 
-Outcome precision on this run is **12/18 = 66.7%**. Six proposals are judged
-wrong, and all six are explained by the base, not by a misread of the body:
+Outcome precision on this run is **12/20 = 60%**. Eight proposals are judged
+wrong, and every one is explained by the fork or the base, not by a misread of
+the body:
 
 | Proposal | Note said | Mainnet did | Why the fork differed |
 |---|---|---|---|
+| #0, #1 | creation fails (`proposal didn't reach supermajority yet: 66.66`) | created and executed | These bodies create, vote and execute in one `MsgRun`, so the single YES vote in the body is the whole tally. The fork has three T1 voters (`fs1`–`fs3`), below the two-thirds supermajority; on mainnet the same run passed. A fork membership artifact. |
 | #5, #7, #15, #19 | fails | executed | The scheduled halt height is already in the past at base 1,910,654, so the body refuses (`halt_height N must be greater than the current block height`). At the note's own base the height was still in the future. |
 | #11 | fails (`name/Alias already taken`) | executed | The `sys/users` alias was already registered by the time the base was built: the base contains the effect the proposal produced on mainnet. |
 | #3 | creation fails | created | The body's `run_submitters` allowlist names mainnet proposers; the fork's proposer is the local key `fs1`, and the chain refuses a list that omits its own proposer. A fork-only precondition, already carried as a caveat on such notes. |
@@ -201,13 +225,13 @@ later, scoring when it lands.
 
 ### Coverage
 
-- Executed proposals found: 21 (#0–#20). #10 and #21 have no execute
-  transaction (both are still open for votes) and are out of scope by
-  definition.
+- Executed proposals found: **21** (#0–#20), and **all 21 are scored**. #10 and
+  #21 have no execute transaction (both are still open for votes) and are out
+  of scope by definition.
 - #0 and #1 executed inside their creation transaction (a `MsgRun` that creates,
-  votes and executes in one go), which the execution finder now detects from the
-  block's `ProposalCreated` event. Notes for them are generated like any other;
-  see the JSONL for whether a given run had a note available.
+  votes and executes in one go). The execution finder detects them from the
+  block's `ProposalCreated` event; both notes are in the table above and both
+  are the supermajority artifact explained there.
 
 
 ## Live mode
