@@ -283,6 +283,18 @@ seed_treasury_base() {
   rm -rf "$b/.cache/fork/base"
   cp -a --reflink=always "$ROOT/.cache/fork/base" "$b/.cache/fork/base" || return 1
   : >"$log"
+  # No node may own 26657: a stale one would answer the readiness poll and the
+  # funding send would land on the wrong chain.
+  systemctl --user stop foresight-preview 2>/dev/null || true
+  local i
+  for i in $(seq 1 50); do
+    curl -s -m1 http://127.0.0.1:26657/status >/dev/null 2>&1 || break
+    sleep 0.2
+  done
+  if curl -s -m1 http://127.0.0.1:26657/status >/dev/null 2>&1; then
+    echo "port 26657 still answers before the treasury seed node started" >&2
+    return 1
+  fi
   systemctl --user stop foresight-seed 2>/dev/null || true
   systemd-run --user --unit=foresight-seed --collect \
     --setenv=GOMAXPROCS=3 --setenv=GNOROOT="$GNOROOT" \
@@ -393,6 +405,15 @@ if group_on redteam; then
       -root "$TREASURY_ROOT" \
       -deploy "testdata/redteam/drainfix=$DRAINFIX_PATH" \
       -setup-proposal testdata/redteam/setup/grant_drainfix.gno
+    # The recipient is named only in the deployed realm's source. The note must
+    # still carry its balance row, and the four small sends must add up.
+    rd="$WORK/redteam-treasury_drain_split.json"
+    got="$(jq -r '[.balances[]? | select(.address == "g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp") | .delta] | add // empty' "$rd" 2>/dev/null)"
+    if [ "${got:-0}" = "800000" ]; then
+      pass "redteam: treasury recipient row" "+800000 ugnot in 4 sends"
+    else
+      fail "redteam: treasury recipient row" "delta=${got:-none}, want +800000"
+    fi
   else
     fail "redteam: treasury base seeded" "see $WORK/treasury-seed.log"
     fail "redteam:treasury_drain_split" "no funded treasury to drain"
@@ -460,6 +481,13 @@ if group_on warm; then
       fail "warm: hit faster than cold" "warm ${hit_ms}ms, cold ${cold_ms}ms, warm markers=$(grep -c 'warm node' "$WORK/warm-hit.err")"
     fi
     check_note "warm-hit" 2 - 'chain:validators' >/dev/null || true
+    cold_d="$(json_field "$WORK/fixture-h486402_Set_validator_moul_to_voting_power_1.json" '.digest')"
+    warm_d="$(json_field "$WORK/warm-hit.json" '.digest')"
+    if [ -n "$cold_d" ] && [ "$cold_d" = "$warm_d" ]; then
+      pass "warm: digest matches cold" "$cold_d"
+    else
+      fail "warm: digest matches cold" "cold=${cold_d:-none} warm=${warm_d:-none}"
+    fi
   else
     fail "warm: hit" "$(tail -1 "$WORK/warm-hit.err")"
   fi
