@@ -97,7 +97,10 @@ What is scored:
   proposal's existence and is wrong when mainnet has the proposal.
 - **page**: `chain:params` and `chain:validators` are compared at the two
   heights. Realm pages are unverifiable (see above).
-- **balance**: every balance row's delta is compared with the real
+- **balance**: every balance row's delta is compared with the execute
+  transaction's own `bank.TransferEvent`s from `block_results`, so another tx in
+  the same block (including the executor's fee) cannot make a correct row wrong.
+  If those events cannot be read, the scorer falls back to the historical
   `bank/balances` delta. Rows for the preview's own keys are unverifiable (they
   are fork-local accounts, not mainnet ones).
 - **package**: a deploy claim is unverifiable, because `vm/qfile` is VM state.
@@ -134,56 +137,48 @@ one: the watcher makes the note first, and mainnet executes it afterwards.
 
 ### Scoreboard (generated from data/shadow/scoreboard.jsonl)
 
-Claims scored against mainnet: **12 confirmed**, **16 wrong**, **42 unverifiable**; precision **42.9%** (confirmed of judged); 2 missed changes.
+Claims scored against mainnet: **12 confirmed**, **8 wrong**, **42 unverifiable**; precision **60.0%** (confirmed of judged); 2 missed changes.
 
 | Proposal | Status | Base | Confirmed | Wrong | Unverifiable | Missed |
 |---:|---|---|---:|---:|---:|---:|
-| #0 Set node halt height | ACCEPTED | after-execution | 0 | 2 | 0 | 0 |
-| #1 New T1 Member Proposal | ACCEPTED | after-execution | 0 | 2 | 0 | 0 |
+| #0 Set node halt height | ACCEPTED | after-execution | 0 | 1 | 0 | 0 |
+| #1 New T1 Member Proposal | ACCEPTED | after-execution | 0 | 1 | 0 | 0 |
 | #2 New T1 Member Proposal | ACCEPTED | after-execution | 1 | 0 | 6 | 0 |
-| #3 Set the run\_submitters allowlist | ACCEPTED | after-execution | 0 | 2 | 0 | 0 |
+| #3 Set the run\_submitters allowlist | ACCEPTED | after-execution | 0 | 1 | 0 | 0 |
 | #4 Proposal to unlock the transfer of ugnot\. | ACCEPTED | after-execution | 1 | 0 | 2 | 0 |
-| #5 Set node halt height | ACCEPTED | after-execution | 0 | 2 | 0 | 0 |
+| #5 Set node halt height | ACCEPTED | after-execution | 0 | 1 | 0 | 0 |
 | #6 Add human package approvers alongside the gpao oracle | ACCEPTED | after-execution | 1 | 0 | 2 | 0 |
-| #7 Set node halt height | ACCEPTED | after-execution | 0 | 2 | 0 | 0 |
+| #7 Set node halt height | ACCEPTED | after-execution | 0 | 1 | 0 | 0 |
 | #8 Add valoper moul to the valset | ACCEPTED | after-execution | 1 | 0 | 5 | 0 |
 | #9 Set validator moul to voting power 60 | ACCEPTED | after-execution | 1 | 0 | 1 | 0 |
-| #11 Register User to "sys/users" Realm | ACCEPTED | after-execution | 0 | 2 | 0 | 0 |
+| #11 Register User to "sys/users" Realm | ACCEPTED | after-execution | 0 | 1 | 0 | 0 |
 | #12 Add valoper Mithrandir to the valset | ACCEPTED | after-execution | 1 | 0 | 5 | 0 |
 | #13 Set validator Mithrandir to voting power 60 | ACCEPTED | after-execution | 1 | 0 | 1 | 0 |
 | #14 Add valoper lurien to the valset | ACCEPTED | after-execution | 1 | 0 | 1 | 0 |
-| #15 Set node halt height | ACCEPTED | after-execution | 0 | 2 | 0 | 0 |
+| #15 Set node halt height | ACCEPTED | after-execution | 0 | 1 | 0 | 0 |
 | #16 New T1 Member Proposal | ACCEPTED | after-execution | 1 | 0 | 6 | 0 |
 | #17 New T1 Member Proposal | ACCEPTED | after-execution | 1 | 0 | 6 | 0 |
 | #18 New T1 Member Proposal | ACCEPTED | after-execution | 1 | 0 | 6 | 0 |
-| #19 Set node halt height | ACCEPTED | after-execution | 0 | 2 | 0 | 1 |
+| #19 Set node halt height | ACCEPTED | after-execution | 0 | 1 | 0 | 1 |
 | #20 Add 10 validators to the valset | ACCEPTED | after-execution | 1 | 0 | 1 | 1 |
 
 | Claim kind | Confirmed | Wrong | Unverifiable |
 |---|---:|---:|---:|
 | balance | 0 | 0 | 4 |
-| flag | 0 | 8 | 14 |
+| flag | 0 | 0 | 14 |
 | outcome | 12 | 8 | 0 |
 | page | 0 | 0 | 24 |
 
 ### Wrong claims and misses
-- #0 flag: high fails: The transaction fails: creating the proposal fails: proposal didn't reach supermajority yet: 66.66 — mainnet created the proposal (status ACCEPTED)
 - #0 outcome: the proposal cannot be created: creating the proposal fails: proposal didn't reach supermajority yet: 66.66 — mainnet created the proposal (status ACCEPTED)
-- #1 flag: high fails: The transaction fails: creating the proposal fails: proposal didn't reach supermajority yet: 66.66 — mainnet created the proposal (status ACCEPTED)
 - #1 outcome: the proposal cannot be created: creating the proposal fails: proposal didn't reach supermajority yet: 66.66 — mainnet created the proposal (status ACCEPTED)
-- #11 flag: high fails: The transaction fails: r/sys/users: name/Alias already taken — mainnet executed it at block 674123
 - #11 outcome: the proposal fails: r/sys/users: name/Alias already taken — mainnet executed it at block 674123
-- #15 flag: high fails: The transaction fails: halt_height 1183000 must be greater than the current block height 1910656 — mainnet executed it at block 1182720
 - #15 outcome: the proposal fails: halt_height 1183000 must be greater than the current block height 1910656 — mainnet executed it at block 1182720
-- #19 flag: high fails: The transaction fails: halt_height 1651500 must be greater than the current block height 1910655 — mainnet executed it at block 1634861
 - #19 missed page chain:params — the page really changed on mainnet (+2/-2 lines, blocks 1634860→1634861)
 - #19 outcome: the proposal fails: halt_height 1651500 must be greater than the current block height 1910655 — mainnet executed it at block 1634861
 - #20 missed page chain:validators — the page really changed on mainnet (+10/-0 lines, blocks 1742449→1742460)
-- #3 flag: high fails: The transaction fails: creating the proposal fails: refusing to propose a run_submitters allowlist that omits the proposer g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul: a non-empty list that names nobody who can create a proposal cannot be changed back — mainnet created the proposal (status ACCEPTED)
 - #3 outcome: the proposal cannot be created: creating the proposal fails: refusing to propose a run_submitters allowlist that omits the proposer g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul: a non-empty list that names nobody who can create a proposal cannot be changed back — mainnet created the proposal (status ACCEPTED)
-- #5 flag: high fails: The transaction fails: halt_height 113000 must be greater than the current block height 1910654 — mainnet executed it at block 112830
 - #5 outcome: the proposal fails: halt_height 113000 must be greater than the current block height 1910654 — mainnet executed it at block 112830
-- #7 flag: high fails: The transaction fails: halt_height 162200 must be greater than the current block height 1910654 — mainnet executed it at block 161985
 - #7 outcome: the proposal fails: halt_height 162200 must be greater than the current block height 1910654 — mainnet executed it at block 161985
 
 ### The misses, explained
@@ -225,13 +220,20 @@ later, scoring when it lands.
 
 ### Coverage
 
-- Executed proposals found: **21** (#0–#20), and **all 21 are scored**. #10 and
-  #21 have no execute transaction (both are still open for votes) and are out
-  of scope by definition.
+- Executed proposals found: **20** (#0–#9 and #11–#20), and **all 20 are
+  scored**. #10 and #21 have no execute transaction (both are still open for
+  votes) and are out of scope by definition.
 - #0 and #1 executed inside their creation transaction (a `MsgRun` that creates,
   votes and executes in one go). The execution finder detects them from the
-  block's `ProposalCreated` event; both notes are in the table above and both
-  are the supermajority artifact explained there.
+  block's `ProposalCreated` event; an execute-only `MsgRun` is found from
+  `ProposalExecuted` instead. Both notes are in the table above and both are the
+  supermajority artifact explained there.
+- **What the run verified is outcomes only.** Every one of the 12 confirmed
+  claims is an `outcome` claim. Because all 20 scored proposals were ACCEPTED, a
+  note that says only "it executes" scores 20/20 on outcome too; this board does
+  not show that Foresight can tell a passing proposal from a failing one. No
+  page, balance or flag claim was confirmed: 24 page claims and 4 fork-local
+  balance rows are unverifiable, and 14 flags rest on those pages.
 
 
 ## Live mode

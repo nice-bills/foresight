@@ -91,3 +91,28 @@ func TestMarkdownAndWrongClaims(t *testing.T) {
 		t.Fatalf("%v", w)
 	}
 }
+
+// A record made before the execution is the experiment the claim is about: a
+// later re-preview on a base that already contains the effect must not replace
+// it in the published totals (S7).
+func TestSumPrefersBeforeExecution(t *testing.T) {
+	live := rec(1, "live", "2026-01-01T00:00:00Z", 1, 0, 0)
+	live.PreviewBaseRelation = "before-execution"
+	retro := rec(1, "retro", "2026-01-02T00:00:00Z", 0, 1, 0)
+	retro.PreviewBaseRelation = "after-execution"
+	s := Sum([]*Record{live, retro})
+	if s.Proposals != 1 || s.Confirmed != 1 || s.Wrong != 0 {
+		t.Fatalf("%+v", s)
+	}
+	// Unknown relation ranks between the two; the before-execution record
+	// still wins.
+	unknown := rec(1, "unknown", "2026-01-03T00:00:00Z", 0, 1, 0)
+	s = Sum([]*Record{live, retro, unknown})
+	if s.Confirmed != 1 || s.Wrong != 0 {
+		t.Fatalf("unknown relation beat before-execution: %+v", s)
+	}
+	w := WrongClaims([]*Record{live, retro})
+	if len(w) != 0 {
+		t.Fatalf("wrong claims from a replaced retro record: %v", w)
+	}
+}

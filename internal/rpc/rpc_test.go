@@ -361,3 +361,28 @@ func TestBlockEventsRPCError(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// Bank transfer events carry from/to/coins as top-level fields. Shadow scores
+// balance claims from these, so the client must not drop them while decoding
+// block_results.
+func TestBlockEventsKeepsTransfers(t *testing.T) {
+	const body = `{"jsonrpc":"2.0","result":{"results":{"deliver_tx":[
+	 {"ResponseBase":{"Events":[{"@type":"/bank.TransferEvent","type":"/bank.TransferEvent",
+	   "from":"g1a","to":"g1b","coins":"1000ugnot"}]}}
+	]}}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	evs, err := New(srv.URL).BlockEvents(20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(evs) != 1 || len(evs[0]) != 1 {
+		t.Fatalf("%+v", evs)
+	}
+	e := evs[0][0]
+	if e.From != "g1a" || e.To != "g1b" || e.Coins != "1000ugnot" || e.Type != "/bank.TransferEvent" {
+		t.Fatalf("%+v", e)
+	}
+}

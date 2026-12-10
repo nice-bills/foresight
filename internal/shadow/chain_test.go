@@ -1,6 +1,8 @@
 package shadow
 
 import (
+	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -115,5 +117,136 @@ func TestCreatedAndExecuted(t *testing.T) {
 	}
 	if got := proposalIDAt(evs, 5); got != -1 {
 		t.Fatalf("out of range id %d", got)
+	}
+}
+
+// A proposal can have a failed execute and a later successful retry. The
+// success is the execution to score; a still-later failed retry must not
+// replace it. An execute-only MsgRun is found from its ProposalExecuted event.
+func TestExecutionsPrefersSuccessAndFindsExecuteOnlyRun(t *testing.T) {
+	indexer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"getTransactions": []any{
+			map[string]any{"block_height": 10, "index": 0, "hash": "failed", "success": false,
+				"messages": []any{map[string]any{"typeUrl": "/vm.m_call", "value": map[string]any{
+					"__typename": "MsgCall", "pkg_path": "gno.land/r/gov/dao", "func": "ExecuteProposal", "args": []string{"5"}}}}},
+			map[string]any{"block_height": 12, "index": 0, "hash": "ok", "success": true,
+				"messages": []any{map[string]any{"typeUrl": "/vm.m_call", "value": map[string]any{
+					"__typename": "MsgCall", "pkg_path": "gno.land/r/gov/dao", "func": "ExecuteProposal", "args": []string{"5"}}}}},
+			map[string]any{"block_height": 12, "index": 1, "hash": "failed-again", "success": false,
+				"messages": []any{map[string]any{"typeUrl": "/vm.m_call", "value": map[string]any{
+					"__typename": "MsgCall", "pkg_path": "gno.land/r/gov/dao", "func": "ExecuteProposal", "args": []string{"5"}}}}},
+			map[string]any{"block_height": 15, "index": 2, "hash": "run", "success": true,
+				"messages": []any{map[string]any{"typeUrl": "/vm.m_run", "value": map[string]any{
+					"__typename": "MsgRun", "package": map[string]any{
+						"files": []any{map[string]any{"body": "dao.ExecuteProposal(cur, 6)"}}}}}}},
+		}}})
+	}))
+	defer indexer.Close()
+	rpcsrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"jsonrpc":"2.0","result":{"results":{"deliver_tx":[
+		 {"ResponseBase":{"Events":[]}},
+		 {"ResponseBase":{"Events":[]}},
+		 {"ResponseBase":{"Events":[{"type":"ProposalExecuted","attrs":[{"key":"id","value":"6"}]}]}}
+		]}}}`))
+	}))
+	defer rpcsrv.Close()
+
+	f := &ExecutionFinder{Indexer: watch.NewIndexer(indexer.URL), Client: rpc.New(rpcsrv.URL)}
+	out, err := f.Executions(context.Background(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ex := out[5]; ex == nil || !ex.Success || ex.Hash != "ok" || ex.Height != 12 {
+		t.Fatalf("#5: %+v", out[5])
+	}
+	if ex := out[6]; ex == nil || ex.Index != 2 || ex.Height != 15 {
+		t.Fatalf("execute-only run: %+v", out[6])
+	}
+}
+
+// Balance claims use the execute tx's own transfer events, including a coins
+// string with more than one denom.
+func TestLoadTransfers(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"jsonrpc":"2.0","result":{"results":{"deliver_tx":[
+		 {"ResponseBase":{"Events":[]}},
+		 {"ResponseBase":{"Events":[{"type":"/bank.TransferEvent","from":"g1a","to":"g1b",
+		   "coins":"1000ugnot,7gno.land/r/x.Token"}]}}
+		]}}}`))
+	}))
+	defer srv.Close()
+	f := &ExecutionFinder{Client: rpc.New(srv.URL)}
+	ex := &Execution{ID: 9, Height: 20, Index: 1}
+	if err := f.LoadTransfers(ex); err != nil {
+		t.Fatal(err)
+	}
+	if !ex.TransfersKnown || len(ex.Transfers) != 2 {
+		t.Fatalf("%+v", ex)
+	}
+	want := map[string]int64{"ugnot": 1000, "gno.land/r/x.Token": 7}
+	for _, tr := range ex.Transfers {
+		if tr.From != "g1a" || tr.To != "g1b" || want[tr.Denom] != tr.Amount {
+			t.Fatalf("transfer %+v", tr)
+		}
+		delete(want, tr.Denom)
+	}
+}
+
+// vm/qrender ignores the height, so StatusAt must not send one: a height that
+// looks historical would be a lie about what was read (N3).
+func TestStatusAtSendsNoHeight(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Params map[string]any `json:"params"`
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		got = req.Params
+		page := "### Stats\n\n- **PROPOSAL HAS BEEN ACCEPTED**\n"
+		json.NewEncoder(w).Encode(map[string]any{
+			"result": map[string]any{"response": map[string]any{
+				"ResponseBase": map[string]any{"Data": []byte(page)},
+			}},
+		})
+	}))
+	defer srv.Close()
+	if st := StatusAt(rpc.New(srv.URL), 7, 123456); st != "ACCEPTED" {
+		t.Fatalf("status %q", st)
+	}
+	if _, ok := got["height"]; ok {
+		t.Fatalf("StatusAt sent a historical height: %v", got)
+	}
+}
+
+// Older proposals live on later list pages; five pages left their status ""
+// and made a creation-failure claim unverifiable (N4).
+func TestHeadStatusesReadsLaterPages(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Params map[string]any `json:"params"`
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		raw, _ := req.Params["data"].(string)
+		decoded, _ := base64.StdEncoding.DecodeString(raw)
+		text := ""
+		switch string(decoded) {
+		case watch.DAOPath + ":":
+			text = listPage(20)
+		case watch.DAOPath + ":?page=2":
+			text = listPage(3)
+		}
+		json.NewEncoder(w).Encode(map[string]any{
+			"result": map[string]any{"response": map[string]any{
+				"ResponseBase": map[string]any{"Data": []byte(text)},
+			}},
+		})
+	}))
+	defer srv.Close()
+	st, _, err := HeadStatuses(rpc.New(srv.URL), maxStatusPages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st[3] != "ACCEPTED" || st[20] != "ACCEPTED" {
+		t.Fatalf("statuses: %v", st)
 	}
 }

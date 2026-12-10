@@ -113,18 +113,48 @@ func (s Summary) Precision() float64 {
 	return ratio(s.Confirmed, s.Confirmed+s.Wrong)
 }
 
-// Sum aggregates records. The latest record for a proposal wins, so a
-// re-preview replaces the earlier score in the totals while the JSONL keeps
-// both lines for the audit trail.
-func Sum(rs []*Record) Summary {
-	s := Summary{ByKind: map[string]*KindSum{}}
-	latest := map[int]*Record{}
+// relationRank orders records for the published totals: a note made before the
+// execution is the experiment the claim is about, so it beats a later re-run on
+// a base that already contains the effect. Unknown relation sits between them.
+func relationRank(r *Record) int {
+	switch r.PreviewBaseRelation {
+	case "before-execution":
+		return 0
+	case "":
+		return 1
+	default:
+		return 2
+	}
+}
+
+// preferRecord reports whether a beats b for the proposal's published row.
+func preferRecord(a, b *Record) bool {
+	if ra, rb := relationRank(a), relationRank(b); ra != rb {
+		return ra < rb
+	}
+	return a.ScoredAt >= b.ScoredAt
+}
+
+// latestByProposal picks one record per proposal with preferRecord. The JSONL
+// keeps every line for the audit trail; only the totals and the rendered table
+// use the winner.
+func latestByProposal(rs []*Record) map[int]*Record {
+	out := map[int]*Record{}
 	for _, r := range rs {
-		prev, ok := latest[r.Proposal]
-		if !ok || r.ScoredAt >= prev.ScoredAt {
-			latest[r.Proposal] = r
+		if prev, ok := out[r.Proposal]; !ok || preferRecord(r, prev) {
+			out[r.Proposal] = r
 		}
 	}
+	return out
+}
+
+// Sum aggregates records. A before-execution record beats a later
+// after-execution re-preview, then the latest score wins among equals, so the
+// totals describe the experiment the note was for while the JSONL keeps every
+// line.
+func Sum(rs []*Record) Summary {
+	s := Summary{ByKind: map[string]*KindSum{}}
+	latest := latestByProposal(rs)
 	for _, r := range latest {
 		s.Rows = append(s.Rows, r)
 	}
@@ -189,12 +219,7 @@ func (s Summary) Markdown() string {
 // WrongClaims lists every judged-wrong claim, for the "misses explained"
 // section: a scoreboard without the misses is a press release.
 func WrongClaims(rs []*Record) []string {
-	latest := map[int]*Record{}
-	for _, r := range rs {
-		if prev, ok := latest[r.Proposal]; !ok || r.ScoredAt >= prev.ScoredAt {
-			latest[r.Proposal] = r
-		}
-	}
+	latest := latestByProposal(rs)
 	var out []string
 	for _, r := range latest {
 		for _, c := range r.Claims {

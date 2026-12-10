@@ -253,3 +253,43 @@ func TestRetroDefaultsToEveryClosedProposal(t *testing.T) {
 		t.Fatalf("%+v", recs)
 	}
 }
+
+type countingChain struct {
+	*fakeChain
+	calls int
+}
+
+func (c *countingChain) HasHistory(h int64) (bool, error) {
+	c.calls++
+	return c.fakeChain.HasHistory(h)
+}
+
+// A note already on the scoreboard is not scored again: the watcher must not
+// re-query mainnet for every proposal on every pass (N2).
+func TestScoreNotesDedupesBeforeScoring(t *testing.T) {
+	dir := t.TempDir()
+	if err := writeNote(filepath.Join(dir, noteName(16)),
+		watch.Proposal{ID: 16, Title: "p", Status: "ACTIVE"}, memberNote(), memberNote().Digest(), 5); err != nil {
+		t.Fatal(err)
+	}
+	sb := filepath.Join(dir, "scoreboard.jsonl")
+	existing := &Record{Proposal: 16, NoteDigest: memberNote().Digest(), ScoredAt: "2026-01-01T00:00:00Z"}
+	if err := Append(sb, existing); err != nil {
+		t.Fatal(err)
+	}
+	c := &countingChain{fakeChain: changedChain()}
+	got, err := ScoreNotes(context.Background(), ScoreOptions{
+		Client:     listServer(t, listPage(16)),
+		Executions: fakeExecs{16: {ID: 16, Height: 11, Hash: "TX", Success: true}},
+		OutDir:     dir, Scoreboard: sb, Chain: c,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("already-scored note scored again: %+v", got)
+	}
+	if c.calls != 0 {
+		t.Fatalf("mainnet history queried %d times for an already-scored note", c.calls)
+	}
+}

@@ -367,6 +367,13 @@ type Event struct {
 	Type    string
 	PkgPath string
 	Attrs   []Attr
+	// Bank transfer events carry their movement as top-level fields, not
+	// attrs: {"@type":"/bank.TransferEvent","from":...,"to":...,"coins":"..."}.
+	// Keeping them here lets shadow score a balance claim from the execute
+	// transaction's own events instead of two block-level reads.
+	From  string `json:"from,omitempty"`
+	To    string `json:"to,omitempty"`
+	Coins string `json:"coins,omitempty"`
 }
 
 // Attr is one event attribute.
@@ -392,6 +399,9 @@ func (c *Client) BlockEvents(height int64) ([][]Event, error) {
 		Type    string `json:"type"`
 		PkgPath string `json:"pkg_path"`
 		Attrs   []Attr `json:"attrs"`
+		From    string `json:"from"`
+		To      string `json:"to"`
+		Coins   string `json:"coins"`
 	}
 	type txResult struct {
 		ResponseBase struct {
@@ -420,7 +430,8 @@ func (c *Client) BlockEvents(height int64) ([][]Event, error) {
 			evs = tx.Events
 		}
 		for _, e := range evs {
-			out[i] = append(out[i], Event{Type: e.Type, PkgPath: e.PkgPath, Attrs: e.Attrs})
+			out[i] = append(out[i], Event{Type: e.Type, PkgPath: e.PkgPath, Attrs: e.Attrs,
+				From: e.From, To: e.To, Coins: e.Coins})
 		}
 	}
 	return out, nil

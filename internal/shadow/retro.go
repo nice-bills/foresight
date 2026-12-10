@@ -154,6 +154,7 @@ func (o RetroOptions) scoreProposal(ctx context.Context, p watch.Proposal, ex *E
 	if c == nil {
 		c = NewRPCChain(o.Client)
 	}
+	loadTransfers(o.Executions, ex, o.Log)
 	r := Score(nf.Note, meta, ex, c)
 	r.NoteSource = source
 	if o.Log != nil {
@@ -214,7 +215,7 @@ func (o RetroOptions) save(r *Record) error {
 
 func (o RetroOptions) maxPages() int {
 	if o.Pages <= 0 {
-		return 5
+		return maxStatusPages
 	}
 	return o.Pages
 }
@@ -286,6 +287,29 @@ func writeNote(path string, p watch.Proposal, n *report.Note, digest string, bas
 
 func noteName(id int) string { return "proposal-" + strconv.Itoa(id) + ".json" }
 
+// transferLoader is implemented by ExecutionFinder. Tests and other sources
+// that do not fetch block results simply leave Execution.TransfersKnown false,
+// and the scorer falls back to the historical balance reads.
+type transferLoader interface {
+	LoadTransfers(*Execution) error
+}
+
+// loadTransfers asks the source for the execute tx's own transfer events. A
+// failure is logged and the claim falls back to balance reads; it is not a
+// reason to drop the proposal.
+func loadTransfers(src ExecutionSource, ex *Execution, log func(string, ...any)) {
+	if ex == nil || src == nil {
+		return
+	}
+	l, ok := src.(transferLoader)
+	if !ok {
+		return
+	}
+	if err := l.LoadTransfers(ex); err != nil && log != nil {
+		log("shadow: #%d transfers from block %d: %v", ex.ID, ex.Height, err)
+	}
+}
+
 // Notes lists the proposal ids with a note file in dir.
 func Notes(dir string) ([]int, error) {
 	ms, err := filepath.Glob(filepath.Join(dir, "proposal-*.json"))
@@ -335,7 +359,7 @@ func ScoreNotes(ctx context.Context, o ScoreOptions) ([]*Record, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	statuses, _, err := HeadStatuses(o.Client, 5)
+	statuses, _, err := HeadStatuses(o.Client, maxStatusPages)
 	if err != nil {
 		return nil, err
 	}
@@ -357,6 +381,18 @@ func ScoreNotes(ctx context.Context, o ScoreOptions) ([]*Record, error) {
 		if nf == nil {
 			continue
 		}
+		// Check the dedupe key before scoring: Score asks mainnet for history,
+		// pages and balances, and a watcher pass must not re-query all of it
+		// for a note already on the board (N2).
+		if o.Scoreboard != "" {
+			seen, err := Has(o.Scoreboard, id, nf.Digest)
+			if err != nil {
+				return out, err
+			}
+			if seen {
+				continue
+			}
+		}
 		m := Meta{Proposal: id, Title: nf.Title, Status: statuses[id],
 			URL:        "https://gno.land/r/gov/dao:" + strconv.Itoa(id),
 			NoteDigest: nf.Digest, PreviewBase: nf.BaseHeight, CreationHeight: nf.CreationHeight}
@@ -364,16 +400,10 @@ func ScoreNotes(ctx context.Context, o ScoreOptions) ([]*Record, error) {
 		if c == nil {
 			c = NewRPCChain(o.Client)
 		}
+		loadTransfers(o.Executions, ex, o.Log)
 		r := Score(nf.Note, m, ex, c)
 		r.NoteSource = "watch"
 		if o.Scoreboard != "" {
-			seen, err := Has(o.Scoreboard, id, r.NoteDigest)
-			if err != nil {
-				return out, err
-			}
-			if seen {
-				continue
-			}
 			if err := Append(o.Scoreboard, r); err != nil {
 				return out, err
 			}

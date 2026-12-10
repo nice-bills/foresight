@@ -62,16 +62,32 @@ type Miss struct {
 	Detail  string `json:"detail"`
 }
 
+// Transfer is one bank transfer the execute transaction made. It is the
+// transaction's own delta, not the difference between two block-level balance
+// reads, so another tx in the same block cannot make a correct claim look
+// wrong.
+type Transfer struct {
+	From   string
+	To     string
+	Denom  string
+	Amount int64
+}
+
 // Execution is mainnet's answer for one proposal: the execute transaction (if
 // any) and the status the GovDAO page showed after it.
 type Execution struct {
 	ID       int    `json:"id"`
+	Index    int    `json:"index,omitempty"` // position in the block, for block_results
 	Height   int64  `json:"height,omitempty"`
 	Hash     string `json:"hash,omitempty"`
 	Success  bool   `json:"success"`
 	Executed bool   `json:"executed"`         // the proposal really ran (status accepted, tx succeeded)
 	Status   string `json:"status,omitempty"` // ACCEPTED, DENIED, OPEN, ...
 	Failure  string `json:"failure,omitempty"`
+	// Transfers are the execute tx's own bank transfer events. TransfersKnown
+	// distinguishes "the tx moved nothing" from "block_results was not read".
+	Transfers      []Transfer `json:"-"`
+	TransfersKnown bool       `json:"-"`
 }
 
 // Meta identifies the note and the proposal it is about.
@@ -206,6 +222,10 @@ func Score(n *report.Note, m Meta, ex *Execution, c Chain) *Record {
 		case n.Labels[b.Address] != "":
 			claim.Verdict = Unverifiable
 			claim.Detail = "fork-local account (" + n.Labels[b.Address] + "), not a mainnet account"
+		case ex != nil && ex.TransfersKnown:
+			// The execute transaction's own transfer events: exact for this
+			// tx, unaffected by any other tx in the same block (S8).
+			claim.Verdict, claim.Detail = compareTransfers(ex, b)
 		case !histOK:
 			claim.Verdict, claim.Detail = Unverifiable, histWhy
 		default:
@@ -224,6 +244,12 @@ func Score(n *report.Note, m Meta, ex *Execution, c Chain) *Record {
 	// page the fork changed but mainnet did not turns its flag into a false
 	// alarm with a reason.
 	for _, f := range n.Flags {
+		// The "fails" flag restates the outcome claim. Scoring it again would
+		// count one prediction twice (S9): an outcome miss would become two
+		// wrong claims and inflate the wrong count.
+		if f.Rule == "fails" {
+			continue
+		}
 		r.Claims = append(r.Claims, scoreFlag(f, n, r.Claims, pageClaims, c, histOK, histWhy, r.BeforeHeight, r.AfterHeight))
 	}
 
@@ -361,6 +387,28 @@ func compareBalance(c Chain, b report.BalanceChange, before, after int64) (Verdi
 		return Unverifiable, fmt.Sprintf("cannot read %s balance at block %d: %v", b.Address, after, err)
 	}
 	real := am[b.Denom] - bm[b.Denom]
+	if real == b.Delta {
+		return Confirmed, fmt.Sprintf("mainnet moved the same amount (%d %s)", real, b.Denom)
+	}
+	return Wrong, fmt.Sprintf("mainnet moved %d %s, the note said %d %s", real, b.Denom, b.Delta, b.Denom)
+}
+
+// compareTransfers compares a claimed delta with the execute transaction's own
+// transfer events for that address and denom. Summing both directions is what
+// bank/balances would show for this tx alone.
+func compareTransfers(ex *Execution, b report.BalanceChange) (Verdict, string) {
+	var real int64
+	for _, t := range ex.Transfers {
+		if t.Denom != b.Denom {
+			continue
+		}
+		switch b.Address {
+		case t.To:
+			real += t.Amount
+		case t.From:
+			real -= t.Amount
+		}
+	}
 	if real == b.Delta {
 		return Confirmed, fmt.Sprintf("mainnet moved the same amount (%d %s)", real, b.Denom)
 	}

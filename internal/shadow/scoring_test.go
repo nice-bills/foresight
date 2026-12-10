@@ -269,3 +269,50 @@ func TestBaseRelation(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// A balance claim is judged from the execute transaction's own transfers, not
+// from two block-level balances: another tx in the block (including the
+// executor's fee) must not turn a correct claim wrong (S8).
+func TestScoreBalanceFromExecuteTransfers(t *testing.T) {
+	addr := "g1treasury0000000000000000000000000000"
+	c := &fakeChain{
+		// Deliberately noisy block-level deltas, as if another tx touched the
+		// address in the same block.
+		balances: map[string]map[int64]map[string]int64{
+			addr: {10: {"ugnot": 1000}, 11: {"ugnot": 500}},
+		},
+		known: history(),
+	}
+	ex := executed()
+	ex.Transfers = []Transfer{{From: addr, To: "g1other", Denom: "ugnot", Amount: 100}}
+	ex.TransfersKnown = true
+	n := note(nil, []report.BalanceChange{{Address: addr, Denom: "ugnot", Delta: -100}}, nil, true, "")
+	r := Score(n, Meta{Proposal: 16}, ex, c)
+	if got := find(r, "balance", addr); got == nil || got.Verdict != Confirmed {
+		t.Fatalf("balance from transfers: %+v", r.Claims)
+	}
+	// The same claim against a different real movement is wrong, and the
+	// detail names the transfer amount, not the block-level one.
+	ex.Transfers = []Transfer{{From: "g1other", To: addr, Denom: "ugnot", Amount: 40}}
+	r = Score(n, Meta{Proposal: 16}, ex, c)
+	if got := find(r, "balance", addr); got == nil || got.Verdict != Wrong ||
+		!strings.Contains(got.Detail, "40 ugnot") {
+		t.Fatalf("wrong transfer: %+v", r.Claims)
+	}
+}
+
+// The "fails" flag restates the outcome. Counting it as a second claim turned
+// one wrong outcome into two wrong claims (S9).
+func TestScoreDoesNotDoubleCountFailsFlag(t *testing.T) {
+	c := &fakeChain{known: history()}
+	n := note(nil, nil, []report.Flag{
+		{Severity: report.High, Rule: "fails", Message: "The transaction fails: boom"},
+	}, false, "the proposal fails: boom")
+	r := Score(n, Meta{Proposal: 16}, executed(), c)
+	if len(r.Claims) != 1 || r.Claims[0].Kind != "outcome" {
+		t.Fatalf("claims: %+v", r.Claims)
+	}
+	if r.Wrong != 1 || r.Confirmed != 0 {
+		t.Fatalf("counts: %+v", r)
+	}
+}

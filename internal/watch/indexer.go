@@ -134,6 +134,23 @@ func (ix *Indexer) Since(ctx context.Context, afterHeight int64, limit int) ([]T
 	return ix.query(ctx, q)
 }
 
+// SinceAtOrAfter returns transactions that touch GovDAO at or after fromHeight,
+// oldest first. Paging by "strictly after the last height" drops the txs of
+// that height past the page boundary; an inclusive cursor lets the caller
+// re-read the boundary height and skip the rows it already saw.
+func (ix *Indexer) SinceAtOrAfter(ctx context.Context, fromHeight int64, limit int) ([]Tx, error) {
+	if limit <= 0 || limit > 1000 {
+		limit = 1000
+	}
+	where := govdaoFilter
+	if fromHeight > 0 {
+		where += fmt.Sprintf(`, block_height:{ge: %d}`, fromHeight)
+	}
+	q := fmt.Sprintf("{ getTransactions(where:{%s}, order:{heightAndIndex:ASC}, limit:%d){%s } }",
+		where, limit, txFields)
+	return ix.query(ctx, q)
+}
+
 // ByHeight returns the indexed transactions of one block, in tx order.
 func (ix *Indexer) ByHeight(ctx context.Context, height int64) ([]Tx, error) {
 	q := fmt.Sprintf("{ getTransactions(where:{block_height:{eq: %d}}, order:{heightAndIndex:ASC}, limit:200){%s } }",
