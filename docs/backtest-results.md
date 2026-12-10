@@ -25,7 +25,9 @@ anywhere; the simulation is a read-only `.app/simulate` query.
 | said fail, mainnet passed (false positive) | 522 |
 | said pass, mainnet failed (false negative) | 167 |
 | said pass, mainnet passed (true negative) | 68 |
-| **precision** (a fail call really failed) | **608 / 1130 (53.8%)** |
+| **precision** (a fail call really failed) | **608 / 1130 (53.80%)** |
+| **always-say-fail baseline on this corpus** | **775 / 1365 (56.77%)** |
+| **precision at mainnet's 0.22% failure rate** | **0.19%** |
 | **recall** (failures caught) | **608 / 775 (78.5%)** |
 | **false-alarm rate** (successes called failures) | **522 / 590 (88.5%)** |
 | false alarms with a fork artifact error | 313 of 522 |
@@ -38,8 +40,14 @@ anywhere; the simulation is a read-only `.app/simulate` query.
 
 ## How to read it
 
-- **Precision 53.8%.** When Foresight says "this will fail", it really failed
-  on mainnet slightly more often than not. That is not a usable signal.
+- **Precision 53.80%, against a 56.77% constant.** When Foresight says "this
+  will fail", it really failed on mainnet slightly more often than not. A
+  predictor that says "fail" for everything scores 56.77% on this corpus
+  (775/1365 judged), which is *better*; 53.80% is not a usable signal. The
+  corpus is about 250× richer in failures than mainnet (56.77% against 0.22%),
+  and at mainnet's real failure rate this run's recall (78.5%) and false-alarm
+  rate (88.5%) give a precision of **0.19%**. None of these figures are rounded
+  up (608/1130 is 53.805…, printed 53.80).
 - **False-alarm rate 88.5%.** Of 590 successful transactions, 522 were called
   failures. 313 of those errors are fork artifacts (208 realm state not
   replayed, 103 deadlines passed at head, 2 member-store swaps). The other 209
@@ -48,8 +56,8 @@ anywhere; the simulation is a read-only `.app/simulate` query.
   `nothing to withdraw`, and a tail of name/pool/position differences.
 - **Recall 78.5%** is unchanged from the failures-only run and is real as a raw
   count, but the false-alarm number above is the cost of it. A predictor that
-  says "fail" for everything would have precision 56.5% (775/1372), or 56.8%
-  over the 1365 judged, which is close to this run's 53.8%.
+  says "fail" for everything scores 56.5% over all 1372 txs and 56.77% over the
+  1365 judged, which is better than this run's 53.80%.
 - **Exactly right 117/1365 (8.6%)** includes 68 successful transactions
   correctly called successes. On judged failures alone the class rate is still
   49/155 (31.6%), because 453 of 608 fail calls carry an artifact error.

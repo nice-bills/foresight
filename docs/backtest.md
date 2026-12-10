@@ -367,7 +367,9 @@ base (775 predicted, 3 skipped, 49 s). Re-scored with the artifact classifier,
 the defensible numbers are **exactly right 49/775 (6.3%)**, and 453 of the 608
 "right outcome" calls are fork artifacts, leaving 155 failures the fork could
 actually judge (49 exact, 31.6%). The success control was predicted on
-2026-12-08: 590 of 594 predicted, precision 53.8%, false-alarm rate 88.5%
+2026-12-08: 590 of 594 predicted, precision 53.80%, false-alarm rate 88.5%
+(always-say-fail on the combined corpus: 56.77%; at mainnet's real 0.22%
+failure rate: 0.19%)
 (313 of the 522 false alarms are artifacts). Details, the matrix and the exact
 commands are in `docs/backtest-results.md`.
 

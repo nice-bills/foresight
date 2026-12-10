@@ -34,6 +34,12 @@ Skill-only precision (artifact false alarms in the denominator) 155/677
 (20.0%).
 ```
 
+**Editorial note (review B1, 2026-12-10).** The block above is the recorded run
+and is left unchanged. Read its precision with two numbers beside it: the
+combined corpus is 56.77% failures, so a constant "fail" scores 56.77%
+(775/1365 judged), and at mainnet's real 0.22% failure rate this run's recall
+and false-alarm rate give 0.19% precision. None of these is rounded up.
+
 False-alarm split (not in the scorer): 208 state-not-replayed, 103 deadline,
 2 member-swap, and 209 non-artifact: 152 near-limit `out of gas error`, 20
 `vesting locked coins error`, 16 `insufficient balance`, 9 `nothing to

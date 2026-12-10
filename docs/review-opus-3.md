@@ -243,3 +243,47 @@ scoreboard is shown in a UI, but they don't block building the UI.
 Lever 1 is the one change worth making before the demo: one patch edit and one
 rerun, and the drift that drives both the 95.14% and the backtest's false alarms
 should mostly disappear.
+
+## Fix status (2026-12-10, branch `t3/fix-review-3`)
+
+Everything below was fixed in this branch except the three levers in §4, which
+another agent owns and which this branch does not touch (failed-tx rollback in
+the replay patch, the whole-replay backtest headline, and the unfunded account +
+gas gap). Nothing was pushed and no mainnet transaction was sent.
+
+| Finding | Status | Where |
+|---|---|---|
+| **B1** precision without its base rate | **fixed** | Every precision now carries the always-say-fail baseline and the precision at mainnet's real failure rate: `README.md`, `docs/backtest-results.md` (old run 53.80% / 56.77% / 0.19%), `docs/mainnet-judge.md` Target 3 (`base-exact` 61.18% / 56.00% / 0.27%), `docs/HANDOFF.md`, `docs/ambitious-core.md`, `docs/CORE.md`, `docs/backtest.md`, and editorial notes on the historical `docs/live/2026-12-08/` records. Precision is truncated, never rounded up (566/925 is 61.18%, not 61.2%). The generated backtest tables print the baseline themselves. |
+| **S1** mismatches held only gas | **fixed** | `scripts/judge.py` caps per cause (`--cap`, default 200 per cause key), and `summary.json` counts every cause (74 outcome scenarios, 7 gas message types) instead of the top 30. `data/judge/mismatches.jsonl` regenerated from the 2026-12-09 log: 6,253 lines across 78 cause keys, every outcome direction represented. |
+| **S2** wrong exact-gas cause, binary unpinned | **fixed** | `docs/mainnet-judge.md` now says byte-identical sends still differ by 2,600 gas (55,987 txs, p5–p95 2,600–2,650), re-encoded by 3,030, so re-encoding is ~430 of it and the skipped ante handler is the rest. It states plainly that this run did not record whether `FORESIGHT_SIG_GAS` was active. `scripts/replay-exact.sh` writes `bin/fsreplay`'s sha256 and every active `FORESIGHT_*` switch into each chunk log and `run-info.txt`. |
+| **S3** "meter tracks mainnet" too strong | **fixed** | `docs/mainnet-judge.md` says "within 0.04–1%, which still flips txs at the limit", cites pos 4,148/4,149/4,154, and adds a gas-margin table (36 of 58 fail→pass are mainnet out-of-gas, median 660 over the limit, ours median 2.59M under; 340 of 17,016 pass→fail are ours-side out-of-gas). |
+| **S4** headline is mostly sends | **fixed** | `docs/mainnet-judge.md` publishes VM calls 87.02%, sends 99.82%, all 95.14% together, and adds `/vm.m_run` 22/22. |
+| **S5** tx-hash story | **fixed** | Method step 5 gives 92,789/351,124 hashes matching (send 25.5%, m_call 28.2%, addpkg 4.1%); `judge.py` and `replay-exact.sh` say the join is positional; the judge field is renamed `our_hash` in `scripts/gno-local.patch`. |
+| **S6** shadow kept the first, failed execute | **fixed** | `internal/shadow/chain.go`: `putExecution` prefers success, keeps the first success, and execute-only MsgRuns are found from `ProposalExecuted` (accepts `id` or `proposal-id`). Regression: `TestExecutionsPrefersSuccessAndFindsExecuteOnlyRun`. |
+| **S7** retro record could replace a live one | **fixed** | `internal/shadow/scoreboard.go`: totals rank `before-execution` first, unknown next, `after-execution` last, then time. `WrongClaims` uses the same winner. Regression: `TestSumPrefersBeforeExecution`. |
+| **S8** balance claims used block-level reads | **fixed** | The execute tx's own `bank.TransferEvent`s (from `block_results`) decide a balance claim; block-level reads are only a fallback when the events cannot be read. `internal/rpc` now keeps `from`/`to`/`coins`; `ExecutionFinder.LoadTransfers` loads them; `Score` compares the transfer delta. Regression: `TestScoreBalanceFromExecuteTransfers`, `TestLoadTransfers`, `TestBlockEventsKeepsTransfers`. |
+| **S9** shadow doc overstated | **fixed** | The `fails` flag is no longer scored separately (`scoring.go`); `data/shadow/scoreboard.jsonl` is re-derived and `docs/shadow.md` regenerated (12 confirmed, 8 wrong, 42 unverifiable, 60.0%). Coverage is 20, not 21; the doc says a constant "it executes" note also scores 20/20 and that only outcomes were verified. Regression: `TestScoreDoesNotDoubleCountFailsFlag`. |
+| **S10** stale status docs | **fixed** | `docs/HANDOFF.md` rewritten for the judge/base-exact/shadow state; `README.md` has judge and shadow rows and no longer calls every fork slim; `docs/mainnet-judge.md` is "complete for the 2026-12-09 replay", truth is 382,405 rows through 2,165,545, and `results.jsonl` is named as gitignored/regenerable. |
+| **S11** artifact label on a full-replay base | **fixed** | `ArtifactOn(err, exactBase)` returns `drifted-or-already-applied` on base-exact; `foresight backtest -exact-base` selects it. All three `data/backtest-exact/*.table.md` are regenerated. Regression: `TestArtifactExactBaseRenamesState`. |
+| **N1** paging dropped a boundary height | **fixed** | `Indexer.SinceAtOrAfter` plus a seen set in `Executions`; a blocked or capped scan logs. |
+| **N2** ScoreNotes re-queried scored proposals | **fixed** | The `Has` check runs before `Score`. Regression: `TestScoreNotesDedupesBeforeScoring` asserts zero history calls. |
+| **N3** StatusAt implied a historical render | **fixed** | It always uses `Render` and documents that `vm/qrender` ignores height. Regression: `TestStatusAtSendsNoHeight`. |
+| **N4** five list pages missed old statuses | **fixed** | `maxStatusPages = 50` (a cap; the list stops at the first empty page), used by retro and live scoring. Regression: `TestHeadStatusesReadsLaterPages`. |
+| **N5** test-all skipped judge tests | **fixed** | `scripts/test-all.sh` runs `python3 -I scripts/test_judge.py`. |
+
+Commits: `4e6c8a1` (shadow S6-S9, N1-N4), `755f12c` (backtest B1, S11),
+`8c9498c` (judge S1, S5), `c0183df` (replay S2, S5), `c3517e3` (test-all N5),
+and the docs pass that adds this section.
+
+Proof on this branch: `gofmt -l .` empty; `go vet ./...` clean;
+`go test -race -count=1 -p 2 ./...` 11/11 packages; `bash scripts/test-all.sh`
+passes (Go, both Gno packages, and 6/6 judge tests). `scripts/e2e.sh` was not
+re-run: it needs the machine-wide node lock and the lever-1 replay holds it for
+~70 minutes, and no change here touches a node-facing path (the changed RPC
+decode is covered by a unit test). The judge and base-exact numbers above were
+not re-measured by this branch; the lever-1 rerun will change them.
+
+Known limitation of this branch's S8 fix: `LoadTransfers` makes one
+`block_results` read per pending execute transaction, and the fallback is still
+block-level when that read fails. That is the intended trade for correctness;
+the live scoreboard should be observed once before it is shown in a UI.

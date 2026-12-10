@@ -138,7 +138,9 @@ On-chain parts (after the core works): `p/.../pagediff` (line diff of two page o
   (HIGH, diff names the docsfix realm); moul -> power 1 (validator 60 -> 1,
   2 HIGH); bench (cold 21.8-22.2s, warm hit 4.17s); `watch -once` not dry (5/5
   previewed, 2m19s, no mainnet write); backtest with the control corpus
-  (precision 53.8%, false-alarm 88.5%, exact 8.6%; `docs/backtest-results.md`).
+  (precision 53.80%, false-alarm 88.5%, exact 8.6%; `docs/backtest-results.md`).
+  The corpus is 56.77% failures, so always-say-fail scores 56.77% and the same
+  recall/false-alarm rate is 0.19% precision at mainnet's real 0.22% rate.
 - Bugs fixed with regression tests: a watched package that declares no `Render`
   failed the whole preview (the JSON-RPC error is the amino type name); an
   implementation-upgrade proposal was read as an unknown failure because the

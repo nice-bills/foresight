@@ -5,8 +5,11 @@ rough copy" and becomes "a copy that reproduces mainnet's own history, graded
 by mainnet itself".
 
 ## Why the backtest is weak today
-Precision 53.8%, false-alarm rate 88.5% (`docs/backtest-results.md`). The
-causes are the fork, not the rules:
+Precision 53.80%, false-alarm rate 88.5% (`docs/backtest-results.md`). That
+corpus is 56.77% failures, so a constant "fail" scores 56.77% there, and at
+mainnet's real 0.22% failure rate the same recall and false-alarm rate give
+0.19% precision. Read every precision with those two numbers. The causes are
+the fork, not the rules:
 - `realm-state-not-replayed` (268 hits): the slim fork replays 1,867 of 351,124 txs.
 - `deadline-passed-at-head` (184 hits): every old tx runs at today's clock.
 - The 2026-11-29 full replay stopped at 33,000 of 351,298 txs (`.cache/fork/full.log`).

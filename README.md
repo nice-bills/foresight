@@ -2,9 +2,12 @@
 
 See what a Gno transaction or GovDAO proposal changes before anyone signs it.
 
-Status (2026-12-09): the core is built, unit-tested and run live on a local
-fork. The one-command e2e suite passes 56/56: [docs/e2e-results.md](docs/e2e-results.md). There is no UI yet. Live runs, one node at a time, all recorded in
-[docs/live/2026-12-08/](docs/live/2026-12-08/README.md):
+Status (2026-12-10): the core is built, unit-tested, run live on a local fork,
+and graded against mainnet's own history. The one-command e2e suite passes
+56/56: [docs/e2e-results.md](docs/e2e-results.md). There is no UI yet. The live
+runs are in [docs/live/2026-12-08/](docs/live/2026-12-08/README.md); the judge
+is [docs/mainnet-judge.md](docs/mainnet-judge.md). Runs and grades, one node at
+a time:
 
 | Ran live | Result |
 |---|---|
@@ -14,12 +17,14 @@ fork. The one-command e2e suite passes 56/56: [docs/e2e-results.md](docs/e2e-res
 | moul proposal | validator power 60 → 1, 2 HIGH flags, 21.8 s |
 | `preview -warm` (`scripts/bench_preview.sh`) | warm hit 4.17 s wall; cold 21.8-22.2 s (node up 13.9-14.2 s) |
 | `watch -once` (not dry), 5 latest proposals | 5/5 previewed, 0 failed, 2m19 s |
-| backtest with a 594-tx success control | precision 53.8%, false-alarm rate 88.5%, exactly right 8.6% |
+| backtest on `base-exact`, 594-tx success control | precision 61.18%; **always-fail baseline 56.00%; 0.27% at mainnet's 0.22% failure rate**; false alarms 60.4%; exactly right 24.4% (old slim base: 53.80%, 56.77%, 0.19%) |
+| mainnet judge: 351,124-tx replay at each tx's height | 95.14% same outcome; **VM calls 87.02%**, bank sends 99.82%; 0.00% exact gas, 92.88% within 1% |
+| shadow scoreboard, 20 executed proposals | 12/20 outcomes confirmed (a constant "it executes" note also scores 20/20); no page, balance or flag claim confirmed |
 | `scripts/e2e.sh` (real binary, real fork) | 56/56 assertions: fixtures, 14 red-team attacks, tx/call, warm, watch, predict, 5 drills |
 
-The review that produced those fixes is [docs/review-opus-2.md](docs/review-opus-2.md);
-[docs/review-opus.md](docs/review-opus.md) is the earlier round and is
-superseded by it.
+The reviews that produced those fixes are [docs/review-opus-2.md](docs/review-opus-2.md)
+and [docs/review-opus-3.md](docs/review-opus-3.md); [docs/review-opus.md](docs/review-opus.md)
+is the first round and is superseded by both.
 
 What exists:
 
@@ -56,10 +61,14 @@ What exists:
   the evidence the note must show; [testdata/redteam/README.md](testdata/redteam/README.md)
   lists them all.
 
-Known limits worth reading before trusting a note: the fork is a slim replay
-(non-governance realms and balances are not historical), and GovDAO T1 is
-replaced by local test keys — every proposal note states this caveat, including
-a note for a proposal that cannot be created on the fork.
+Known limits worth reading before trusting a note: there are two bases. The
+preview/backtest base is a slim replay (non-governance realms and balances are
+not historical). `base-exact` is the full 351,124-tx replay (95.14% same outcome,
+87.02% on VM calls), and its state still drifts after the first divergent tx.
+GovDAO T1 is replaced by local test keys on both — every proposal note states
+that caveat, including a note for a proposal that cannot be created on the fork.
+The backtest corpus is about 250× richer in failures than mainnet, so read every
+precision next to its always-fail baseline and its at-mainnet-rate number.
 
 More:
 

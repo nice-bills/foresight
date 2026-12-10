@@ -14,3 +14,8 @@ One local fork node at a time, `.cache/fork/base` (rebuilt 18:42, funds the
 | 7 | Backtest with the success control (594 txs) | ran, result poor | precision 53.8%, false-alarm 88.5%, exactly right 8.6% |
 | 8 | Re-record proposal #21 with the X1 fix | pass | failed creation now has fork height 1910651 + both fork caveats |
 | 9 | Re-record proposal #17 with the S8 fix | pass | same balances; `Change (fee excluded)`, storage residual named |
+
+Editorial note (review B1, 2026-12-10): row 7's precision 53.8% is over a corpus
+that is 56.77% failures, where always-say-fail scores 56.77%; at mainnet's real
+0.22% failure rate the same recall and false-alarm rate give 0.19%. The
+recorded run is unchanged.
