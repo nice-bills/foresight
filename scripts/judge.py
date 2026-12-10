@@ -163,8 +163,9 @@ def main():
     ap.add_argument("--judge", default=".cache/fork/exact/judge.jsonl")
     ap.add_argument("--truth", default=".cache/fork/truth.jsonl")
     ap.add_argument("--outdir", default="data/judge")
-    ap.add_argument("--sample", type=int, default=40, help="examples per cause")
-    ap.add_argument("--cap", type=int, default=20000, help="mismatch lines written")
+    ap.add_argument("--sample", type=int, default=40, help="examples per cause in summary.json")
+    ap.add_argument("--cap", type=int, default=200,
+                    help="mismatch lines written per cause (so every cause is represented)")
     a = ap.parse_args()
 
     judge, bad_lines = load_judge(a.judge)
@@ -196,7 +197,7 @@ def main():
     gas_mismatch = collections.Counter()
     event_mismatch = collections.Counter()
     examples = collections.defaultdict(list)
-    mismatch_written = 0
+    mismatch_written = collections.Counter()
     per_type = collections.defaultdict(lambda: [0, 0, 0, 0])  # total, outcome, gas, class
     gas_ratio = collections.Counter()
 
@@ -229,19 +230,25 @@ def main():
                 gas_1pct += 1
 
         cause = None
+        cause_key = None
         if not eq_out:
             cause = "outcome:%s->%s" % ("fail" if not ok_src else "pass",
                                         "fail" if not ok_our else "pass")
-            outcome_mismatch[(cause, c_src, c_our)] += 1
+            scenario = (cause, c_src, c_our)
+            outcome_mismatch[scenario] += 1
+            cause_key = "%s|%s->%s" % (cause, c_src, c_our)
         elif not eq_gas:
             cause = "gas"
             gas_mismatch[mtype] += 1
+            cause_key = "gas|" + mtype
         elif not eq_class:
             cause = "class"
             class_mismatch[(c_src, c_our)] += 1
+            cause_key = "class|%s->%s" % (c_src, c_our)
         elif not eq_ev:
             cause = "events"
             event_mismatch[(len(ev_src), len(ev_our))] += 1
+            cause_key = "events|%d/%d" % (len(ev_src), len(ev_our))
 
         results.write(json.dumps({
             "h": t["h"], "i": t["i"], "hash": h,
@@ -251,8 +258,8 @@ def main():
             "events": eq_ev,
         }, separators=(",", ":")) + "\n")
 
-        if cause is not None and mismatch_written < a.cap:
-            mismatch_written += 1
+        if cause is not None and mismatch_written[cause_key] < a.cap:
+            mismatch_written[cause_key] += 1
             mismatch_f.write(json.dumps({
                 "h": t["h"], "i": t["i"], "hash": h, "cause": cause,
                 "msgs": j.get("msgs"), "sender": j.get("sender"),
@@ -296,15 +303,15 @@ def main():
         "height_max": top[-1][2]["h"] if top else 0,
         "outcome_mismatch_causes": [
             {"cause": c, "src_class": sc, "our_class": oc, "txs": cnt}
-            for (c, sc, oc), cnt in outcome_mismatch.most_common(30)],
+            for (c, sc, oc), cnt in outcome_mismatch.most_common()],
         "class_mismatch_causes": [
             {"src_class": sc, "our_class": oc, "txs": cnt}
-            for (sc, oc), cnt in class_mismatch.most_common(30)],
+            for (sc, oc), cnt in class_mismatch.most_common()],
         "gas_mismatch_by_msg": [
-            {"msg": m, "txs": cnt} for m, cnt in gas_mismatch.most_common(20)],
+            {"msg": m, "txs": cnt} for m, cnt in gas_mismatch.most_common()],
         "event_mismatch_shapes": [
             {"src_events": s, "our_events": o, "txs": cnt}
-            for (s, o), cnt in event_mismatch.most_common(20)],
+            for (s, o), cnt in event_mismatch.most_common()],
         "gas_ratio_histogram": [
             {"ratio": r, "txs": cnt} for r, cnt in sorted(gas_ratio.items())[:60]],
         "per_msg_type": [

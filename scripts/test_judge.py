@@ -86,6 +86,50 @@ def test_pct():
     assert judge.pct(0, 0) == 0.0
 
 
+
+
+def test_mismatches_capped_per_cause():
+    """One cause that fills the file must not crowd out every other cause."""
+    import contextlib
+    import io
+
+    judge_lines = []
+    truth_lines = []
+    for i in range(5):  # same cause: gas on a bank send
+        h = 10 + i
+        judge_lines.append({"ix": 0, "off": i, "h": h, "hash": "g%d" % i,
+                            "msgs": ["/bank.MsgSend"], "ok": True, "gas": 90, "events": []})
+        truth_lines.append({"h": h, "i": 0, "hash": "g%d" % i, "ok": True,
+                            "gu": 100, "gw": 1000, "err": "", "ev": []})
+    for i in range(3):  # a second cause: mainnet passed, we failed
+        h = 20 + i
+        judge_lines.append({"ix": 0, "off": 5 + i, "h": h, "hash": "o%d" % i,
+                            "msgs": ["/vm.m_call"], "ok": False, "gas": 100,
+                            "err": "boom", "events": []})
+        truth_lines.append({"h": h, "i": 0, "hash": "o%d" % i, "ok": True,
+                            "gu": 100, "gw": 1000, "err": "", "ev": []})
+
+    with tempfile.TemporaryDirectory() as d:
+        jp, tp = os.path.join(d, "judge.jsonl"), os.path.join(d, "truth.jsonl")
+        with open(jp, "w") as f:
+            for l in judge_lines:
+                f.write(json.dumps(l) + "\n")
+        with open(tp, "w") as f:
+            for l in truth_lines:
+                f.write(json.dumps(l) + "\n")
+        old = sys.argv
+        sys.argv = ["judge.py", "--judge", jp, "--truth", tp, "--outdir", d, "--cap", "2"]
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                judge.main()
+        finally:
+            sys.argv = old
+        rows = [json.loads(l) for l in open(os.path.join(d, "mismatches.jsonl"))]
+    causes = [r["cause"] for r in rows]
+    assert causes.count("gas") == 2, causes
+    assert causes.count("outcome:pass->fail") == 2, causes
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

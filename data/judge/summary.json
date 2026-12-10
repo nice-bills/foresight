@@ -196,6 +196,270 @@
    "src_class": "",
    "our_class": "panic:[gnoswap-pool-#] zero liquidity",
    "txs": 55
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:pad: insufficient token balance",
+   "txs": 54
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-router-#] invalid input data || pool does not exist: gno.land/r/gnoland",
+   "txs": 54
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:no such shot",
+   "txs": 37
+  },
+  {
+   "cause": "outcome:fail->pass",
+   "src_class": "out-of-gas",
+   "our_class": "",
+   "txs": 36
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-position-#] caller has no permission || caller(#) is not owner of posit",
+   "txs": 35
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-governance-#] not enough voting power || no voting weight at snapshot t",
+   "txs": 28
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:store: paused",
+   "txs": 24
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:insufficient allowance",
+   "txs": 23
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:caller is not token owner or approved",
+   "txs": 23
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:pad: transfer: insufficient balance",
+   "txs": 21
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:invalid token id",
+   "txs": 18
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:invalid package path",
+   "txs": 18
+  },
+  {
+   "cause": "outcome:fail->pass",
+   "src_class": "vesting-locked",
+   "our_class": "",
+   "txs": 17
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "storage-deposit",
+   "txs": 16
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:clock still running",
+   "txs": 13
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:gnofly market: this plane is not listed",
+   "txs": 11
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-router-#] invalid input data || pool does not exist: gno.land/r/gnoswap",
+   "txs": 11
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-router-#] insufficient balance for swap || token=gno.land/r/nym-thegnom",
+   "txs": 10
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:col: transfer",
+   "txs": 9
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:col: unknown item",
+   "txs": 7
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-router-#] invalid input data || pool does not exist: gno.land/r/#/wbubb",
+   "txs": 7
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:expected poolpath(gno.land/r/demo/defi/grc#factory.perun:gno.land/r/gnoswap/gns.",
+   "txs": 6
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:grc#votes: insufficient balance",
+   "txs": 5
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-gov_staker-#] not enough delegated",
+   "txs": 4
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:pad: not creator",
+   "txs": 4
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-router-#] insufficient balance for swap || token=gno.land/r/demo/defi/g",
+   "txs": 4
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:perk#: not minted",
+   "txs": 4
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-order-dca-#] no eligible pool || groupid(gno.land/r/gnoswap/gns.gns:gno",
+   "txs": 4
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-position-#] invalid liquidity || liquidity requested(#) is greater than",
+   "txs": 3
+  },
+  {
+   "cause": "outcome:fail->pass",
+   "src_class": "panic:send at least #ugnot for the bid, got #ugnot",
+   "our_class": "",
+   "txs": 3
+  },
+  {
+   "cause": "outcome:fail->pass",
+   "src_class": "storage-deposit",
+   "our_class": "",
+   "txs": 2
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:pad: wugnot out below minout (slippage)",
+   "txs": 2
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:perk: nothing",
+   "txs": 2
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-order-dca-#] round input does not match the quote || groupid(gno.land/r",
+   "txs": 2
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:expected poolpath(gno.land/r/gnoland/wugnot.wugnot:gno.land/r/nym-thegnomic#/gno",
+   "txs": 2
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-pool-#] zero liquidity || both liquiditydelta and current position's li",
+   "txs": 1
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:valoper already exists",
+   "txs": 1
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:otc: no such offer",
+   "txs": 1
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:perk: unknown",
+   "txs": 1
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "unauthorized",
+   "txs": 1
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:guardians: public sale has not ended",
+   "txs": 1
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:[gnoswap-gnft-#] cannot transfer to self || cannot approve to current owner # fo",
+   "txs": 1
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:expected poolpath(gno.land/r/gnoswap/gns.gns:gno.land/r/nym-thegnomic#/gnomic.gn",
+   "txs": 1
+  },
+  {
+   "cause": "outcome:pass->fail",
+   "src_class": "",
+   "our_class": "panic:expected poolpath(gno.land/r/demo/defi/grc#factory.perun:gno.land/r/nym-thegnomi",
+   "txs": 1
   }
  ],
  "class_mismatch_causes": [],
