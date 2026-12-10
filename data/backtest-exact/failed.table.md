@@ -12,7 +12,8 @@
 | **Foresight said fail** | 566 | 0 |
 | **Foresight said pass** | 190 | 0 |
 
-- Precision (fail calls that really failed): 566 / 566 (100.0%)
+- Precision (fail calls that really failed): 566 / 566 (100.00%)
+- Always-say-fail baseline on this corpus: 756 / 756 (100.00%) — compare the precision above with it
 - Recall (failures caught): 566 / 756 (74.9%)
 - False-alarm rate (successes called failures): 0 / 0 (n/a)
 
@@ -25,10 +26,10 @@ These predictions failed for a reason the fork creates by construction. They are
 | Artifact | Hits | Meaning |
 |---|---:|---|
 | deadline-passed-at-head | 189 | deadline or expiry passed at head |
-| realm-state-not-replayed | 82 | realm state the slim fork never replayed |
+| drifted-or-already-applied | 82 | state drift or the effect is already applied at head |
 | govdao-member-swap | 1 | GovDAO member store swapped for local keys |
 
-**Skill-only precision (artifact false alarms still in the denominator): 294 / 294 (100.0%); skill-only recall: 294 / 756 (38.9%).**
+**Skill-only precision (artifact false alarms still in the denominator): 294 / 294 (100.00%); skill-only recall: 294 / 756 (38.9%).**
 Exact error class, judged failures only: 95 / 294 (32.3%).
 
 ### Per class

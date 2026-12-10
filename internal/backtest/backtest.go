@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"regexp"
 	"sort"
@@ -100,12 +101,14 @@ const (
 	ArtifactNone       ArtifactKind = ""
 	ArtifactDeadline   ArtifactKind = "deadline-passed-at-head"
 	ArtifactState      ArtifactKind = "realm-state-not-replayed"
+	ArtifactDrift      ArtifactKind = "drifted-or-already-applied"
 	ArtifactMemberSwap ArtifactKind = "govdao-member-swap"
 )
 
 var artifactLabels = map[ArtifactKind]string{
 	ArtifactDeadline:   "deadline or expiry passed at head",
 	ArtifactState:      "realm state the slim fork never replayed",
+	ArtifactDrift:      "state drift or the effect is already applied at head",
 	ArtifactMemberSwap: "GovDAO member store swapped for local keys",
 }
 
@@ -135,6 +138,14 @@ func (k ArtifactKind) Label() string {
 // Anything not on this list is treated as a real judgement, even when it is
 // wrong.
 func Artifact(err string) ArtifactKind {
+	return ArtifactOn(err, false)
+}
+
+// ArtifactOn is Artifact with the base named. On a full-replay base (base-exact)
+// no realm is unreplayed: the same "missing pool / already applied" errors come
+// from state drift or from a call whose effect the base already contains, so
+// labelling them "realm state not replayed" would be false (S11).
+func ArtifactOn(err string, exactBase bool) ArtifactKind {
 	e := strings.ToLower(err)
 	switch {
 	case e == "":
@@ -151,6 +162,9 @@ func Artifact(err string) ArtifactKind {
 		strings.Contains(e, "unknown import path"),
 		strings.Contains(e, "unknown package"),
 		strings.Contains(e, "unknown realm"):
+		if exactBase {
+			return ArtifactDrift
+		}
 		return ArtifactState
 	}
 	return ArtifactNone
@@ -209,6 +223,10 @@ type Score struct {
 	Artifacts                            map[ArtifactKind]int
 	PerClass                             map[string]*ClassRow
 	Mismatches                           []Mismatch
+	// MainnetFailRate, when set (0 < p < 1), adds the precision the same recall
+	// and false-alarm rate would have at mainnet's real failure rate. It is an
+	// option, not a corpus property: the judge run measured 778/351,124.
+	MainnetFailRate float64
 }
 
 // Mismatch is one wrong prediction, kept for the report. Artifact hits are
@@ -218,13 +236,30 @@ type Mismatch struct {
 	Height          int64
 }
 
-// Compare scores preds against truth.
+// Options names facts about the run that the confusion matrix itself cannot
+// tell: which base produced the predictions, and mainnet's real failure rate.
+type Options struct {
+	// ExactBase labels "missing state" errors as drift/already-applied
+	// instead of "realm state not replayed".
+	ExactBase bool
+	// MainnetFailRate adds the at-mainnet-base-rate precision to the report.
+	MainnetFailRate float64
+}
+
+// Compare scores preds against truth with the default options (slim base, no
+// mainnet-rate line).
 func Compare(truth, preds []Result) Score {
+	return CompareWith(truth, preds, Options{})
+}
+
+// CompareWith is Compare with the run's Options.
+func CompareWith(truth, preds []Result, o Options) Score {
 	byHash := map[string]Result{}
 	for _, p := range preds {
 		byHash[p.Hash] = p
 	}
-	s := Score{PerClass: map[string]*ClassRow{}, Artifacts: map[ArtifactKind]int{}}
+	s := Score{PerClass: map[string]*ClassRow{}, Artifacts: map[ArtifactKind]int{},
+		MainnetFailRate: o.MainnetFailRate}
 	for _, t := range truth {
 		s.Total++
 		p, ok := byHash[t.Hash]
@@ -253,7 +288,7 @@ func Compare(truth, preds []Result) Score {
 		case !t.Success && !p.Success:
 			s.TrueFail++
 			s.TruePos++
-			art := Artifact(p.Error)
+			art := ArtifactOn(p.Error, o.ExactBase)
 			if art != ArtifactNone {
 				s.ArtifactFail++
 				s.Artifacts[art]++
@@ -277,7 +312,7 @@ func Compare(truth, preds []Result) Score {
 		default: // mainnet passed, Foresight said fail
 			s.FalseFail++
 			s.FalsePos++
-			if Artifact(p.Error) != ArtifactNone {
+			if ArtifactOn(p.Error, o.ExactBase) != ArtifactNone {
 				s.ArtifactFP++
 			}
 			s.Mismatches = append(s.Mismatches, Mismatch{t.Hash, "success", pc, t.Height})
@@ -300,6 +335,27 @@ func (s Score) Judged() int { return s.Total - s.Missing }
 // fail, how many really did. Artifact hits still count here; SkillPrecision
 // removes them.
 func (s Score) FailPrecision() float64 { return ratio(s.TruePos, s.TruePos+s.FalsePos) }
+
+// AlwaysFailPrecision is the precision of a predictor that says "fail" for
+// every judged transaction: (TP+FN)/Judged. A corpus with a high failure share
+// rewards that constant, so every precision must be read next to it.
+func (s Score) AlwaysFailPrecision() float64 { return ratio(s.TruePos+s.FalseNeg, s.Judged()) }
+
+// MainnetPrecision applies this run's recall and false-alarm rate to a failure
+// rate p: p*R / (p*R + (1-p)*FPR). It answers "what would this precision be on
+// mainnet, where only 0.22% of txs failed?".
+func (s Score) MainnetPrecision() (float64, bool) {
+	p := s.MainnetFailRate
+	if p <= 0 || p >= 1 {
+		return 0, false
+	}
+	num := p * s.FailRecall()
+	den := num + (1-p)*s.FalseAlarmRate()
+	if den == 0 {
+		return 0, false
+	}
+	return num / den, true
+}
 
 // FailRecall is TP / (TP + FN): of the failures, how many Foresight caught.
 func (s Score) FailRecall() float64 { return ratio(s.TruePos, s.TruePos+s.FalseNeg) }
@@ -334,6 +390,16 @@ func rate(a, b int) string {
 	return fmt.Sprintf("%d / %d (%.1f%%)", a, b, 100*float64(a)/float64(b))
 }
 
+// ratePrecise renders a precision with two decimals, truncated, never rounded
+// up: 566/925 is 61.19%, not 61.2%.
+func ratePrecise(a, b int) string {
+	if b == 0 {
+		return fmt.Sprintf("%d / %d (n/a)", a, b)
+	}
+	p := math.Floor(10000*float64(a)/float64(b)) / 100
+	return fmt.Sprintf("%d / %d (%.2f%%)", a, b, p)
+}
+
 // Markdown renders the score as the table Foresight publishes.
 func (s Score) Markdown() string {
 	var b strings.Builder
@@ -349,7 +415,13 @@ func (s Score) Markdown() string {
 	b.WriteString("| | mainnet failed | mainnet passed |\n|---|---:|---:|\n")
 	fmt.Fprintf(&b, "| **Foresight said fail** | %d | %d |\n", s.TruePos, s.FalsePos)
 	fmt.Fprintf(&b, "| **Foresight said pass** | %d | %d |\n", s.FalseNeg, s.TrueNeg)
-	fmt.Fprintf(&b, "\n- Precision (fail calls that really failed): %s\n", rate(s.TruePos, s.TruePos+s.FalsePos))
+	fmt.Fprintf(&b, "\n- Precision (fail calls that really failed): %s\n", ratePrecise(s.TruePos, s.TruePos+s.FalsePos))
+	fmt.Fprintf(&b, "- Always-say-fail baseline on this corpus: %s — compare the precision above with it\n",
+		ratePrecise(s.TruePos+s.FalseNeg, judged))
+	if p, ok := s.MainnetPrecision(); ok && s.TruePos+s.FalseNeg > 0 && s.TrueNeg+s.FalsePos > 0 {
+		fmt.Fprintf(&b, "- Precision at mainnet's %.2f%% failure rate, same recall and false-alarm rate: %.2f%%\n",
+			100*s.MainnetFailRate, math.Floor(10000*p)/100)
+	}
 	fmt.Fprintf(&b, "- Recall (failures caught): %s\n", rate(s.TruePos, s.TruePos+s.FalseNeg))
 	fmt.Fprintf(&b, "- False-alarm rate (successes called failures): %s\n", rate(s.FalsePos, s.FalsePos+s.TrueNeg))
 	if s.TrueNeg+s.FalsePos == 0 {
@@ -367,7 +439,7 @@ func (s Score) Markdown() string {
 			fmt.Fprintf(&b, "\nOf %d false alarms, %d were artifact errors.\n", s.FalsePos, s.ArtifactFP)
 		}
 		fmt.Fprintf(&b, "\n**Skill-only precision (artifact false alarms still in the denominator): %s; skill-only recall: %s.**\n",
-			rate(s.SkillTP, s.SkillTP+s.FalsePos), rate(s.SkillTP, s.TruePos+s.FalseNeg))
+			ratePrecise(s.SkillTP, s.SkillTP+s.FalsePos), rate(s.SkillTP, s.TruePos+s.FalseNeg))
 		fmt.Fprintf(&b, "Exact error class, judged failures only: %s.\n", rate(s.ExactFail, s.SkillTP))
 	}
 

@@ -136,6 +136,8 @@ func cmdBacktest(args []string) error {
 	fs.Var(&tru, "truth", "what mainnet said (JSONL; repeatable, e.g. failed and succeeded corpora)")
 	fs.Var(&prd, "pred", "Foresight's predictions (JSONL: hash, success, error; repeatable)")
 	skf := fs.String("skipped", "", "skip log from `foresight predict -skips` (optional)")
+	exactBase := fs.Bool("exact-base", false, "predictions came from the full-replay base-exact (labels missing state as drift)")
+	failRate := fs.Float64("mainnet-fail-rate", 0, "mainnet's real failure rate (e.g. 0.0022157 for 778/351124); adds the at-rate precision")
 	fs.Parse(args)
 	if len(tru) == 0 {
 		tru = append(tru, "data/corpus/failed.jsonl")
@@ -155,7 +157,8 @@ func cmdBacktest(args []string) error {
 		}
 		preds = append(preds, rs...)
 	}
-	fmt.Print(backtest.Compare(truth, preds).Markdown())
+	opts := backtest.Options{ExactBase: *exactBase, MainnetFailRate: *failRate}
+	fmt.Print(backtest.CompareWith(truth, preds, opts).Markdown())
 	if *skf != "" {
 		skips, err := predict.LoadSkips(*skf)
 		if err != nil {

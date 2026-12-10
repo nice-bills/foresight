@@ -12,7 +12,8 @@
 | **Foresight said fail** | 0 | 359 |
 | **Foresight said pass** | 0 | 235 |
 
-- Precision (fail calls that really failed): 0 / 359 (0.0%)
+- Precision (fail calls that really failed): 0 / 359 (0.00%)
+- Always-say-fail baseline on this corpus: 0 / 594 (0.00%) — compare the precision above with it
 - Recall (failures caught): 0 / 0 (n/a)
 - False-alarm rate (successes called failures): 359 / 594 (60.4%)
 

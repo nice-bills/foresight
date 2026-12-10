@@ -192,3 +192,67 @@ func TestDecodeGovdaoLine(t *testing.T) {
 		t.Fatalf("%v %+v", err, rs)
 	}
 }
+
+// On base-exact no realm is unreplayed: a "missing state" error is drift or an
+// effect already applied at head, and the old label would be false (S11).
+func TestArtifactExactBaseRenamesState(t *testing.T) {
+	const err = "[GNOSWAP-POSITION-012] position does not exist"
+	if got := ArtifactOn(err, false); got != ArtifactState {
+		t.Fatalf("slim base: %q", got)
+	}
+	if got := ArtifactOn(err, true); got != ArtifactDrift {
+		t.Fatalf("exact base: %q", got)
+	}
+	o := Options{ExactBase: true}
+	s := CompareWith([]Result{
+		{Hash: "fail", Error: err},
+		{Hash: "pass", Success: true},
+	}, []Result{
+		{Hash: "fail", Error: err},
+		{Hash: "pass", Error: err},
+	}, o)
+	if s.Artifacts[ArtifactDrift] != 1 || s.Artifacts[ArtifactState] != 0 || s.ArtifactFP != 1 {
+		t.Fatalf("artifacts: %+v fp=%d", s.Artifacts, s.ArtifactFP)
+	}
+	md := s.Markdown()
+	if !strings.Contains(md, "drifted-or-already-applied") || strings.Contains(md, "realm-state-not-replayed") {
+		t.Fatalf("markdown label:\n%s", md)
+	}
+}
+
+// A precision must never round up, and a constant "fail" predictor's score must
+// sit next to it; at mainnet's real failure rate the same recall and
+// false-alarm rate give a much smaller number (B1).
+func TestMarkdownPrecisionBaselineAndMainnetRate(t *testing.T) {
+	truth := []Result{
+		{Hash: "tp", Error: "access restricted"},
+		{Hash: "fn", Error: "vesting locked coins error"},
+		{Hash: "fp", Success: true},
+		{Hash: "tn", Success: true},
+	}
+	preds := []Result{
+		{Hash: "tp", Error: "access restricted"},
+		{Hash: "fn", Success: true},
+		{Hash: "fp", Error: "access restricted"},
+		{Hash: "tn", Success: true},
+	}
+	s := CompareWith(truth, preds, Options{MainnetFailRate: 0.0022157})
+	md := s.Markdown()
+	// TP 1, FP 1 -> precision 50.00%; always-fail 2/4 = 50.00%.
+	for _, want := range []string{
+		"Precision (fail calls that really failed): 1 / 2 (50.00%)",
+		"Always-say-fail baseline on this corpus: 2 / 4 (50.00%)",
+		"Precision at mainnet's 0.22% failure rate",
+	} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("markdown missing %q:\n%s", want, md)
+		}
+	}
+	// 566/925 is 61.189...: print it truncated, never rounded up to 61.2.
+	if got := ratePrecise(566, 925); got != "566 / 925 (61.18%)" {
+		t.Fatalf("ratePrecise %q", got)
+	}
+	if p := s.AlwaysFailPrecision(); p != 0.5 {
+		t.Fatalf("always-fail %v", p)
+	}
+}
