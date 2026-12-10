@@ -312,7 +312,7 @@ index 0000000..44d734b
 +// the source chain. To grade the fork against mainnet (docs/mainnet-judge.md)
 +// we need one JSON line per replayed tx: the source result from the export
 +// metadata, our own result (outcome, gas, error, events) and an identity (the
-+// tx hash) that joins to the public indexer. Set FORESIGHT_JUDGE_OUT=<path> to
++// hash we re-derived) next to the source result. Set FORESIGHT_JUDGE_OUT=<path> to
 +// append to that file; FORESIGHT_REPLAY_FAILED=1 executes failed txs instead
 +// of skipping them; FORESIGHT_RESUME=1 skips InitGenesis on a data dir that
 +// already holds replayed state (the chunked, resumable replay).
@@ -375,7 +375,7 @@ index 0000000..44d734b
 +	Chunk     string            `json:"chunk,omitempty"`
 +	H         int64             `json:"h"`
 +	Ts        int64             `json:"ts"`
-+	Hash      string            `json:"hash"`
++	OurHash   string            `json:"our_hash"`
 +	Msgs      []string          `json:"msgs"`
 +	Sender    string            `json:"sender,omitempty"`
 +	SrcOK     bool              `json:"src_ok"`
@@ -467,7 +467,7 @@ index 0000000..44d734b
 +		Ix:        txIdx,
 +		Off:       foresightJudgeInt("FORESIGHT_JUDGE_OFFSET"),
 +		Chunk:     foresightEnv("FORESIGHT_JUDGE_CHUNK"),
-+		Hash:      base64.StdEncoding.EncodeToString(h[:]),
++		OurHash:   base64.StdEncoding.EncodeToString(h[:]),
 +		OK:        !res.IsErr(),
 +		Gas:       res.GasUsed,
 +		GasWanted: res.GasWanted,

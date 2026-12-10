@@ -17,7 +17,8 @@
 #
 # Resumable: .cache/fork/exact/progress.tsv lists the finished chunks. Re-run
 # this script and it continues after the last one. The judge log is append-only
-# and deduped by tx hash downstream, so a re-run chunk only adds duplicate lines.
+# and deduped by replay position downstream (off+ix), so a re-run chunk only
+# adds duplicate lines.
 #
 # Nothing is sent anywhere. One node-heavy step at a time takes
 # .cache/fork/heavy.lock, as fork.sh does.
@@ -54,6 +55,11 @@ FLOCK_WAIT="${FSNODE_FLOCK_WAIT:-7200}"
 export FORESIGHT_REPLAY_FAILED=1
 export FORESIGHT_SIG_GAS=1
 export FORESIGHT_JUDGE_OUT="$ROOT/$X/judge.jsonl"
+# Pin what produced the log: the binary's sha256 and every active FORESIGHT_*
+# switch. Without it a run cannot say whether FORESIGHT_SIG_GAS was on (S2).
+BIN_SHA="$(sha256sum "$ROOT/bin/fsreplay" 2>/dev/null | cut -d' ' -f1)"
+[ -n "$BIN_SHA" ] || BIN_SHA="missing"
+SWITCHES="$(env | grep '^FORESIGHT_' | sort | tr '\n' ';')"
 
 # --- 0. inputs ----------------------------------------------------------------
 if [ ! -s "$REPLAY" ]; then
@@ -122,6 +128,10 @@ for i in $(seq "$done_n" $((N-1))); do
         -skip-upgrade-height "$SKIP_UPGRADE")
   [ -n "$HB" ] && args+=(-set-height-base "$HB")
   t0=$(date +%s)
+  {
+    echo "run info: bin/fsreplay sha256 $BIN_SHA"
+    echo "run info: switches $SWITCHES"
+  } >> "$X/run-$k.log"
   off=$(( i * CHUNK ))  # split -l CHUNK: every earlier chunk has exactly CHUNK lines
   echo "== chunk $k/$((N-1)): $(wc -l < "$X/chunk-$k.jsonl") txs at offset $off, genesis $(du -h "$X/gen-$k.json" | cut -f1)"
   # Crash window: fsreplay can commit and die before progress.tsv is written.
@@ -181,3 +191,4 @@ gentrim -genesis .cache/dl/genesis.json.gz -addrs /dev/null -no-base-txs \
 du -sh "$BASE"
 echo "base-exact ready: $BASE (genesis $F/genesis_exact.json)"
 echo "judge log: $X/judge.jsonl ($(wc -l < "$X/judge.jsonl" 2>/dev/null || echo 0) lines)"
+echo "binary sha256 $BIN_SHA; switches $SWITCHES" | tee "$X/run-info.txt"
