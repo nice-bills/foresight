@@ -169,6 +169,25 @@ func TestCallTx(t *testing.T) {
 	}
 }
 
+// CallTxArgs keeps each argument whole, so an argument containing a comma is
+// not split into two (the MCP server passes arguments as separate strings).
+func TestCallTxArgsKeepsCommas(t *testing.T) {
+	raw, err := CallTxArgs(testRealm, "Post", []string{"a,b", "0"}, "", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := LoadTx(raw, testSigner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spec.Msgs) != 1 || len(spec.Msgs[0].Args) != 2 || spec.Msgs[0].Args[0] != "a,b" {
+		t.Fatalf("args = %+v, want [a,b 0]", spec.Msgs)
+	}
+	if _, err := CallTxArgs("", "Post", nil, "", 0, ""); err == nil {
+		t.Fatal("empty realm accepted")
+	}
+}
+
 // --- fakes: the whole flow, no node and no keybase ---
 
 type txState struct {

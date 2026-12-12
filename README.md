@@ -34,6 +34,16 @@ A real case: Gnoscan's governance page lists proposal #10, "Set validator moul t
 
 `foresight watch` does steps 1 to 4 on its own for every new GovDAO proposal.
 
+### Use it from your AI agent
+
+`foresight mcp` is a stdio MCP server, so Claude Code, Cursor or Codex can answer "what would GovDAO proposal 31 change?" by running the same preview and reading the note back.
+
+```sh
+claude mcp add foresight -- /path/to/foresight mcp
+```
+
+Cursor and Codex snippets, the five tools, and example prompts are in [docs/mcp.md](docs/mcp.md). Previews still run on the local copy of mainnet and never send a mainnet transaction.
+
 ## Why gno.land
 
 - **Realms render themselves.** Every realm has a `Render` page in Markdown. Foresight diffs the page before and after, so a change reads as "power 60 → 1", not as raw storage. A line-diff package for that is in this repo (`gno/p/pagediff`).
@@ -99,7 +109,7 @@ This is a plan. There are no outside users yet.
 
 ### Lightest path: tests only (no mainnet copy)
 
-This needs Go (the module has no outside dependencies) and nothing else.
+This needs Go (the only outside dependency is the official MCP Go SDK, used by `foresight mcp`) and nothing else.
 
 ```sh
 go vet ./...
@@ -177,7 +187,7 @@ proposal.gno / tx.json / realm call
  optional: Publish(...) to the notes realm
 ```
 
-Commands: `preview`, `watch`, `predict`, `backtest`, `shadow`, `warm`, `snapshot`, `note`. Each prints its flags with `-h`.
+Commands: `preview`, `watch`, `predict`, `backtest`, `shadow`, `warm`, `snapshot`, `note`, `mcp`. Each prints its flags with `-h`.
 
 ### Repo map
 
@@ -188,6 +198,7 @@ Commands: `preview`, `watch`, `predict`, `backtest`, `shadow`, `warm`, `snapshot
 | `internal/fork` | starts and stops the local node, locks |
 | `internal/report` | snapshots, diffs, red-flag rules, digests, and the `Publish` arguments for the realm |
 | `internal/watch`, `internal/shadow`, `internal/predict`, `internal/backtest`, `internal/warm` | watcher, grading against mainnet, failure prediction, backtest, warm node pool |
+| `internal/mcpserver` | the stdio MCP server behind `foresight mcp` |
 | `gno/r/notes` | the notes realm |
 | `gno/p/pagediff` | the line-diff package |
 | `scripts/` | fork build, replay, judge, end-to-end suite, test runner |
