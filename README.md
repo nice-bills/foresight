@@ -30,7 +30,7 @@ A real case: Gnoscan's governance page lists proposal #10, "Set validator moul t
 2. It runs that on a local copy of gno.land mainnet. Nothing is sent to mainnet.
 3. It compares the before and after: realm pages, balances, validators, permissions.
 4. It prints a note in Markdown and JSON, with red flags on top.
-5. Optionally, the note is posted to the **Foresight notes realm** on chain, so anyone can read it in gnoweb and re-run it to check the digest (a hash of the full report).
+5. Optionally, the note is posted to the **Foresight notes realm** on chain, so anyone can read it in gnoweb and re-run it to check the digest (a hash of the full report). `foresight publish -note note.json -proposal N -network <chain>` builds that call and rechecks the digest first ([docs/deployments.md](docs/deployments.md)).
 
 `foresight watch` does steps 1 to 4 on its own for every new GovDAO proposal.
 

@@ -106,7 +106,7 @@ deploy path is the address namespace: `gno.land/r/<your-g1-address>/foresight/no
    gnokey maketx addpkg \
      -pkgpath gno.land/r/<g1...>/foresight/notes/v0 \
      -pkgdir gno/r/notes \
-     -gas-fee 10000ugnot -gas-wanted 20000000 \
+     -gas-fee 100000ugnot -gas-wanted 20000000 \
      -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 \
      foresight
    ```
@@ -121,21 +121,47 @@ deploy path is the address namespace: `gno.land/r/<your-g1-address>/foresight/no
      -gas-fee 10000ugnot -gas-wanted 2000000 \
      -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 foresight
    ```
-5. **Post a note.** Build the arguments with `report.Note.MsgCallArgs` (or
-   `PostMsgCall`) and pass them in order with repeated `-args`. Do not retype
-   the markdown body. Simulate first; this does not broadcast:
+5. **Post a note with `foresight publish`.** Preview with JSON, then publish
+   that exact file. The command builds `notes.Publish` with
+   `report.PostMsgCall`, re-checks the report digest, and passes every realm
+   argument to gnokey as its own `-args`; it never retypes the body and never
+   puts the password on the command line.
+
+   ```sh
+   foresight preview -proposal body.gno -title "Set moul to power 1" -json > note.json
+   foresight publish -note note.json -proposal 31 -network gnoland-1 \
+     -remote https://rpc.onyx.testnets.gno.land:443 -chainid onyx-1 \
+     -key foresight -home ~/.config/foresight-deploy/keys \
+     -simulate < ~/.config/foresight-deploy/password   # drop -simulate to send
+   ```
+
+   - `-network` is the simulated chain id (`gnoland-1` for a mainnet copy),
+     not the chain the note is stored on (`onyx-1` for testnet).
+   - `preview -json` records `fork_digest`, a sha256 of the fork base state
+     (`base/db`, cached at `base.sha256`). `-fork-digest D` overrides it; one
+     of the two is required, and a made-up digest is refused.
+   - `-simulate` runs `gnokey maketx call -simulate only` and broadcasts
+     nothing. Without it the command broadcasts and prints the tx hash.
+   - Defaults are the Onyx testnet (`https://rpc.onyx.testnets.gno.land:443`,
+     chain `onyx-1`), key `foresight`, and the deploy key home when it exists,
+     so a missing `-remote` cannot reach mainnet. Mainnet is explicit.
+   - The password is read from stdin and forwarded to gnokey's
+     `-insecure-password-stdin`; `publish` prints no password.
+
+   The manual equivalent, for a caller that already has the nine arguments:
 
    ```sh
    gnokey maketx call -pkgpath <NotesPkgPath> -func Publish \
      -args <proposal> -args <title> -args <network> -args <simHeight> \
      -args <forkDigest> -args succeeds -args <flags> -args <body> -args <digest> \
-     -gas-fee 10000ugnot -gas-wanted 20000000 \
+     -gas-fee 100000ugnot -gas-wanted 20000000 \
      -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 \
      -simulate only foresight
    ```
 6. **Check it renders.** Open
    `https://onyx.testnets.gno.land/r/<g1...>/foresight/notes/v0`, then
-   `...:proposal/<id>`.
+   `...:proposal/<id>`. Published testnet notes and their tx hashes are in
+   [docs/deployments.md](deployments.md).
 
 Dependencies: the realm imports `gno.land/p/nt/ownable/v0` and
 `gno.land/p/moul/addrset/v0`, both part of the gno.land package set on
