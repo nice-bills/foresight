@@ -7,6 +7,7 @@
 //	foresight preview -proposal body.gno [-deploy dir=pkgpath ...]
 //	foresight predict -corpus data/corpus/failed.jsonl -out preds.jsonl -node 127.0.0.1:26657
 //	foresight backtest -truth data/corpus/failed.jsonl -pred preds.jsonl [-skipped preds.jsonl.skipped.jsonl]
+//	foresight mcp    # stdio MCP server for AI agents (see docs/mcp.md)
 package main
 
 import (
@@ -60,6 +61,8 @@ func main() {
 		err = cmdWatch(os.Args[2:])
 	case "shadow":
 		err = cmdShadow(os.Args[2:])
+	case "mcp":
+		err = cmdMCP(os.Args[2:])
 	default:
 		usage()
 	}
@@ -70,7 +73,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|predict|backtest|warm|watch|shadow [flags]")
+	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|predict|backtest|warm|watch|shadow|mcp [flags]")
 	os.Exit(2)
 }
 

@@ -191,16 +191,30 @@ func CallTx(spec, send string, gasWanted int64, gasFee string) ([]byte, error) {
 	if len(parts) < 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
 		return nil, fmt.Errorf("-msg-call wants pkgpath,func[,arg...], got %q", spec)
 	}
+	var args []string
+	if len(parts) > 2 {
+		args = parts[2:]
+	}
+	return CallTxArgs(strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1]), args, send, gasWanted, gasFee)
+}
+
+// CallTxArgs is CallTx with the arguments already split, so a caller that has
+// them as separate strings (the MCP server) can pass an argument containing a
+// comma without it being read as the next field.
+func CallTxArgs(pkgPath, fn string, args []string, send string, gasWanted int64, gasFee string) ([]byte, error) {
+	if strings.TrimSpace(pkgPath) == "" || strings.TrimSpace(fn) == "" {
+		return nil, fmt.Errorf("a call wants a realm path and a function, got %q.%q", pkgPath, fn)
+	}
 	call := map[string]any{
 		"@type":       "/vm.m_call",
 		"caller":      "",
 		"send":        send,
 		"max_deposit": "",
-		"pkg_path":    strings.TrimSpace(parts[0]),
-		"func":        strings.TrimSpace(parts[1]),
+		"pkg_path":    pkgPath,
+		"func":        fn,
 	}
-	if len(parts) > 2 {
-		call["args"] = parts[2:]
+	if len(args) > 0 {
+		call["args"] = args
 	}
 	if gasWanted == 0 {
 		gasWanted = DefaultGasWanted
