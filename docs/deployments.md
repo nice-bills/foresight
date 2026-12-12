@@ -25,7 +25,8 @@ is stored parked, and only a `PkgApprovers` address may run
 |---|---|---|---|
 | `pagediff/v0` | 1813780 | `a259004860d2c99f3341fd4c351277262191f4ff9b9c9e1a0354e41de42385ea` | parked, waiting for an approver |
 | `notes/v0` (first) | 1813784 | `3b828db36dbb4845d9709707344346758ba826a6b178250bc06cfa9d31cc745e` | parked |
-| `notes/v0` (resubmitted) | 1814120 | `6fc7cf99e73740114a80037f3b4382ff41610dfc1bce2ff62d2cd58f82f3e0b8` | parked, waiting for an approver |
+| `notes/v0` (resubmit 1) | 1814120 | `6fc7cf99e73740114a80037f3b4382ff41610dfc1bce2ff62d2cd58f82f3e0b8` | parked |
+| `notes/v0` (resubmit 2) | 1815076 | `f181101c145e569c4e047c7be79b0c80082b69a1182275ed276229adec2b59ce` | parked, waiting for an approver |
 
 The parked status is the chain's own answer
 (`vm/qpkgmeta_json`), for example:
@@ -51,8 +52,10 @@ The Onyx package-approver oracle is offline:
   operational, but its own checker has not completed a pass in ~16 hours.
 - At 21:00Z the status page also reported **RPC downtime**: the RPC endpoint
   answered from lagging/replaying nodes (heights around 1.80–1.81M, block
-  times hours behind) and sometimes returned 502. The indexer still served
-  the canonical chain, which is how the txs above were confirmed.
+  times hours behind) and sometimes returned 502. At 21:19Z a caught-up node
+  briefly answered: the resubmit landed at height 1815076, then 502s and
+  lagging heights returned. The indexer still served the canonical chain,
+  which is how the txs above were confirmed.
 
 `gnokey maketx enablepkg` from the deploy key is refused by the chain
 (`address g15fy6... is not a pkg approver`). No approver key is available on
@@ -73,7 +76,7 @@ gnokey maketx enablepkg \
 
 gnokey maketx enablepkg \
   -pkgpath gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0 \
-  -pkgdir gno/r/notes -pkg-height 1814120 \
+  -pkgdir gno/r/notes -pkg-height 1815076 \
   -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land approver
 ```
 
