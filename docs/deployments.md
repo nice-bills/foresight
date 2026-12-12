@@ -42,10 +42,17 @@ The Onyx package-approver oracle is offline:
 
 - `https://gpas.onyx.testnets.gno.land` reports **degraded**, with
   `Last pass 2026-12-12T05:11:28Z`, and does not know the submitted path.
-- There is no `MsgEnablePackage` in the blocks checked around heights
-  1812867–1814288, while the two packages above stay `inert`.
+- The Onyx tx-indexer's most recent `enable_package` is at height **1798719**
+  (approver `g1yaee4f...`, the gpao oracle). Later submissions, including two
+  other developers' `add_package` txs at 1814283/1814324 and the resubmission
+  above, were never enabled.
+- The two packages above stay `inert`; `qinertpaths` lists them.
 - The public status page still lists "Package-Approver Service" as
-  operational, but its own checker has not completed a pass in ~15 hours.
+  operational, but its own checker has not completed a pass in ~16 hours.
+- At 21:00Z the status page also reported **RPC downtime**: the RPC endpoint
+  answered from lagging/replaying nodes (heights around 1.80–1.81M, block
+  times hours behind) and sometimes returned 502. The indexer still served
+  the canonical chain, which is how the txs above were confirmed.
 
 `gnokey maketx enablepkg` from the deploy key is refused by the chain
 (`address g15fy6... is not a pkg approver`). No approver key is available on
