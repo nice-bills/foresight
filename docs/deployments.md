@@ -105,5 +105,5 @@ printed with `foresight preview -json`.
 
 | Proposal | Title | Sim height | Report digest |
 |---|---|---|---|
-| 31 | Set validator moul to voting power 1 (GovDAO #31 on fork) | 1910659 | `e9ea1e34c3ca6c7b03a8691792b0e16b15284ec580b7f15e494533f4b9e20b33` |
-| 21 | Set the run_submitters allowlist (fails at creation on the fork) | 1910656 | `db1a8cb89c5157e59fc1cf5cc6b62e1f0f649a025b6c3d75ed0d0a3fb3d37d69` |
+| 31 | Set validator moul to voting power 1 (GovDAO #31 on fork) | 1910659 | `e9ea1e34c3ca6c7b03a8691792b0e16b15284ec580b7f15e494533f4b9e20b33` | [note-moul-power-1.json](deployments/note-moul-power-1.json) |
+| 21 | Set the run_submitters allowlist (fails at creation on the fork) | 1910656 | `db1a8cb89c5157e59fc1cf5cc6b62e1f0f649a025b6c3d75ed0d0a3fb3d37d69` | [note-run-submitters-21.json](deployments/note-run-submitters-21.json) |
