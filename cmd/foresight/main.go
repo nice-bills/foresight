@@ -5,6 +5,7 @@
 //	foresight preview -tx tx.json [-signer fsuser]   # any unsigned MsgCall/MsgRun/MsgSend
 //	foresight preview -msg-call pkgpath,func,args... [-send 1000000ugnot]
 //	foresight preview -proposal body.gno [-deploy dir=pkgpath ...]
+//	foresight publish -note note.json -proposal N -network gnoland-1 [-simulate]
 //	foresight predict -corpus data/corpus/failed.jsonl -out preds.jsonl -node 127.0.0.1:26657
 //	foresight backtest -truth data/corpus/failed.jsonl -pred preds.jsonl [-skipped preds.jsonl.skipped.jsonl]
 package main
@@ -50,6 +51,8 @@ func main() {
 		err = cmdNote(os.Args[2:])
 	case "preview":
 		err = cmdPreview(os.Args[2:])
+	case "publish":
+		err = cmdPublish(os.Args[2:])
 	case "warm":
 		err = cmdWarm(os.Args[2:])
 	case "backtest":
@@ -70,7 +73,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|predict|backtest|warm|watch|shadow [flags]")
+	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|publish|predict|backtest|warm|watch|shadow [flags]")
 	os.Exit(2)
 }
 
@@ -120,10 +123,7 @@ func cmdNote(args []string) error {
 	}
 	n := report.Build(*title, before, after, out, report.DefaultRules(*large))
 	if *asJSON {
-		return json.NewEncoder(os.Stdout).Encode(struct {
-			*report.Note
-			Digest string `json:"digest"`
-		}{n, n.Digest()})
+		return json.NewEncoder(os.Stdout).Encode(noteOutput{Note: n, Digest: n.Digest()})
 	}
 	fmt.Print(n.Markdown())
 	fmt.Printf("\n_Report digest: `%s`_\n", n.Digest())
@@ -490,10 +490,15 @@ func cmdPreview(args []string) error {
 		fmt.Fprintln(os.Stderr, "timings:", tm.TxString())
 	}
 	if f.asJSON {
-		return json.NewEncoder(os.Stdout).Encode(struct {
-			*report.Note
-			Digest string `json:"digest"`
-		}{n, n.Digest()})
+		// A note from a preview knows which base it ran on. The digest is
+		// cached next to the base, so a warm run does not re-read the db.
+		forkDigest := ""
+		if d, err := fork.StateDigest(filepath.Join(abs, ".cache/fork/base")); err != nil {
+			logf("fork digest unavailable (%v); pass -fork-digest to `foresight publish`", err)
+		} else {
+			forkDigest = d
+		}
+		return json.NewEncoder(os.Stdout).Encode(noteOutput{Note: n, Digest: n.Digest(), ForkDigest: forkDigest})
 	}
 	fmt.Print(n.Markdown())
 	fmt.Printf("\n_Report digest: `%s`_\n", n.Digest())

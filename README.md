@@ -38,6 +38,13 @@ What exists:
   will-fail confusion matrix, with fork artifacts separated from skill. See
   [docs/backtest.md](docs/backtest.md) and the honest numbers in
   [docs/backtest-results.md](docs/backtest-results.md).
+- **Publish** — `foresight publish -note note.json -proposal N -network
+  gnoland-1` posts a preview note to the on-chain notes realm, building the
+  `Publish` MsgCall with `report.PostMsgCall`, checking the report digest, and
+  passing every argument as its own `-args`. It defaults to Onyx testnet, can
+  simulate without broadcasting, and reads the password from stdin. See
+  [docs/onchain.md](docs/onchain.md) and the live notes in
+  [docs/deployments.md](docs/deployments.md).
 - **Watch** — `foresight watch` polls mainnet for new GovDAO proposals,
   extracts the creating transaction's body and previews it. Each report shows
   the fork height it ran at against mainnet's head. See
