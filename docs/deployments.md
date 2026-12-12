@@ -1,0 +1,99 @@
+# Deployments
+
+Everything here is **testnet only**. No transaction in this repository has
+been sent to mainnet (`gnoland-1` / `rpc.gno.land`); mainnet needs the user's
+approval first.
+
+## Onyx testnet (`onyx-1`)
+
+| What | Value |
+|---|---|
+| Chain | `onyx-1` |
+| RPC | `https://rpc.onyx.testnets.gno.land` |
+| Gnoweb | `https://onyx.testnets.gno.land` |
+| Deploy key (public address) | `g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh` |
+| Notes realm | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0` |
+| `pagediff` package | `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` |
+
+Onyx runs mainnet's `code_submission_policy=inert`: a post-genesis `addpkg`
+is stored parked, and only a `PkgApprovers` address may run
+`MsgEnablePackage`. The deploy key is **not** an approver.
+
+### Package submissions
+
+| Package | `addpkg` height | Tx hash (hex) | State |
+|---|---|---|---|
+| `pagediff/v0` | 1813780 | `a259004860d2c99f3341fd4c351277262191f4ff9b9c9e1a0354e41de42385ea` | parked, waiting for an approver |
+| `notes/v0` (first) | 1813784 | `3b828db36dbb4845d9709707344346758ba826a6b178250bc06cfa9d31cc745e` | parked |
+| `notes/v0` (resubmitted) | 1814120 | `6fc7cf99e73740114a80037f3b4382ff41610dfc1bce2ff62d2cd58f82f3e0b8` | parked, waiting for an approver |
+
+The parked status is the chain's own answer
+(`vm/qpkgmeta_json`), for example:
+
+```json
+{"path":"gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0",
+ "status":"inert","creator":"g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh",
+ "height":1814120,"reason":"waiting for a package approver to enable it","pending":true}
+```
+
+### Why nothing is published yet (2026-12-12)
+
+The Onyx package-approver oracle is offline:
+
+- `https://gpas.onyx.testnets.gno.land` reports **degraded**, with
+  `Last pass 2026-12-12T05:11:28Z`, and does not know the submitted path.
+- There is no `MsgEnablePackage` in the blocks checked around heights
+  1812867–1814288, while the two packages above stay `inert`.
+- The public status page still lists "Package-Approver Service" as
+  operational, but its own checker has not completed a pass in ~15 hours.
+
+`gnokey maketx enablepkg` from the deploy key is refused by the chain
+(`address g15fy6... is not a pkg approver`). No approver key is available on
+this machine. Nothing in this repository can approve the package, and sending
+the notes needs the realm enabled first.
+
+### When an approver enables the packages
+
+No code change is needed. Enable both packages with the approver key, or wait
+for the oracle to catch up and resubmit if it starts at the tip:
+
+```sh
+# from the approver's keybase
+gnokey maketx enablepkg \
+  -pkgpath gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0 \
+  -pkgdir gno/p/pagediff -pkg-height 1813780 \
+  -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land approver
+
+gnokey maketx enablepkg \
+  -pkgpath gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0 \
+  -pkgdir gno/r/notes -pkg-height 1814120 \
+  -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land approver
+```
+
+Then publish the prepared notes with `foresight publish` (the deploy key is
+already the realm admin, so `AdminAddPoster` is not needed):
+
+```sh
+foresight publish -note <note.json> -proposal <id> -network gnoland-1 \
+  -remote https://rpc.onyx.testnets.gno.land -chainid onyx-1 \
+  -key foresight -home ~/.config/foresight-deploy/keys \
+  < ~/.config/foresight-deploy/password
+```
+
+Once sent, the note pages will be:
+
+```
+https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0
+https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0:proposal/<id>
+```
+
+### Notes prepared for publication
+
+Both ran on `.cache/fork/base` (fork digest
+`46d367c2a502bf689e9360972a0c6a3ec01e5df74eb45930adb0a445854f6fc7`) and were
+printed with `foresight preview -json`.
+
+| Proposal | Title | Sim height | Report digest |
+|---|---|---|---|
+| 31 | Set validator moul to voting power 1 (GovDAO #31 on fork) | 1910659 | `e9ea1e34c3ca6c7b03a8691792b0e16b15284ec580b7f15e494533f4b9e20b33` |
+| 21 | Set the run_submitters allowlist (fails at creation on the fork) | 1910656 | `db1a8cb89c5157e59fc1cf5cc6b62e1f0f649a025b6c3d75ed0d0a3fb3d37d69` |
