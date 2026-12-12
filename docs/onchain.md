@@ -13,7 +13,7 @@ No transaction was sent to any network while building this.
 
 ## Realm API
 
-`gno.land/r/foresight/notes/v0` (or the address-namespace path used at deploy).
+`gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0` (the deploy key's address namespace; same path on Onyx testnet and mainnet).
 
 Admin (an `ownable` account, so it can be handed to a multisig):
 

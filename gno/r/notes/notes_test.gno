@@ -239,7 +239,7 @@ func TestRenderPathsAndEscaping(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(home, "Foresight notes"))
 	uassert.True(t, strings.Contains(Render("note/1/1"), "**FAILS** at height 10"))
 	uassert.True(t, strings.Contains(Render("note/1/1"), "❌ fails"))
-	uassert.True(t, strings.Contains(Render("note/1/1"), "/r/foresight/notes/v0:note/1/1"))
+	uassert.True(t, strings.Contains(Render("note/1/1"), self+":note/1/1"))
 
 	// A body that repeats "Foresight: <title>" as an H1 loses that line: the
 	// page title already says it.

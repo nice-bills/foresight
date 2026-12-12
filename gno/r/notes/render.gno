@@ -10,7 +10,7 @@ import (
 // gnomod.toml by internal/report's path test. If you deploy under another
 // path (for example gno.land/r/<your-address>/foresight/notes/v0), change
 // this constant and gnomod.toml together.
-const self = "/r/foresight/notes/v0"
+const self = "/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0"
 
 const homeLimit = 30
 

@@ -11,7 +11,7 @@ import (
 // validates the same limits, and its gnomod.toml module must equal
 // NotesPkgPath (onchain_test.go checks both).
 const (
-	NotesPkgPath    = "gno.land/r/foresight/notes/v0"
+	NotesPkgPath    = "gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0"
 	NotesPublishFn  = "Publish"
 	MaxNoteTitle    = 160
 	MaxNoteNetwork  = 64

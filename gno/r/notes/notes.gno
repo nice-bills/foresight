@@ -34,7 +34,7 @@ const (
 	// deployer's g1 address (or a multisig) before addpkg. As shipped it is a
 	// derived, keyless placeholder, so a forgotten edit cannot hand admin to
 	// a real account.
-	InitialAdmin = address("g12np5dtv9npcpzgrye558t3m4kqylwdv4sd0udc")
+	InitialAdmin = address("g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh")
 
 	MaxTitle    = 160
 	MaxNetwork  = 64
