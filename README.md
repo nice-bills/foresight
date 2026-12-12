@@ -2,19 +2,20 @@
 
 See what a Gno transaction or GovDAO proposal changes before anyone signs it.
 
-Status (2026-12-09): the core is built, unit-tested and run live on a local
+Status (2026-12-12): the core is built, unit-tested and run live on a local
 fork. The one-command e2e suite passes 56/56: [docs/e2e-results.md](docs/e2e-results.md). There is no UI yet. Live runs, one node at a time, all recorded in
 [docs/live/2026-12-08/](docs/live/2026-12-08/README.md):
 
 | Ran live | Result |
 |---|---|
+| whole-mainnet replay backtest, 351,124 txs at their own height | same outcome 97.69%; precision 8.07%, recall 90.62%, false alarms 2.29% (always-fail: 0.22%) |
 | `preview -tx` on 3 real mainnet txs and `-msg-call` | 4/4 succeed; the stand-in key is funded with 100 GNOT |
 | halt proposal | 2 HIGH flags, naming the halt height and minimum version |
 | authority grant, and the red-team grant as the target | HIGH on `govdao:allowed` |
 | moul proposal | validator power 60 → 1, 2 HIGH flags, 21.8 s |
 | `preview -warm` (`scripts/bench_preview.sh`) | warm hit 4.17 s wall; cold 21.8-22.2 s (node up 13.9-14.2 s) |
 | `watch -once` (not dry), 5 latest proposals | 5/5 previewed, 0 failed, 2m19 s |
-| backtest with a 594-tx success control | precision 53.8%, false-alarm rate 88.5%, exactly right 8.6% |
+| at-head corpus backtest with a 594-tx success control | precision 53.8%, false-alarm rate 88.5%, exactly right 8.6% |
 | `scripts/e2e.sh` (real binary, real fork) | 56/56 assertions: fixtures, 14 red-team attacks, tx/call, warm, watch, predict, 5 drills |
 
 The review that produced those fixes is [docs/review-opus-2.md](docs/review-opus-2.md);
