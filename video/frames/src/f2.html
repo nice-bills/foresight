@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
+.code{position:absolute;left:168px;top:104px;width:1080px;font:400 25px/1.66 var(--mono);color:#CFCBBF;white-space:pre;tab-size:3}
+.code .c{color:#6E6C63}
+.code .k{color:#EEEADF;font-weight:600}
+.code .s{color:#D8C79A}
+.code .hl{background:var(--redbg-d);color:var(--red-d);display:inline-block;margin-left:-14px;padding:0 14px;border-left:4px solid var(--red-d)}
+.side{position:absolute;left:1330px;top:150px;width:520px}
+.side h2{font:400 76px/1.05 var(--serif);letter-spacing:-.015em}
+.side h2 i{color:var(--red-d)}
+.side p{margin-top:44px;font:400 26px/1.5 var(--sans);color:#B8B4A8}
+.side .cite{margin-top:22px;font:400 19px/1.4 var(--mono);color:var(--mute-d)}
+</style></head><body class="ink">
+<div class="gutter"><span class="ln" style="top:128px">22</span><span class="ln" style="top:504px">31</span><span class="mark minus" style="top:484px">&minus;</span></div>
+<div class="code"><span class="k">import</span> (
+	<span class="s">"gno.land/r/gov/dao"</span>
+	valset <span class="s">"gno.land/r/sys/validators/v0"</span>
+)
+
+<span class="k">func</span> main(cur realm) {
+	r := valset.NewValidatorProposalRequest(
+		cross(cur),
+		[]valset.ValoperChange{
+<span class="hl">			valset.NewValoperChange(address(<span class="s">"g1manfred47kzduec920z88wfr64ylksmdcedlf5"</span>), 1),</span>
+		},
+		<span class="s">"Set validator moul to voting power 1"</span>,
+		...
+	)
+	pid := dao.MustCreateProposal(cross(cur), r)
+	dao.MustVoteOnProposalSimple(cross(cur), int64(pid), <span class="s">"YES"</span>)
+	println(<span class="s">"proposal id:"</span>, pid)
+}</div>
+<div class="side">
+ <div class="label">The problem</div>
+ <h2 style="margin-top:34px">The page shows the title.<br><i>The code is somewhere else.</i></h2>
+ <p>&ldquo;A GovDAO proposal page shows its title, its description and the executor&rsquo;s String() text. The code behind the executor is not on that page.&rdquo;</p>
+ <div class="cite">docs/redteam-result.md</div>
+</div>
+<div class="foot"><span>02 &middot; problem &middot; real proposal body (excerpt)</span><span>h486402 &middot; .gno</span></div>
+</body></html>

@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
+.wrap{position:absolute;left:168px;top:130px;right:110px}
+.cmd{margin-top:36px;font:500 31px/1.55 var(--mono);white-space:pre;letter-spacing:-.01em}
+.cmd .p{color:var(--mute)} .cmd .b{font-weight:800}
+.fork{margin-top:84px;display:grid;grid-template-columns:auto 1fr;column-gap:72px;align-items:end}
+.h{font:400 210px/.9 var(--serif);letter-spacing:-.03em}
+.h small{display:block;font:500 22px/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin-bottom:22px}
+.right{padding-bottom:14px}
+.res{font:400 38px/1.4 var(--mono)}
+.res b{font-weight:800;color:var(--green)}
+.meta{margin-top:26px;font:400 26px/1.5 var(--sans);color:#4A4943;max-width:780px}
+.rule{height:2px;background:rgba(18,19,16,.16);margin-top:64px}
+</style></head><body class="paper">
+<div class="gutter"><span class="ln" style="top:206px">$</span><span class="mark plus" style="top:610px">+</span></div>
+<div class="wrap">
+ <div class="label">The fix &middot; one command</div>
+ <div class="cmd"><span class="p">$ </span><span class="b">./bin/foresight preview</span> -proposal testdata/proposals/h486402_Set_validator_moul_to_voting_power_1.gno \
+    -title <span style="color:#6a5a2a">"Set validator moul to voting power 1"</span></div>
+ <div class="rule"></div>
+ <div class="fork">
+  <div class="h"><small>Local fork of gno.land mainnet &middot; height</small>1,910,654</div>
+  <div class="right">
+   <div class="res"><b>Result: succeeds</b><br>(gas 28571120, simulated at height 1910654)</div>
+   <div class="meta">The proposal really runs. 21.8&nbsp;s on one cold node. No mainnet transaction is signed or sent.</div>
+  </div>
+ </div>
+</div>
+<div class="foot"><span>03 &middot; solution &middot; run 2026-12-08</span><span>docs/live/2026-12-08/04-moul-power-1.md</span></div>
+</body></html>

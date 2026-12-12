@@ -1,0 +1,127 @@
+# DoraHacks form answers (draft, not submitted)
+
+Each answer is in a code block so the length can be counted. Lengths are characters, counted by script on 2026-12-12. Field limits are not recorded in the repo's notes on the rules; check the form and trim if a field has a cap.
+
+## 1. Name
+
+```
+Foresight
+```
+Length: 9 characters. No "Gno" prefix and no branding that looks official (rule).
+
+## 2. Brief description (one line)
+
+```
+See what a GovDAO proposal or any Gno transaction will change, before anyone votes or signs.
+```
+Length: 92 characters.
+
+## 3. Tags
+
+```
+gno.land, governance, security, devtools
+```
+Length: 40 characters. (From `docs/submission-draft.md`. Pick from the form's own list if it has one.)
+
+## 4. GitHub repo
+
+```
+https://github.com/nice-bills/foresight
+```
+Length: 39 characters. Public as of 2026-12-12. **Push the README first** (3 local commits ahead).
+
+## 5. Demo video
+
+```
+TODO: unlisted YouTube link
+```
+File: `video/out/foresight-demo.mp4` (87 s). Copy: `video/YOUTUBE.md`. Thumbnail: `video/out/thumbnail.png`. The owner uploads it.
+
+## 6. Details (markdown body)
+
+Fill the two TODO lines after the mainnet deploy, then delete this note. **Do not submit with "TODO" in them.** If mainnet is not deployed, the submission is missing a required item; say so to the owner rather than faking the lines.
+
+```
+Mainnet deployment link: TODO (add after the mainnet deploy, e.g. https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0)
+Mainnet realm or package path: TODO (add after the mainnet deploy, e.g. gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0)
+
+## In plain words
+
+Foresight helps people who vote on changes to the Gno network see what a change will really do. Today they read a short title and trust it. With Foresight they read a one-page "fiscal note": what moves, what changes, what looks dangerous. Think of it as a test drive for a vote.
+
+## The problem
+
+On gno.land, GovDAO (the group that votes on the network's rules) decides by proposal. A proposal is a small program. Its page shows the title, the description and a line of text from the executor. The code that runs is in the transaction that created it. The built-in check, `gnokey -simulate`, reports gas and errors, not what changed.
+
+## How it works
+
+1. You give Foresight a proposal file, a transaction file, or one realm call.
+2. It runs that on a local copy of gno.land mainnet. Nothing is sent to mainnet.
+3. It compares before and after: realm pages, balances, validators, permissions.
+4. It prints a note in Markdown and JSON, red flags first.
+5. Optionally the note is posted to the Foresight notes realm, so anyone can read it in gnoweb and re-run Foresight to check its digest (a hash of the full report).
+
+`foresight watch` does steps 1 to 4 by itself for every new GovDAO proposal.
+
+## Demo
+
+"Set validator moul to voting power 1": succeeds, 2 HIGH flags (changes the consensus validator set), validator power 60 → 1 on the local copy, 0 balances changed. Recorded 2026-12-08 and re-run 2026-12-12 with the same flags and change.
+
+## Key features
+
+- Effects, not words: page diffs, balance changes, permission, member and validator changes.
+- HIGH and MED red flags, built from what changed, even when the proposal hides it. 14 disguised red-team proposals are each flagged HIGH.
+- The exact error when a transaction would fail.
+- A watcher that previews each new GovDAO proposal.
+- A warm node mode: 4.17 s against 21.8 s cold.
+- Notes on chain: a realm stores each note as an immutable version, so voters can read it in gnoweb.
+
+## Measured (with the misses)
+
+- All 351,124 mainnet transactions replayed at their own heights: 95.14% same outcome, 92.88% gas within 1%, exact gas 0%. Bank sends match 99.82%; smart-contract calls match 87.02%.
+- End-to-end suite: 56/56 checks, including the 14 red-team attacks.
+- "Will this fail?" prediction is weak: precision 61.18% against 56.00% for always saying "fail"; 0.27% at mainnet's real failure rate.
+- Shadow scoring on 20 executed proposals: 12 outcomes confirmed. A note that always says "it executes" also scores 20/20, and no page, balance or flag claim was confirmed.
+- The local copy is close, not exact: GovDAO's real members are replaced by local keys, and values such as validator power are the copy's.
+
+## Tech stack
+
+- Go: the preview engine, report, watcher, shadow scorer, CLI. No outside Go dependencies.
+- Gno: `gno/r/notes` (realm) and `gno/p/pagediff` (package), tested with `gno test`.
+- A local fork of gno.land mainnet built from public data (genesis and `tx-exports`), run as a local node.
+- Python and shell: replay, corpus and judge scripts; an end-to-end suite (`scripts/e2e.sh`).
+
+## Hackathon requirements
+
+- Genuine Gno component: the `notes` realm and the `pagediff` package (source: `gno/r/notes`, `gno/p/pagediff`).
+- Testnet (onyx-1): `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` (height 1813708) and `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0` (height 1813710). Both are deployed and waiting for the testnet's package approval, so the page may show "not found" until it passes.
+- Mainnet: TODO (same key, same paths).
+- Public repo: https://github.com/nice-bills/foresight
+- README, demo video (unlisted YouTube): TODO link.
+
+## Limits, said plainly
+
+No web UI yet. No outside users yet. The notes realm holds no notes yet. Setup needs Linux with systemd and a heavy first build. Next: a hosted note viewer, and the watcher posting notes automatically.
+```
+Length: 4216 characters. (This block starts with the two mainnet lines, as the rules ask.)
+
+## 7. Organizer questions
+
+**Testnet gnoweb link**
+```
+https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0
+```
+Length: 92 characters. State on 2026-12-12: HTTP 404 (waiting for approval). **Re-check before submitting**; the rules say it must work when submitted.
+
+**Realm path**
+```
+gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0
+```
+Length: 70 characters.
+
+## Before you press submit
+
+1. Mainnet deployed and the two TODO lines filled with checked links.
+2. [deployment-proof.md](deployment-proof.md) checks 1, 2 and 7 succeed on the testnet.
+3. README pushed; YouTube link added to field 5 and the README.
+4. Deadline: 2026-12-18 01:00 UTC.

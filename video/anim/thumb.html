@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../frames/src/base.css"><style>
+html,body{width:1280px;height:720px}
+body{background:var(--paper);color:var(--ink)}
+.gutter{width:80px}
+.paper .gutter{border-color:rgba(18,19,16,.18)}
+.t{position:absolute;left:116px;top:70px;right:60px}
+.wm{font:400 150px/.9 var(--serif);letter-spacing:-.035em}
+.tag{margin-top:22px;font:400 44px/1.15 var(--serif);font-style:italic}
+.tag b{font-style:normal;font-weight:700;color:var(--red)}
+.ink{position:absolute;left:0;right:0;top:400px;bottom:0;background:var(--ink);color:var(--paper)}
+.chip{position:absolute;left:116px;top:32px;font:700 30px/1 var(--mono);padding:10px 14px 8px;border-radius:4px;background:var(--red-d);color:var(--ink);transform:rotate(-3deg)}
+.rows{position:absolute;left:96px;right:40px;top:96px;font:600 31px/1.75 var(--mono);white-space:pre}
+.rows .big{font-size:40px;font-weight:800}
+.lab{position:absolute;left:250px;top:44px;font:500 18px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--mute-d)}
+.del{background:var(--redbg-d);color:var(--red-d);padding-left:20px}
+.add{background:var(--greenbg-d);color:var(--green-d);padding-left:20px}
+.del s{text-decoration-thickness:5px}
+.m{position:absolute;left:0;width:78px;text-align:center;font:700 52px/1 var(--mono)}
+</style></head><body class="paper">
+<div class="gutter"></div>
+<div class="t"><div class="wm">Foresight</div><div class="tag">See what a proposal <b>changes</b>, before anyone votes.</div></div>
+<div class="ink">
+ <span class="chip">HIGH</span>
+ <span class="lab">chain:validators &middot; local fork &middot; run 2026-12-08</span>
+ <div class="rows"><div class="del">- g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt power <s class="big">60</s></div><div class="add">+ g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt power <span class="big">1</span></div></div>
+ <span class="m" style="top:110px;color:var(--red-d)">&minus;</span><span class="m" style="top:176px;color:var(--green-d)">+</span>
+</div>
+</body></html>

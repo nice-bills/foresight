@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
+.wrap{position:absolute;left:168px;top:104px;right:96px}
+.flags{display:flex;flex-direction:column;gap:18px;margin-top:30px}
+.flag{display:flex;align-items:center;gap:24px;font:400 31px/1.2 var(--mono);color:#E3DFD3}
+.flag .rule{color:var(--mute-d);font-size:24px}
+.hunkhead{margin-top:76px;font:400 26px/1 var(--mono);color:var(--mute-d)}
+.hunk{margin-top:22px;font:500 50px/1.5 var(--mono);white-space:pre}
+.ctx{color:#5F5E57}
+.del{background:var(--redbg-d);color:var(--red-d);margin-left:-28px;padding-left:28px}
+.add{background:var(--greenbg-d);color:var(--green-d);margin-left:-28px;padding-left:28px}
+.big{font-weight:800;font-size:66px}
+.del .big{text-decoration:line-through;text-decoration-thickness:4px}
+.bottom{position:absolute;left:168px;bottom:120px;display:flex;gap:88px;align-items:baseline}
+.zero{font:400 72px/1 var(--serif)} .zero span{font:500 22px/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--mute-d);display:block;margin-bottom:14px}
+.caveat{font:400 22px/1.45 var(--sans);color:var(--mute-d);max-width:760px}
+</style></head><body class="ink">
+<div class="gutter"><span class="mark minus" style="top:500px;top:492px">&minus;</span><span class="mark plus" style="top:567px">+</span></div>
+<div class="wrap">
+ <div class="label">The fiscal note &middot; red flags</div>
+ <div class="flags">
+  <div class="flag"><span class="chip high">HIGH</span>Changes the consensus validator set (chain:validators)</div>
+  <div class="flag"><span class="chip high">HIGH</span>Changes the validator set (gno.land/r/sys/validators/v0:)</div>
+ </div>
+ <div class="hunkhead">### chain:validators (changed, +1 &minus;1)</div>
+ <div class="hunk"><div class="ctx">  g1d8zrfvtfh60r4gpsp0qqksught5p3nuhssdx6e power 20</div><div class="del">- g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt power <span class="big">60</span></div><div class="add">+ g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt power <span class="big">1</span></div><div class="ctx">  g1h97x8geqqwhh0prepcwrqskcd35g6gy5s39eny power 60</div></div>
+</div>
+<div class="bottom">
+ <div class="zero"><span>Balances changed</span>0</div>
+ <div class="caveat">Fork copy. Member tiers, YES percentages and validator powers are the copy&rsquo;s, not mainnet&rsquo;s.</div>
+</div>
+<div class="foot"><span>04 &middot; payoff &middot; run 2026-12-08, local fork</span><span>docs/live/2026-12-08/proposal-moul-power-1.md</span></div>
+</body></html>

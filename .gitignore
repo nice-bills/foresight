@@ -6,3 +6,7 @@ __pycache__/
 .cache
 video/out/
 node_modules/
+video/audio/**/*.wav
+video/audio/*.wav
+video/audio/src/
+.scratch/

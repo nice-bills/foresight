@@ -1,0 +1,8 @@
+4.0	This is a real governance proposal on gno.land. Voters see the title.
+10.0	But the title isn't the program. The code that runs lives somewhere else, and nobody runs it before they vote.
+21.5	So Foresight runs it first.
+30.6	It copies mainnet to your machine, runs the proposal there, and never touches the real chain.
+43.0	Two high-risk flags. The validator set changes. This validator's power drops from sixty to one. No money moves.
+60.0	Can you trust the copy? We replayed all three hundred fifty-one thousand mainnet transactions. Over ninety-five percent end the same way.
+69.2	Fourteen attack proposals. Every one caught.
+78.6	Foresight. Read the effects, not the title.

@@ -1,0 +1,26 @@
+:root{--paper:#EEEADF;--paper2:#E4DFD1;--ink:#121310;--ink2:#1C1D19;--mute:#7C7A70;--mute-d:#8A897F;
+--red:#C8372F;--red-d:#FF6A5E;--green:#23804A;--green-d:#56D48E;--redbg-d:rgba(255,106,94,.13);--greenbg-d:rgba(86,212,142,.13);
+--redbg:rgba(200,55,47,.11);--greenbg:rgba(35,128,74,.12);
+--serif:"C059",serif;--mono:"Iosevka NFM","Iosevka Nerd Font Mono",monospace;--sans:"Google Sans Flex","Adwaita Sans",sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden}
+body{font-family:var(--sans);position:relative}
+body.paper{background:var(--paper);color:var(--ink)}
+body.ink{background:var(--ink);color:var(--paper)}
+/* recurring device: the diff gutter */
+.gutter{position:absolute;left:0;top:0;bottom:0;width:120px;border-right:2px solid currentColor;opacity:1}
+.paper .gutter{border-color:rgba(18,19,16,.18)}
+.ink .gutter{border-color:rgba(238,234,223,.14)}
+.gutter .ln{position:absolute;right:22px;font:400 20px/1 var(--mono);color:var(--mute)}
+.gutter .mark{position:absolute;left:0;width:118px;text-align:center;font:700 64px/1 var(--mono)}
+.mark.minus{color:var(--red)} .mark.plus{color:var(--green)}
+.ink .mark.minus{color:var(--red-d)} .ink .mark.plus{color:var(--green-d)}
+.label{font:500 22px/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.ink .label{color:var(--mute-d)}
+.foot{position:absolute;left:168px;right:96px;bottom:56px;display:flex;justify-content:space-between;font:400 20px/1.3 var(--mono);color:var(--mute)}
+.ink .foot{color:var(--mute-d)}
+.mono{font-family:var(--mono)}
+.serif{font-family:var(--serif)}
+.chip{display:inline-block;font:700 26px/1 var(--mono);padding:10px 14px 9px;border-radius:4px;letter-spacing:.04em}
+.chip.high{background:var(--red);color:#fff}
+.ink .chip.high{background:var(--red-d);color:var(--ink)}
