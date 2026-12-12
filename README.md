@@ -6,11 +6,11 @@ Built for the Gnome Tavern hackathon on gno.land.
 
 ## In plain words
 
-Foresight helps people who vote on changes to the Gno network see what a change will really do. Today they read a short title and trust it. With Foresight they read a one-page "fiscal note" that says what moves, what changes and what looks dangerous. Think of it as a test drive for a vote.
+Foresight helps people who vote on changes to the Gno network (a public blockchain) see what a change will really do. Today they read a short title and trust it. With Foresight they read a one-page "fiscal note" that says what moves, what changes and what looks dangerous. Think of it as a test drive for a vote.
 
 ![The Foresight note for "Set validator moul to voting power 1": two HIGH red flags and the power 60 to 1 change](docs/screenshots/hero-note.png)
 
-*A real Foresight note, posted to a local Gno dev chain and shown in gnoweb (the Gno web viewer). Two HIGH red flags, and the power of one validator (a computer that signs blocks) going from 60 to 1. More on the numbers below: the 60 is the test copy's value, not mainnet's.*
+*A real Foresight note, posted to a private test copy of the network and shown in its web viewer. Two HIGH red flags, and the power of one validator (a computer that signs blocks) going from 60 to 1. More on the numbers below: the 60 is the test copy's value, not mainnet's.*
 
 ## The problem
 

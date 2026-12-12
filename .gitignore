@@ -4,3 +4,5 @@ bin/
 *.db
 __pycache__/
 .cache
+video/out/
+node_modules/
