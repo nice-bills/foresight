@@ -15,7 +15,6 @@ Source: the hackathon page sections "What Your Submission Needs", "Eligibility a
 | No "Gno" prefix and no official-looking branding | The name is "Foresight" | Keep "gno.land" out of the name and the logo |
 | Not slides, mockups or mass-generated work | Real CLI, real runs, real tests | The video must show real output (it does) |
 
-Deploy key: `~/.config/foresight-deploy/`, outside the repo and readable only by the owner.
-- Contents: the gnokey home `keys/` (key name `foresight`), `password`, and `mnemonic-and-address.txt`.
+Deploy key: kept outside the repo.
 - Address: g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh.
 - The mainnet deploy must use this key.
