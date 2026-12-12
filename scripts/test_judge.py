@@ -81,6 +81,28 @@ def test_judge_log_last_line_wins_and_genesis_skipped():
     assert by_hash[100]["ok"] is False and by_hash[100]["gas"] == 11
 
 
+def test_judge_log_genesis_prefix_does_not_shift_positions():
+    # Chunk 0 carries 2 non-history lines first; history ix 2..3 must map to
+    # positions 0..1, not 2..3 (the 96-genesis-tx bug).
+    lines = [
+        {"ix": 0, "h": 0, "hash": "g0", "ok": True, "gas": 1},
+        {"ix": 1, "h": 0, "hash": "g1", "ok": True, "gas": 1},
+        {"ix": 2, "off": 0, "h": 100, "hash": "aa", "ok": True, "gas": 10},
+        {"ix": 3, "off": 0, "h": 101, "hash": "bb", "ok": True, "gas": 12},
+    ]
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+        for l in lines:
+            f.write(json.dumps(l) + "\n")
+        path = f.name
+    try:
+        by_pos, bad = judge.load_judge(path)
+    finally:
+        os.unlink(path)
+    assert bad == 0
+    assert set(by_pos) == {0, 1}, by_pos
+    assert by_pos[0]["h"] == 100 and by_pos[1]["h"] == 101
+
+
 def test_pct():
     assert judge.pct(1, 3) == 33.33
     assert judge.pct(0, 0) == 0.0

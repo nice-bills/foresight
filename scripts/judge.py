@@ -121,11 +121,17 @@ def load_judge(path):
 
     The join is positional, not by hash: a re-serialized MsgAddPackage body does
     not always reproduce mainnet's tx hash, but the export order is the chain
-    order. `off` is the number of txs before this chunk, so off+ix is the global
-    position; a resumed chunk re-executes its txs and appends again, and the
-    last line for a position is the completed run's.
+    order. `off` is the number of history txs before this chunk, so off+ix is the
+    global position once the chunk's own non-history lines are removed: chunk 0
+    also carries the chain's 96 genesis transactions, which are written first
+    (h == 0) and must not shift the history by 96. A resumed chunk re-executes
+    its txs and appends again, and the last line for a position is the
+    completed run's.
     """
-    by_pos = {}
+    # First pass: count the chunk's non-history lines, per offset. They are a
+    # prefix of the chunk, so subtracting the count from ix maps its first
+    # history tx to off.
+    zeros = collections.Counter()
     bad = 0
     with open(path) as f:
         for line in f:
@@ -135,8 +141,18 @@ def load_judge(path):
                 bad += 1
                 continue
             if not d.get("h"):
+                zeros[int(d.get("off", 0))] += 1
+    by_pos = {}
+    with open(path) as f:
+        for line in f:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if not d.get("h"):
                 continue  # the chain's own genesis txs, not history
-            by_pos[int(d.get("off", 0)) + int(d["ix"])] = d
+            off = int(d.get("off", 0))
+            by_pos[off + int(d["ix"]) - zeros[off]] = d
     return by_pos, bad
 
 
@@ -191,12 +207,14 @@ def main():
     mismatch_f = open(os.path.join(a.outdir, "mismatches.jsonl"), "w")
 
     n = same_outcome = exact_gas = gas_1pct = same_class = same_events = 0
+    tp = fp = fn = tn = 0
     outcome_mismatch = collections.Counter()
     class_mismatch = collections.Counter()
     gas_mismatch = collections.Counter()
     event_mismatch = collections.Counter()
     examples = collections.defaultdict(list)
     mismatch_written = 0
+    mismatch_counts = collections.Counter()
     per_type = collections.defaultdict(lambda: [0, 0, 0, 0])  # total, outcome, gas, class
     gas_ratio = collections.Counter()
 
@@ -222,6 +240,18 @@ def main():
         exact_gas += 1 if eq_gas else 0
         same_class += 1 if eq_class else 0
         same_events += 1 if eq_ev else 0
+        # The fork's prediction of mainnet's outcome, as a failure detector.
+        # This is the whole-mainnet backtest: every tx at its own height.
+        if ok_src:
+            if ok_our:
+                tn += 1
+            else:
+                fp += 1
+        else:
+            if ok_our:
+                fn += 1
+            else:
+                tp += 1
         if gas_src:
             r = round(gas_our / gas_src, 2) if gas_src else 0
             gas_ratio[r] += 1
@@ -251,9 +281,15 @@ def main():
             "events": eq_ev,
         }, separators=(",", ":")) + "\n")
 
-        if cause is not None and mismatch_written < a.cap:
-            mismatch_written += 1
-            mismatch_f.write(json.dumps({
+        if cause is not None:
+            # Cap per cause/class, not just overall: a whole-chunk run of gas
+            # mismatches otherwise fills the file before the first outcome
+            # mismatch and the samples stop covering every cause.
+            mkey = (cause, c_src, c_our)
+            if mismatch_counts[mkey] < a.sample and mismatch_written < a.cap:
+                mismatch_counts[mkey] += 1
+                mismatch_written += 1
+                mismatch_f.write(json.dumps({
                 "h": t["h"], "i": t["i"], "hash": h, "cause": cause,
                 "msgs": j.get("msgs"), "sender": j.get("sender"),
                 "ok": ok_our, "src_ok": ok_src,
@@ -292,6 +328,21 @@ def main():
         "same_error_class_pct": pct(same_class, n),
         "same_events": same_events,
         "same_events_pct": pct(same_events, n),
+        # Whole-mainnet backtest at mainnet's real base rate: the fork's
+        # pass/fail prediction graded against what mainnet did, every tx at
+        # its own height. precision/recall/FAR are the failure detector's.
+        "confusion": {"tp": tp, "fp": fp, "fn": fn, "tn": tn},
+        "precision_pct": pct(tp, tp + fp),
+        "recall_pct": pct(tp, tp + fn),
+        "false_alarm_rate_pct": pct(fp, fp + tn),
+        "mainnet_failure_rate_pct": pct(tp + fn, n),
+        # Constant predictor: call every tx a failure. It is the baseline every
+        # precision number here has to be read beside (review round 3, B1).
+        "always_fail_baseline": {
+            "precision_pct": pct(tp + fn, n),
+            "recall_pct": 100.0 if tp + fn else 0.0,
+            "false_alarm_rate_pct": 100.0 if fp + tn else 0.0,
+        },
         "height_min": top[0][2]["h"] if top else 0,
         "height_max": top[-1][2]["h"] if top else 0,
         "outcome_mismatch_causes": [
@@ -322,6 +373,10 @@ def main():
         exact_gas, n, pct(exact_gas, n), gas_1pct, pct(gas_1pct, n)))
     print("same class  %d/%d (%.2f%%)" % (same_class, n, pct(same_class, n)))
     print("same events %d/%d (%.2f%%)" % (same_events, n, pct(same_events, n)))
+    print("failure detector: precision %.2f%%, recall %.2f%%, false alarms %.2f%% "
+          "(mainnet failure rate %.2f%%; always-fail precision %.2f%%)" % (
+              pct(tp, tp + fp), pct(tp, tp + fn), pct(fp, fp + tn),
+              pct(tp + fn, n), pct(tp + fn, n)))
     for row in summary["outcome_mismatch_causes"][:10]:
         print("  %-24s %-28s -> %-28s %d" % (
             row["cause"], row["src_class"][:28], row["our_class"][:28], row["txs"]))
