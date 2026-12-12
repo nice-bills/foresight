@@ -53,3 +53,6 @@ The two lines the hackathon wants at the top of Details (fill in after the deplo
 - `pagediff` package: a bounded line diff of two rendered pages that prints a fence-safe Markdown block.
 - Both pass `gno test` locally (v1.8.0 toolchain). The notes realm does not import `pagediff` yet; the note's page diffs are made off chain in `internal/report/diff.go`.
 - No notes have been posted to the realm on any network. Even when approved it will render empty until someone posts. See the gap list in [pitch-check.md](pitch-check.md).
+
+## Later submissions (2026-12-12)
+While waiting for approval, the publish helper re-submitted both packages from the same key: `pagediff` at height 1813780, and `notes` at heights 1813784, 1814120 and 1815076. All are parked under the inert policy. The full list with tx hashes is in [docs/deployments.md](../docs/deployments.md). The latest `notes` submission (1815076) is the one an approver would enable.

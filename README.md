@@ -88,7 +88,7 @@ The fork is a close copy, not an exact one. See the limits below.
 |---|---|---|---|---|
 | Notes realm | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0` | Gno testnet `onyx-1` | [gno/r/notes](gno/r/notes) | **Waiting for the testnet's package approval.** Not yet live. |
 | Notes realm | _mainnet link to be added after the mainnet deploy_ | gno.land mainnet | [gno/r/notes](gno/r/notes) | Not deployed |
-| `pagediff` package | `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` | Gno testnet `onyx-1` | [gno/p/pagediff](gno/p/pagediff) | Deployed at height 1813708; **waiting for the testnet's package approval.** Tested with `gno test`. The notes realm does not import it yet; the note's page diffs are made off chain by `internal/report/diff.go`. |
+| `pagediff` package | `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` | Gno testnet `onyx-1` | [gno/p/pagediff](gno/p/pagediff) | Deployed (heights in [docs/deployments.md](docs/deployments.md)); **waiting for the testnet's package approval.** Tested with `gno test`. The notes realm does not import it yet; the note's page diffs are made off chain by `internal/report/diff.go`. |
 
 When approved, the testnet page will be at
 [onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0).
