@@ -34,6 +34,7 @@ import (
 type publishFlags struct {
 	note, network, forkDigest          string
 	proposal                           int64
+	realm                              string
 	remote, chainID, key, home, gnokey string
 	gasFee, gasWanted                  string
 	simulate                           bool
@@ -46,13 +47,14 @@ func publishFlagSet(f *publishFlags) *flag.FlagSet {
 	fs.Int64Var(&f.proposal, "proposal", 0, "GovDAO proposal id the note describes")
 	fs.StringVar(&f.network, "network", "", "simulated network chain id (e.g. gnoland-1)")
 	fs.StringVar(&f.forkDigest, "fork-digest", "", "sha256 of the fork base state (default: the note's fork_digest)")
+	fs.StringVar(&f.realm, "realm", report.NotesPkgPath, "target notes realm pkgpath (v1 by default; pass v0 or a full gno.land/r/... path)")
 	fs.StringVar(&f.remote, "remote", "https://rpc.onyx.testnets.gno.land:443", "node RPC URL (testnet by default)")
 	fs.StringVar(&f.chainID, "chainid", "onyx-1", "chain id to sign for")
 	fs.StringVar(&f.key, "key", "foresight", "gnokey key name")
 	fs.StringVar(&f.home, "home", defaultKeyHome(), "gnokey home (default: $FORESIGHT_KEY_HOME, else the deploy key home if it exists)")
 	fs.StringVar(&f.gnokey, "gnokey", defaultGnokey(), "gnokey binary")
 	fs.StringVar(&f.gasFee, "gas-fee", "100000ugnot", "gas fee; it must cover -gas-wanted at the chain price")
-	fs.StringVar(&f.gasWanted, "gas-wanted", "20000000", "gas limit")
+	fs.StringVar(&f.gasWanted, "gas-wanted", "50000000", "gas limit")
 	fs.BoolVar(&f.simulate, "simulate", false, "simulate only; do not broadcast")
 	fs.BoolVar(&f.allowNetworkMismatch, "allow-network-mismatch", false, "allow chainid/remote mismatch or custom RPC host")
 	return fs
@@ -186,6 +188,20 @@ func validatePublishNetwork(f publishFlags) error {
 	return nil
 }
 
+func resolveRealm(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	switch s {
+	case "", "v1":
+		return report.NotesPkgPath, nil
+	case "v0":
+		return report.NotesPkgPathV0, nil
+	}
+	if strings.HasPrefix(s, "gno.land/r/") {
+		return s, nil
+	}
+	return "", fmt.Errorf("invalid -realm %q: use v1, v0, or a gno.land/r/... package path", raw)
+}
+
 // publishMessage resolves the fork digest and turns the note into the exact
 // realm call. The flag wins over the digest the note carries; a note without
 // either is refused, because a made-up digest would claim a base that does
@@ -201,6 +217,10 @@ func publishMessage(f publishFlags, n noteJSON) (report.MsgCall, error) {
 	if !knownChainIDs[network] {
 		return report.MsgCall{}, fmt.Errorf("unknown -network %q (known chain ids: gnoland-1, onyx-1)", network)
 	}
+	realm, err := resolveRealm(f.realm)
+	if err != nil {
+		return report.MsgCall{}, err
+	}
 	digest := strings.TrimSpace(f.forkDigest)
 	if digest == "" {
 		digest = strings.TrimSpace(n.ForkDigest)
@@ -212,6 +232,7 @@ func publishMessage(f publishFlags, n noteJSON) (report.MsgCall, error) {
 		Proposal:   f.proposal,
 		Network:    network,
 		ForkDigest: digest,
+		Realm:      realm,
 	})
 }
 
@@ -334,8 +355,8 @@ func runPublish(ctx context.Context, f publishFlags, stdin io.Reader, stdout, st
 	if f.simulate {
 		mode = "simulate only"
 	}
-	fmt.Fprintf(stderr, "publish: %s %s %s (key %s, %s)\n",
-		f.gnokey, f.chainID, f.remote, f.key, mode)
+	fmt.Fprintf(stderr, "publish: %s %s %s (realm %s, key %s, %s)\n",
+		f.gnokey, f.chainID, f.remote, call.PkgPath, f.key, mode)
 
 	out, err := publishCall(ctx, f, call, stdin)
 	// Keep gnokey's own output on stderr for the operator, but print a one

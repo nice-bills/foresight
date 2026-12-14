@@ -1,0 +1,2 @@
+# Workspace marker so `gno test` in gno/r/notes resolves the local
+# gno/p/pagediff package without needing [[replace]] in gnomod.toml.

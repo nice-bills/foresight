@@ -31,6 +31,8 @@ type PageChange struct {
 	Removed int        `json:"removed"`
 	Diff    []LineDiff `json:"-"`
 	Unified string     `json:"unified"`
+	Before  string     `json:"before,omitempty"`
+	After   string     `json:"after,omitempty"`
 }
 
 // BalanceChange is the change of one address in one denom.
@@ -100,7 +102,7 @@ func Build(title string, before, after Snapshot, out Outcome, rules []Rule) *Not
 				continue
 			}
 		}
-		pc := PageChange{Key: k, Kind: "changed"}
+		pc := PageChange{Key: k, Kind: "changed", Before: a, After: b}
 		switch {
 		case !aok:
 			pc.Kind = "appeared"
@@ -220,6 +222,17 @@ func (n *Note) ExcludeFee(addr string, fee int64) {
 
 // Markdown renders the note for humans (and for gnoweb).
 func (n *Note) Markdown() string {
+	return n.markdown(true)
+}
+
+// SummaryMarkdown renders the note without the off-chain page diff blocks.
+// notes/v1 stores the summary as Body and computes page diffs on chain from
+// each page's before/after Render text.
+func (n *Note) SummaryMarkdown() string {
+	return n.markdown(false)
+}
+
+func (n *Note) markdown(includePages bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Foresight: %s\n\n", n.Title)
 	if n.Outcome.Success {
@@ -269,8 +282,10 @@ func (n *Note) Markdown() string {
 		b.WriteString("_Where Before−After still differs from Change, the rest is the chain's storage-deposit charge for the rows the transaction added " +
 			"(refunded if they are removed later); it is not a coin the proposal paid out._\n\n")
 	}
-	for _, p := range n.Pages {
-		fmt.Fprintf(&b, "### %s (%s, +%d −%d)\n\n```diff\n%s```\n\n", p.Key, p.Kind, p.Added, p.Removed, p.Unified)
+	if includePages {
+		for _, p := range n.Pages {
+			fmt.Fprintf(&b, "### %s (%s, +%d −%d)\n\n```diff\n%s```\n\n", p.Key, p.Kind, p.Added, p.Removed, p.Unified)
+		}
 	}
 	return b.String()
 }

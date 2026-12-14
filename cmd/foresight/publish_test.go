@@ -25,6 +25,8 @@ func samplePublishNote() report.Note {
 		Pages: []report.PageChange{{
 			Key: "gno.land/r/sys/validators/v2:", Kind: "changed", Added: 1, Removed: 1,
 			Unified: "- g1moul power 60\n+ g1moul power 1\n",
+			Before:  "g1moul power 60\n",
+			After:   "g1moul power 1\n",
 		}},
 	}
 }
@@ -57,8 +59,12 @@ func TestPublishArgs(t *testing.T) {
 	if args[4] != "-func" || args[5] != report.NotesPublishFn {
 		t.Fatalf("func: %q", args[4:6])
 	}
-	// 9 realm arguments => 18 tokens after -func call.
-	if got, want := strings.Join(args[6:24], " "), strings.Join([]string{
+	// 10 v1 realm arguments => 20 tokens after -func call.
+	wantPages, err := report.EncodePages(n.Pages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(args[6:26], " "), strings.Join([]string{
 		"-args", "31",
 		"-args", n.Title,
 		"-args", "gnoland-1",
@@ -66,8 +72,9 @@ func TestPublishArgs(t *testing.T) {
 		"-args", testForkDigest,
 		"-args", "succeeds",
 		"-args", "high: Changes the consensus validator set",
-		"-args", n.Markdown(),
+		"-args", n.SummaryMarkdown(),
 		"-args", n.Digest(),
+		"-args", wantPages,
 	}, " "); got != want {
 		t.Fatalf("realm args:\n got %q\nwant %q", got, want)
 	}
@@ -222,8 +229,53 @@ func TestPublishCallStdinAndHash(t *testing.T) {
 	}
 	// The body is multi-line, so it spans lines in an argv dump; match it as
 	// the value that follows its own -args flag.
-	if !strings.Contains(string(argv), "\n-args\n"+n.Markdown()+"\n") {
+	if !strings.Contains(string(argv), "\n-args\n"+n.SummaryMarkdown()+"\n") {
 		t.Fatalf("body not found as its own -args value in %q", string(argv))
+	}
+}
+
+func TestPublishRealmFlag(t *testing.T) {
+	var parsed publishFlags
+	fs := publishFlagSet(&parsed)
+	if err := fs.Parse(nil); err != nil {
+		t.Fatal(err)
+	}
+	if parsed.realm != report.NotesPkgPath {
+		t.Fatalf("default -realm = %q, want %q", parsed.realm, report.NotesPkgPath)
+	}
+
+	n := samplePublishNote()
+	// Short alias "v0" and full v0 path both send 9 args with full Markdown.
+	for _, realmArg := range []string{"v0", report.NotesPkgPathV0} {
+		f := samplePublishFlags()
+		f.realm = realmArg
+		call, err := publishMessage(f, noteJSON{Note: n})
+		if err != nil {
+			t.Fatalf("realm %q: %v", realmArg, err)
+		}
+		if call.PkgPath != report.NotesPkgPathV0 || len(call.Args) != 9 {
+			t.Fatalf("realm %q: got pkg=%q len=%d", realmArg, call.PkgPath, len(call.Args))
+		}
+		if call.Args[7] != n.Markdown() {
+			t.Fatalf("realm %q: v0 body mismatch", realmArg)
+		}
+	}
+
+	// Short alias "v1" targets v1 with 10 args.
+	f := samplePublishFlags()
+	f.realm = "v1"
+	call, err := publishMessage(f, noteJSON{Note: n})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if call.PkgPath != report.NotesPkgPath || len(call.Args) != 10 {
+		t.Fatalf("v1 alias: got pkg=%q len=%d", call.PkgPath, len(call.Args))
+	}
+
+	// Invalid -realm is refused.
+	f.realm = "not-a-realm"
+	if _, err := publishMessage(f, noteJSON{Note: n}); err == nil || !strings.Contains(err.Error(), "invalid -realm") {
+		t.Fatalf("expected invalid -realm error, got %v", err)
 	}
 }
 

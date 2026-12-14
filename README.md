@@ -77,21 +77,22 @@ The fork is a close copy, not an exact one. See the limits below.
 
 *The note printed by `foresight preview` for the proposal above. This is the recorded output saved in [docs/live/2026-12-08/proposal-moul-power-1.md](docs/live/2026-12-08/proposal-moul-power-1.md), set in a terminal-style page. It is not a fresh run.*
 
-![The live notes realm on the Gno testnet](docs/screenshots/testnet-notes-home.png)
+![The live notes/v1 realm on the Gno testnet](docs/screenshots/testnet-notes-home.png)
 
-*The notes realm live on the Gno testnet (`onyx-1`), with two real notes posted by `foresight publish` on 2026-12-14. [Open the live page](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0).*
+*The `notes/v1` realm live on the Gno testnet (`onyx-1`), with two real notes posted by `foresight publish` on 2026-12-14. Changed realm pages are diffed on chain with `pagediff`. [Open the live page](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1).*
 
-![One proposal's note page on the testnet](docs/screenshots/testnet-note-31.png)
+![Proposal #31 page on the testnet showing on-chain page diffs](docs/screenshots/testnet-note-31.png)
 
-*The page for proposal #31: each publisher's latest note, its fork digest and report digest. [Open it live](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0:proposal/31).*
+*The `notes/v1` page for proposal #31: each publisher's latest note, fork and report digests, and the three changed realm page diffs computed on chain by `pagediff`. [Open it live](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:proposal/31).*
 
 ## Deployed
 
 | Piece | Path on chain | Network | Source in this repo | Status |
 |---|---|---|---|---|
-| Notes realm | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0` | Gno testnet `onyx-1` | [gno/r/notes](gno/r/notes) | **Live.** Passed the testnet package check on 2026-12-13. Two notes posted 2026-12-14 (heights 1856272, 1856273). [Open](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0) |
+| Notes realm (v1) | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1` | Gno testnet `onyx-1` | [gno/r/notes](gno/r/notes) | **Live.** Passed the testnet package check on 2026-12-14 (height 1860809). Imports `pagediff/v0` to render page diffs on chain and adds `compare/<id>`. Two notes posted 2026-12-14 (heights 1860905, 1860906). [Open](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1) |
+| Notes realm (v0) | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0` | Gno testnet `onyx-1` | — | **Live (previous version).** Passed the testnet package check on 2026-12-13. Two notes posted 2026-12-14 (heights 1856272, 1856273). Still usable with `foresight publish -realm v0`. [Open](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0) |
 | Notes realm | _mainnet link to be added after the mainnet deploy_ | gno.land mainnet | [gno/r/notes](gno/r/notes) | Not deployed |
-| `pagediff` package | `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` | Gno testnet `onyx-1` | [gno/p/pagediff](gno/p/pagediff) | **Live.** Passed the testnet package check on 2026-12-13 (heights in [docs/deployments.md](docs/deployments.md)). Tested with `gno test`. The notes realm does not import it yet; the note's page diffs are made off chain by `internal/report/diff.go`. |
+| `pagediff` package | `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` | Gno testnet `onyx-1` | [gno/p/pagediff](gno/p/pagediff) | **Live.** Passed the testnet package check on 2026-12-13 (heights in [docs/deployments.md](docs/deployments.md)). Imported by `notes/v1` to compute page diffs and publisher comparisons on chain. Tested with `gno test`. |
 
 Live testnet page: [onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0).
 

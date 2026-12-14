@@ -1,6 +1,7 @@
 package report
 
 import (
+	"fmt"
 	"os"
 	"regexp"
 	"strconv"
@@ -11,6 +12,8 @@ import (
 const testFork = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 
 func sampleNote() *Note {
+	before := "# Validators\n- g1abc power 1\n"
+	after := "# Validators\n- g1abc power 60\n"
 	return &Note{
 		Title:   " Set validator Mithrandir to power 60 ",
 		Height:  1910638,
@@ -22,19 +25,23 @@ func sampleNote() *Note {
 		Pages: []PageChange{{
 			Key: "gno.land/r/sys/validators/v2:", Kind: "changed", Added: 1, Removed: 1,
 			Unified: "- g1abc power 1\n+ g1abc power 60\n",
+			Before:  before,
+			After:   after,
 		}},
 	}
 }
 
-func TestMsgCallArgs(t *testing.T) {
+func TestMsgCallArgsV1Default(t *testing.T) {
 	n := sampleNote()
 	args, err := n.MsgCallArgs(OnchainPost{Proposal: 10, Network: "gnoland-1", ForkDigest: testFork})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(args) != 9 {
-		t.Fatalf("got %d args, want 9: %q", len(args), args)
+	if len(args) != 10 {
+		t.Fatalf("got %d args, want 10: %q", len(args), args)
 	}
+	wantPages := fmt.Sprintf("gno.land/r/sys/validators/v2:\n%d %d\n%s%s",
+		len(n.Pages[0].Before), len(n.Pages[0].After), n.Pages[0].Before, n.Pages[0].After)
 	want := []string{
 		"10",
 		"Set validator Mithrandir to power 60", // trimmed, as the realm does
@@ -43,30 +50,58 @@ func TestMsgCallArgs(t *testing.T) {
 		testFork,
 		"succeeds",
 		"high: Changes the validator set\ninfo: No balance moved",
-		n.Markdown(),
+		n.SummaryMarkdown(),
 		n.Digest(),
+		wantPages,
 	}
 	for i := range want {
 		if args[i] != want[i] {
 			t.Fatalf("arg %d:\n got %q\nwant %q", i, args[i], want[i])
 		}
 	}
-	if !strings.Contains(args[7], "power 60") {
-		t.Fatal("body must carry the page diff")
+	if strings.Contains(args[7], "```diff") {
+		t.Fatal("v1 summary body must not duplicate off-chain diff blocks")
+	}
+	if !strings.Contains(args[9], "power 60") || !strings.Contains(args[9], "power 1") {
+		t.Fatalf("pages payload must carry before and after text: %q", args[9])
 	}
 
 	call, err := n.PostMsgCall(OnchainPost{Proposal: 10, Network: "gnoland-1", ForkDigest: testFork})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if call.PkgPath != NotesPkgPath || call.Func != NotesPublishFn || len(call.Args) != 9 {
+	if call.PkgPath != NotesPkgPath || call.Func != NotesPublishFn || len(call.Args) != 10 {
 		t.Fatalf("%+v", call)
+	}
+}
+
+func TestMsgCallArgsV0Compatibility(t *testing.T) {
+	n := sampleNote()
+	// v0 does not need raw before/after pages; it sends n.Markdown() in 9 args.
+	n.Pages[0].Before = ""
+	n.Pages[0].After = ""
+
+	call, err := n.PostMsgCall(OnchainPost{
+		Proposal: 10, Network: "gnoland-1", ForkDigest: testFork, Realm: NotesPkgPathV0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if call.PkgPath != NotesPkgPathV0 || call.Func != NotesPublishFn || len(call.Args) != 9 {
+		t.Fatalf("%+v", call)
+	}
+	if call.Args[7] != n.Markdown() {
+		t.Fatalf("v0 body must be full Markdown")
+	}
+	if !strings.Contains(call.Args[7], "power 60") {
+		t.Fatal("v0 body must carry the off-chain page diff")
 	}
 }
 
 func TestMsgCallArgsFailingNote(t *testing.T) {
 	n := sampleNote()
 	n.Outcome = Outcome{Error: "cannot allocate gno.land/r/gov/dao.VoteRequest in realm", Touched: []string{"gno.land/r/gov/dao"}}
+	n.Pages = nil
 	args, err := n.MsgCallArgs(OnchainPost{Proposal: 3, Network: "onyx-1", ForkDigest: testFork})
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +111,60 @@ func TestMsgCallArgsFailingNote(t *testing.T) {
 	}
 	if !strings.Contains(args[7], "FAILS") {
 		t.Fatal("body must say FAILS")
+	}
+	if args[9] != "" {
+		t.Fatalf("expected empty pages for failing note, got %q", args[9])
+	}
+}
+
+func TestEncodePagesCompactsLargePage(t *testing.T) {
+	var bBefore, bAfter strings.Builder
+	for i := 0; i < 600; i++ {
+		if i == 300 {
+			fmt.Fprintf(&bBefore, "- #%d: g1moul (60)\n", i)
+			fmt.Fprintf(&bAfter, "- #%d: g1moul (1)\n", i)
+		} else {
+			fmt.Fprintf(&bBefore, "- #%d: g1val%04d (20)\n", i, i)
+			fmt.Fprintf(&bAfter, "- #%d: g1val%04d (20)\n", i, i)
+		}
+	}
+	enc, err := EncodePages([]PageChange{{
+		Key:    "gno.land/r/sys/validators/v0:",
+		Kind:   "changed",
+		Before: bBefore.String(),
+		After:  bAfter.String(),
+	}})
+	if err != nil {
+		t.Fatalf("large page compaction failed: %v", err)
+	}
+	if len(enc) > MaxNotePagesBytes {
+		t.Fatalf("compacted payload too large: %d", len(enc))
+	}
+	if !strings.Contains(enc, "g1moul (60)") || !strings.Contains(enc, "g1moul (1)") {
+		t.Fatalf("compacted payload lost the changed line: %q", enc)
+	}
+	if !strings.Contains(enc, "...") {
+		t.Fatalf("expected elision marker in compacted payload: %q", enc)
+	}
+}
+
+func TestBuildPopulatesBeforeAfter(t *testing.T) {
+	before := Snapshot{Height: 100, Pages: map[string]string{
+		"gno.land/r/sys/validators/v0:": "## Valset at height 100\n- #5: g1moul (60)\n",
+	}}
+	after := Snapshot{Height: 103, Pages: map[string]string{
+		"gno.land/r/sys/validators/v0:": "## Valset at height 103\n- #5: g1moul (1)\n",
+	}}
+	n := Build("set power", before, after, Outcome{Success: true}, DefaultRules(1))
+	if len(n.Pages) != 1 {
+		t.Fatalf("pages = %d", len(n.Pages))
+	}
+	p := n.Pages[0]
+	if !strings.Contains(p.Before, "g1moul (60)") || !strings.Contains(p.After, "g1moul (1)") {
+		t.Fatalf("missing before/after: %+v", p)
+	}
+	if strings.Contains(p.Before, "100") || strings.Contains(p.After, "103") {
+		t.Fatalf("before/after leaked raw render heights: %+v", p)
 	}
 }
 
@@ -105,9 +194,25 @@ func TestMsgCallArgsRejects(t *testing.T) {
 		{"long flag", func(n *Note, p *OnchainPost) {
 			n.Flags = []Flag{{Severity: Info, Message: strings.Repeat("f", MaxNoteFlagLen)}}
 		}, "flag"},
-		{"body too big", func(n *Note, p *OnchainPost) {
+		{"v0 body too big", func(n *Note, p *OnchainPost) {
+			p.Realm = NotesPkgPathV0
 			n.Pages = []PageChange{{Key: "gno.land/r/x:", Unified: strings.Repeat("a line\n", MaxNoteBody/3)}}
 		}, "markdown"},
+		{"v1 missing before/after", func(n *Note, p *OnchainPost) {
+			n.Pages = []PageChange{{Key: "gno.land/r/x:", Unified: "- a\n+ b\n"}}
+		}, "before/after"},
+		{"v1 too many pages", func(n *Note, p *OnchainPost) {
+			n.Pages = nil
+			for i := 0; i <= MaxNotePages; i++ {
+				n.Pages = append(n.Pages, PageChange{Key: fmt.Sprintf("p/%d", i), Before: "a", After: "b"})
+			}
+		}, "pages"},
+		{"v1 duplicate page key", func(n *Note, p *OnchainPost) {
+			n.Pages = []PageChange{
+				{Key: "p:", Before: "a", After: "b"},
+				{Key: "p:", Before: "c", After: "d"},
+			}
+		}, "duplicate"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -170,7 +275,7 @@ func TestArgsMatchRealmSignature(t *testing.T) {
 			t.Fatalf("cannot parse parameter %q", part)
 		}
 	}
-	want := []string{"int64", "string", "string", "int64", "string", "string", "string", "string", "string"}
+	want := []string{"int64", "string", "string", "int64", "string", "string", "string", "string", "string", "string"}
 	if len(types) != len(want) {
 		t.Fatalf("Publish has %d args after cur, helper wants %d", len(types), len(want))
 	}
@@ -181,9 +286,9 @@ func TestArgsMatchRealmSignature(t *testing.T) {
 	}
 }
 
-// The Go constants, the realm module path and the realm's self link must move
-// together, or a deployed note would render links to a package that is not
-// this realm. Update all three when deploying under an address namespace.
+// The Go constants, the realm module path, the realm's self link and the
+// pagediff import must move together, or a deployed note would render links
+// to a package that is not this realm.
 func TestNotesRealmPathMatchesModule(t *testing.T) {
 	mod, err := os.ReadFile("../../gno/r/notes/gnomod.toml")
 	if err != nil {
@@ -200,6 +305,9 @@ func TestNotesRealmPathMatchesModule(t *testing.T) {
 	if !strings.Contains(string(render), self) {
 		t.Fatalf("render.gno must contain %s", self)
 	}
+	if !strings.Contains(string(render), `"`+PagediffPkgPath+`"`) {
+		t.Fatalf("render.gno must import %q", PagediffPkgPath)
+	}
 }
 
 func TestRealmLimitsMatchHelper(t *testing.T) {
@@ -208,12 +316,17 @@ func TestRealmLimitsMatchHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	limits := map[string]int{
-		"MaxTitle":    MaxNoteTitle,
-		"MaxNetwork":  MaxNoteNetwork,
-		"MaxBody":     MaxNoteBody,
-		"MaxFlags":    MaxNoteFlags,
-		"MaxFlagLen":  MaxNoteFlagLen,
-		"MaxVersions": MaxNoteVersions,
+		"MaxTitle":      MaxNoteTitle,
+		"MaxNetwork":    MaxNoteNetwork,
+		"MaxBody":       MaxNoteBody,
+		"MaxFlags":      MaxNoteFlags,
+		"MaxFlagLen":    MaxNoteFlagLen,
+		"MaxVersions":   MaxNoteVersions,
+		"MaxPages":      MaxNotePages,
+		"MaxPageKey":    MaxNotePageKey,
+		"MaxPageText":   MaxNotePageText,
+		"MaxPageLines":  MaxNotePageLines,
+		"MaxPagesBytes": MaxNotePagesBytes,
 	}
 	for name, want := range limits {
 		re := regexp.MustCompile(`\b` + name + `\s*=\s*(\d+)`)

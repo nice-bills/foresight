@@ -4,14 +4,16 @@
 // executed now: whether it succeeds, the red flags, the money that moves and
 // the realm pages that change. Foresight computes it off chain, on a copy of
 // mainnet; this realm stores what was claimed, by whom and against which
-// state, so anyone can re-run the same preview and compare digests.
+// state, along with the before/after Render text of each changed page, so the
+// realm computes page diffs on chain with pagediff and anyone can re-run the
+// same preview and compare digests.
 //
 // One publisher may publish the same proposal many times (a re-run after new
 // blocks, a fixed fork). Each publish is a new version of that publisher's
 // note; nothing is overwritten. A note series is the pair (proposal,
-// publisher); /note/<series>/<version> addresses one version forever and
-// /proposal/<id> shows the latest version of every publisher plus their
-// history.
+// publisher); /note/<series>/<version> addresses one version forever,
+// /proposal/<id> shows the latest version of every publisher plus the on-chain
+// page diffs, and /compare/<id> diffs disagreeing publishers' notes on chain.
 //
 // Only the admin and the poster allowlist may publish. The admin is an
 // ownable address (transferable); posters are added and removed one at a
@@ -31,18 +33,21 @@ import (
 const (
 	// InitialAdmin is the realm's first admin. A realm cannot learn who
 	// deployed it, so this address lives in the source: replace it with the
-	// deployer's g1 address (or a multisig) before addpkg. As shipped it is a
-	// derived, keyless placeholder, so a forgotten edit cannot hand admin to
-	// a real account.
+	// deployer's g1 address (or a multisig) before addpkg.
 	InitialAdmin = address("g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh")
 
-	MaxTitle    = 160
-	MaxNetwork  = 64
-	MaxBody     = 16000
-	MaxFlags    = 20
-	MaxFlagLen  = 300
-	DigestLen   = 64 // hex sha256 of the canonical report subset / of the fork state
-	MaxVersions = 50 // versions per (proposal, publisher); history is kept
+	MaxTitle      = 160
+	MaxNetwork    = 64
+	MaxBody       = 16000
+	MaxFlags      = 20
+	MaxFlagLen    = 300
+	DigestLen     = 64    // hex sha256 of the canonical report subset / of the fork state
+	MaxVersions   = 50    // versions per (proposal, publisher); history is kept
+	MaxPages      = 12    // changed realm pages stored per note
+	MaxPageKey    = 200   // max bytes for one page key
+	MaxPageText   = 8000  // max bytes for before or after Render text of one page
+	MaxPageLines  = 400   // max lines for before or after Render text of one page (fits inside pagediff.MaxCells)
+	MaxPagesBytes = 32000 // max total bytes of the encoded pages payload per note
 )
 
 // Verdict is what the preview predicts.
@@ -52,6 +57,15 @@ const (
 	Succeeds Verdict = "succeeds"
 	Fails    Verdict = "fails"
 )
+
+// Page holds the before and after Render text (or a compacted hunk window
+// within storage limits) of one changed realm page. The realm computes the
+// Markdown diff on chain with pagediff when rendering.
+type Page struct {
+	Key    string // e.g. "gno.land/r/sys/validators/v0:" or "chain:validators"
+	Before string // rendered page before the proposal (empty if appeared)
+	After  string // rendered page after the proposal (empty if disappeared)
+}
 
 // Note is one version of one publisher's preview of one proposal.
 type Note struct {
@@ -66,8 +80,9 @@ type Note struct {
 	PostedAt   int64    // height on this chain, when the note was posted
 	Verdict    Verdict  // succeeds or fails
 	Flags      []string // "high: Changes the validator set"
-	Body       string   // markdown fiscal note, including page diffs
+	Body       string   // markdown fiscal note summary (verdict, flags, balances)
 	Digest     string   // sha256 of the canonical report subset (outcome, flags, page diffs, balance deltas; not title or heights)
+	Pages      []Page   // before/after Render text of each changed page, diffed on chain
 }
 
 // Series is one publisher's history of notes on one proposal.
@@ -155,7 +170,14 @@ func assertPoster(caller address) {
 // Publish stores one version of a preview and returns its series id and
 // version. Publishing the same proposal again as the same publisher appends
 // a version; it never overwrites an earlier one.
-func Publish(cur realm, proposal int64, title, network string, simHeight int64, forkDigest, verdict, flags, body, digest string) (int, int) {
+//
+// pages encodes zero or more before/after realm Render snapshots as
+// length-prefixed records:
+//
+//	<key>\n<beforeLen> <afterLen>\n<beforeBytes><afterBytes>
+//
+// Empty pages means the proposal changed no rendered realm pages.
+func Publish(cur realm, proposal int64, title, network string, simHeight int64, forkDigest, verdict, flags, body, digest, pages string) (int, int) {
 	caller := cur.Previous().Address()
 	assertPoster(caller)
 
@@ -183,6 +205,7 @@ func Publish(cur realm, proposal int64, title, network string, simHeight int64, 
 		panic("notes: verdict must be succeeds or fails")
 	}
 	fl := parseFlags(flags)
+	pg := parsePages(pages)
 
 	key := strconv.FormatInt(proposal, 10) + ":" + caller.String()
 	s, ok := seriesAt(key)
@@ -204,7 +227,7 @@ func Publish(cur realm, proposal int64, title, network string, simHeight int64, 
 		ID: s.ID, Version: len(s.Versions) + 1, Proposal: proposal,
 		Title: title, Publisher: caller, Network: network, SimHeight: simHeight,
 		ForkDigest: forkDigest, PostedAt: runtime.ChainHeight(),
-		Verdict: v, Flags: fl, Body: body, Digest: digest,
+		Verdict: v, Flags: fl, Body: body, Digest: digest, Pages: pg,
 	}
 	s.Versions = append(s.Versions, n)
 	recent = append(recent, activityRef{ID: n.ID, Version: n.Version})
@@ -216,6 +239,7 @@ func Publish(cur realm, proposal int64, title, network string, simHeight int64, 
 		"verdict", string(v),
 		"forkDigest", forkDigest,
 		"digest", digest,
+		"pages", strconv.Itoa(len(pg)),
 	)
 	return n.ID, n.Version
 }
@@ -301,6 +325,7 @@ func ProposalCount() int {
 func copyNote(n *Note) Note {
 	c := *n
 	c.Flags = append([]string(nil), n.Flags...)
+	c.Pages = append([]Page(nil), n.Pages...)
 	return c
 }
 
@@ -320,6 +345,80 @@ func parseFlags(flags string) []string {
 		panic("notes: over " + strconv.Itoa(MaxFlags) + " flags")
 	}
 	return out
+}
+
+// parsePages decodes length-prefixed before/after page snapshots and enforces
+// all realm size and line caps so on-chain Render diffs stay strictly bounded.
+func parsePages(raw string) []Page {
+	if raw == "" {
+		return nil
+	}
+	if len(raw) > MaxPagesBytes {
+		panic("notes: pages over " + strconv.Itoa(MaxPagesBytes) + " bytes")
+	}
+	var out []Page
+	seen := map[string]bool{}
+	rest := raw
+	for len(rest) > 0 {
+		if len(out) >= MaxPages {
+			panic("notes: over " + strconv.Itoa(MaxPages) + " pages")
+		}
+		nl := strings.IndexByte(rest, '\n')
+		if nl < 0 {
+			panic("notes: malformed pages header")
+		}
+		key := strings.TrimSpace(rest[:nl])
+		rest = rest[nl+1:]
+		if key == "" || len(key) > MaxPageKey || strings.ContainsAny(key, "\r") {
+			panic("notes: page key must be 1-" + strconv.Itoa(MaxPageKey) + " chars on one line")
+		}
+		if seen[key] {
+			panic("notes: duplicate page key")
+		}
+		seen[key] = true
+
+		nl = strings.IndexByte(rest, '\n')
+		if nl < 0 {
+			panic("notes: malformed page lengths")
+		}
+		lenLine := rest[:nl]
+		rest = rest[nl+1:]
+		bStr, aStr, ok := strings.Cut(lenLine, " ")
+		if !ok {
+			panic("notes: malformed page lengths")
+		}
+		bLen, err1 := strconv.Atoi(bStr)
+		aLen, err2 := strconv.Atoi(aStr)
+		if err1 != nil || err2 != nil || bLen < 0 || aLen < 0 {
+			panic("notes: invalid page lengths")
+		}
+		if bLen > MaxPageText || aLen > MaxPageText {
+			panic("notes: page text over " + strconv.Itoa(MaxPageText) + " bytes")
+		}
+		if bLen+aLen > len(rest) {
+			panic("notes: truncated page payload")
+		}
+		before := rest[:bLen]
+		rest = rest[bLen:]
+		after := rest[:aLen]
+		rest = rest[aLen:]
+		if before == after {
+			panic("notes: page before and after are identical")
+		}
+		if countLines(before) > MaxPageLines || countLines(after) > MaxPageLines {
+			panic("notes: page over " + strconv.Itoa(MaxPageLines) + " lines")
+		}
+		out = append(out, Page{Key: key, Before: before, After: after})
+	}
+	return out
+}
+
+func countLines(s string) int {
+	if s == "" {
+		return 0
+	}
+	s = strings.TrimSuffix(s, "\n")
+	return strings.Count(s, "\n") + 1
 }
 
 func checkDigest(name, s string) {
