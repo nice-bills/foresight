@@ -1,6 +1,21 @@
 # Deployment proof
 
-Checked 2026-12-12, 21:02 to 21:07 UTC. Short version: both testnet deploys were sent and reported successful. Neither can be read yet. The testnet's package checker has not approved them, and the testnet RPC was also returning errors during these checks. The failures are recorded below as they happened.
+## Current state (checked 2026-12-14, 14:10 to 14:12 UTC)
+
+**Both testnet packages are live.**
+- The package checker (https://gpas.onyx.testnets.gno.land) lists both paths as `passed` on 2026-12-13 (pagediff 18:47:18Z, notes 18:47:25Z).
+- `gnokey query vm/qfile` returns the files for both paths.
+- The realm page answers HTTP 200: https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0
+- Two notes were posted with `foresight publish`:
+  - proposal 31, height 1856272, tx `AZ1SU1JX2tlK6xznWQ6C1G5r1Chhq6T6b1O9H0dMH7A=`
+  - proposal 21, height 1856273, tx `dGEQDfsJpNF7rtWPAr+tB+3XU7MgsUHK4nVAETsFAPM=`
+- Screenshots: [testnet-notes-home.png](../docs/screenshots/testnet-notes-home.png), [testnet-note-31.png](../docs/screenshots/testnet-note-31.png).
+
+The sections below are the earlier record from 2026-12-12, kept as it happened.
+
+## Earlier record (2026-12-12)
+
+Checked 2026-12-12, 21:02 to 21:07 UTC. Short version: both testnet deploys were sent and reported successful. Neither could be read then. The testnet's package checker had not approved them, and the testnet RPC was also returning errors during these checks.
 
 ## Testnet: onyx-1 (chain id `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`)
 
@@ -52,7 +67,7 @@ The two lines the hackathon wants at the top of Details (fill in after the deplo
 - `notes` realm: stores fiscal notes as immutable versions and renders pages. Only an admin and an allowlist can publish. It does not re-run a preview; it stores what was claimed. See `docs/onchain.md`.
 - `pagediff` package: a bounded line diff of two rendered pages that prints a fence-safe Markdown block.
 - Both pass `gno test` locally (v1.8.0 toolchain). The notes realm does not import `pagediff` yet; the note's page diffs are made off chain in `internal/report/diff.go`.
-- No notes have been posted to the realm on any network. Even when approved it will render empty until someone posts. See the gap list in [pitch-check.md](pitch-check.md).
+- Two notes are posted on the testnet realm (2026-12-14). None on mainnet yet.
 
 ## Later submissions (2026-12-12)
 While waiting for approval, the publish helper re-submitted both packages from the same key: `pagediff` at height 1813780, and `notes` at heights 1813784, 1814120 and 1815076. All are parked under the inert policy. The full list with tx hashes is in [docs/deployments.md](../docs/deployments.md). The latest `notes` submission (1815076) is the one an approver would enable.

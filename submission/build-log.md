@@ -56,3 +56,4 @@ Everything below comes from the git history and the docs in this repo.
 - Mainnet deploy: not started as of 2026-12-12.
 - No notes posted to the realm on any network.
 - No outside users, feedback or sign-ups. See [traction.md](traction.md).
+- 2026-12-14: both testnet packages passed the checker (2026-12-13); posted two real notes on testnet (heights 1856272, 1856273); real gnoweb screenshots added.

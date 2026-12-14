@@ -23,10 +23,10 @@ is stored parked, and only a `PkgApprovers` address may run
 
 | Package | `addpkg` height | Tx hash (hex) | State |
 |---|---|---|---|
-| `pagediff/v0` | 1813780 | `a259004860d2c99f3341fd4c351277262191f4ff9b9c9e1a0354e41de42385ea` | parked, waiting for an approver |
+| `pagediff/v0` | 1813780 | `a259004860d2c99f3341fd4c351277262191f4ff9b9c9e1a0354e41de42385ea` | **live**: passed the checker 2026-12-13 18:47:18Z |
 | `notes/v0` (first) | 1813784 | `3b828db36dbb4845d9709707344346758ba826a6b178250bc06cfa9d31cc745e` | parked |
 | `notes/v0` (resubmit 1) | 1814120 | `6fc7cf99e73740114a80037f3b4382ff41610dfc1bce2ff62d2cd58f82f3e0b8` | parked |
-| `notes/v0` (resubmit 2) | 1815076 | `f181101c145e569c4e047c7be79b0c80082b69a1182275ed276229adec2b59ce` | parked, waiting for an approver |
+| `notes/v0` (resubmit 2) | 1815076 | `f181101c145e569c4e047c7be79b0c80082b69a1182275ed276229adec2b59ce` | **live**: passed the checker 2026-12-13 18:47:25Z |
 
 The parked status is the chain's own answer
 (`vm/qpkgmeta_json`), for example:
@@ -37,7 +37,19 @@ The parked status is the chain's own answer
  "height":1814120,"reason":"waiting for a package approver to enable it","pending":true}
 ```
 
-### Why nothing is published yet (2026-12-12)
+### Live since 2026-12-13
+
+The checker came back and passed both packages on 2026-12-13. Two notes were
+then posted with `foresight publish` on 2026-12-14:
+
+| Proposal | Height | Tx hash (base64) | Note |
+|---|---|---|---|
+| 31 | 1856272 | `AZ1SU1JX2tlK6xznWQ6C1G5r1Chhq6T6b1O9H0dMH7A=` | id 1, v1 |
+| 21 | 1856273 | `dGEQDfsJpNF7rtWPAr+tB+3XU7MgsUHK4nVAETsFAPM=` | id 2, v1 |
+
+Live page: https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0
+
+### Why nothing was published at first (2026-12-12)
 
 The Onyx package-approver oracle is offline:
 

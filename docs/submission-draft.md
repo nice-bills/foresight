@@ -13,4 +13,4 @@ Status: the form needs a demo video link before "Create" works. Nothing has been
   - Mainnet deployment link: https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0
   - Mainnet realm or package path: gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0
 
-Note: the testnet realm still waits for onyx approvers to enable it (inert policy), so the testnet link shows "not found" until then.
+The testnet realm passed the package check on 2026-12-13 and shows two real notes.

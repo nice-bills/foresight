@@ -94,7 +94,7 @@ On gno.land, GovDAO (the group that votes on the network's rules) decides by pro
 ## Hackathon requirements
 
 - Genuine Gno component: the `notes` realm and the `pagediff` package (source: `gno/r/notes`, `gno/p/pagediff`).
-- Testnet (onyx-1): `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` (height 1813708) and `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0` (height 1813710). Both are deployed and waiting for the testnet's package approval, so the page may show "not found" until it passes.
+- Testnet (onyx-1): `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` (height 1813780) and `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0` (height 1815076). Both passed the testnet package check on 2026-12-13 and are live; two notes were posted on 2026-12-14.
 - Mainnet: TODO (same key, same paths).
 - Public repo: https://github.com/nice-bills/foresight
 - README, demo video (unlisted YouTube): TODO link.
@@ -111,7 +111,7 @@ Length: 4216 characters. (This block starts with the two mainnet lines, as the r
 ```
 https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0
 ```
-Length: 92 characters. State on 2026-12-12: HTTP 404 (waiting for approval). **Re-check before submitting**; the rules say it must work when submitted.
+Length: 92 characters. State on 2026-12-14: live, showing two notes. **Re-check before submitting**; the rules say it must work when submitted.
 
 **Realm path**
 ```

@@ -46,7 +46,7 @@ Where it is weak: guessing failures. 61.18% precision, against 56.00% for always
 
 **6/6**
 ```
-Not done yet: no web UI, no outside users, and the notes realm on gno.land testnet is waiting for the testnet's package approval. Code and the 87 s film: https://github.com/nice-bills/foresight  TODO: YouTube link
+Not done yet: no web UI, no outside users, and mainnet is not live yet (the notes realm is live on the gno.land testnet with two notes). Code and the 87 s film: https://github.com/nice-bills/foresight  TODO: YouTube link
 ```
 [deployment-proof.md, traction.md] Update this post if mainnet or testnet status changes before you post: say only what is true that day.
 

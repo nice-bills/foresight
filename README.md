@@ -76,22 +76,23 @@ The fork is a close copy, not an exact one. See the limits below.
 
 *The note printed by `foresight preview` for the proposal above. This is the recorded output saved in [docs/live/2026-12-08/proposal-moul-power-1.md](docs/live/2026-12-08/proposal-moul-power-1.md), set in a terminal-style page. It is not a fresh run.*
 
-![The notes realm home page in gnoweb](docs/screenshots/notes-realm-home.png)
+![The live notes realm on the Gno testnet](docs/screenshots/testnet-notes-home.png)
 
-*The notes realm's home page after one note was posted. This is a local `gnodev` chain, not a public network. The realm source is the repo's, with two changes in a scratch copy: the admin address is set to the dev key, and the test files are left out. The note text is the recorded note above. The fork digest on it is the sha256 of the fork's genesis file.*
+*The notes realm live on the Gno testnet (`onyx-1`), with two real notes posted by `foresight publish` on 2026-12-14. [Open the live page](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0).*
 
-[Full note page](docs/screenshots/notes-realm-note.png)
+![One proposal's note page on the testnet](docs/screenshots/testnet-note-31.png)
+
+*The page for proposal #31: each publisher's latest note, its fork digest and report digest. [Open it live](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0:proposal/31).*
 
 ## Deployed
 
 | Piece | Path on chain | Network | Source in this repo | Status |
 |---|---|---|---|---|
-| Notes realm | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0` | Gno testnet `onyx-1` | [gno/r/notes](gno/r/notes) | **Waiting for the testnet's package approval.** Not yet live. |
+| Notes realm | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0` | Gno testnet `onyx-1` | [gno/r/notes](gno/r/notes) | **Live.** Passed the testnet package check on 2026-12-13. Two notes posted 2026-12-14 (heights 1856272, 1856273). [Open](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0) |
 | Notes realm | _mainnet link to be added after the mainnet deploy_ | gno.land mainnet | [gno/r/notes](gno/r/notes) | Not deployed |
-| `pagediff` package | `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` | Gno testnet `onyx-1` | [gno/p/pagediff](gno/p/pagediff) | Deployed (heights in [docs/deployments.md](docs/deployments.md)); **waiting for the testnet's package approval.** Tested with `gno test`. The notes realm does not import it yet; the note's page diffs are made off chain by `internal/report/diff.go`. |
+| `pagediff` package | `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` | Gno testnet `onyx-1` | [gno/p/pagediff](gno/p/pagediff) | **Live.** Passed the testnet package check on 2026-12-13 (heights in [docs/deployments.md](docs/deployments.md)). Tested with `gno test`. The notes realm does not import it yet; the note's page diffs are made off chain by `internal/report/diff.go`. |
 
-When approved, the testnet page will be at
-[onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0).
+Live testnet page: [onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0).
 
 **What the notes realm does.** It stores fiscal notes. Only the admin and an allowlist of posters can publish. Each publish is a new immutable version, and nothing is overwritten (up to 50 versions per proposal and publisher). Each note holds the proposal id, the simulated network and height, the fork digest, the verdict, the red flags, the Markdown body and the report digest. It renders pages such as `proposal/<id>` (the latest note from each publisher, and whether their digests agree) and `note/<id>/<version>`. The realm does not re-run a preview, so it stores what was claimed. Trust comes from re-running Foresight and comparing digests. Details: [docs/onchain.md](docs/onchain.md).
 

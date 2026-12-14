@@ -17,7 +17,7 @@ Draft for the DoraHacks form. Not submitted. Reads without the video.
 
 In the demo run, "Set validator moul to voting power 1" succeeds, raises 2 HIGH flags, and shows validator power 60 → 1 on the local copy, with 0 balances changed.
 
-**Gno parts.** A realm (`gno/r/notes`) that stores notes as immutable versions and renders them in gnoweb, so anyone can read a note and re-run Foresight to check its digest. A package (`gno/p/pagediff`), a bounded line diff for rendered pages. Both are written in Gno with tests. Both are deployed to the onyx-1 testnet and wait for the testnet's package approval. Mainnet deploy: not done yet.
+**Gno parts.** A realm (`gno/r/notes`) that stores notes as immutable versions and renders them in gnoweb, so anyone can read a note and re-run Foresight to check its digest. A package (`gno/p/pagediff`), a bounded line diff for rendered pages. Both are written in Gno with tests. Both are live on the onyx-1 testnet: they passed the package check on 2026-12-13, and two real notes are posted there. Mainnet deploy: not done yet.
 
 **How well it works (measured, with the misses).**
 - All 351,124 mainnet transactions replayed at their own heights: 95.14% same outcome as mainnet, 92.88% gas within 1%, exact gas 0%. Most of that is plain bank sends (99.82%); on smart-contract calls it is 87.02%.
