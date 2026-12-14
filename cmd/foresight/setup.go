@@ -111,7 +111,21 @@ func cmdMCPInstall(args []string) error {
 		}
 	}
 	if *client == "claude" {
-		fmt.Printf("Claude Code command:\nclaude mcp add foresight -- %s mcp -root %s\n", exe, r)
+		args := []string{"mcp", "add", "--scope", "user", "foresight", "--", exe, "mcp", "-root", r}
+		fmt.Printf("Claude Code command:\nclaude %s\n", strings.Join(args, " "))
+		if *dry {
+			return nil
+		}
+		if _, err := exec.LookPath("claude"); err != nil {
+			fmt.Println("The claude command is not on PATH. Run the command above once Claude Code is installed.")
+			return nil
+		}
+		cmd := exec.Command("claude", args...)
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("claude mcp add failed: %w (if foresight is already added, run: claude mcp remove foresight --scope user)", err)
+		}
+		fmt.Println("Added. Restart Claude Code, then ask: \"Should I vote yes on the latest GovDAO proposal?\"")
 		return nil
 	}
 	path, old, updated, err := mcpConfig(*client, userHome, exe, r)
