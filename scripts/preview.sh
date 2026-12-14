@@ -60,7 +60,7 @@ for a in "$A1" "$A2" "$A3" "${ADDRS[@]}"; do SNAP+=(-addr "$a"); done
 systemctl --user stop $UNIT 2>/dev/null || true
 rm -rf .cache/fork/run; cp -a --reflink=always $F/base .cache/fork/run
 lap reset
-systemd-run --user --unit=$UNIT --collect --setenv=GOMAXPROCS=3 --setenv=GNOROOT="$GNOROOT" \
+systemd-run --user --unit=$UNIT --collect --setenv=GOMAXPROCS=3 --setenv=GNOROOT="$ROOT/.cache/gno" \
   -p StandardOutput=append:"$ROOT/$OUT/node.log" -p StandardError=append:"$ROOT/$OUT/node.log" \
   "$ROOT/bin/fsnode" start -data-dir "$ROOT/.cache/fork/run" -genesis "$ROOT/$F/genesis_full.json" \
   -skip-genesis-sig-verification -skip-failing-genesis-txs -log-level warn -log-format console >/dev/null

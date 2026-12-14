@@ -42,7 +42,7 @@ func textResult(md string) *mcp.CallToolResult {
 func (s *Server) status(_ context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, any, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Foresight status\n\nRoot: `%s`\n\n", s.root)
-	checks := []struct{ path, repair string }{{".cache/fork/base", "bash scripts/fork.sh"}, {".cache/fork/genesis_full.json", "bash scripts/fork.sh"}, {".cache/gno/gno.land", "follow docs/rebuild-cache.md section 1"}, {"bin/gnokey", "bash scripts/build-gno.sh"}, {"bin/fsnode", "bash scripts/build-gno.sh"}, {"data/local/keys", "create local stand-in keys as described in docs/rebuild-cache.md"}}
+	checks := []struct{ path, repair string }{{".cache/fork/base", "bash scripts/fork.sh"}, {".cache/fork/genesis_full.json", "bash scripts/fork.sh"}, {".cache/gno/gno.land", "follow docs/rebuild-cache.md section 1"}, {"bin/gnokey", "bash scripts/build-gno.sh"}, {"bin/fsnode", "bash scripts/build-gno.sh"}, {"data/local/keys", "foresight setup"}}
 	for _, c := range checks {
 		p := filepath.Join(s.root, c.path)
 		_, err := os.Stat(p)

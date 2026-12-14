@@ -30,7 +30,6 @@ cd "$ROOT"
 F=.cache/fork
 UNIT=foresight-fork
 BASE="$F/base"; GENESIS="$F/genesis_full.json"; KEEP_ALL=0; EXTRA_BAL=()
-mkdir -p "$F"; rm -f bin/fsnode; cp bin/gnoland bin/fsnode
 
 REFRESH=0; FULL=0
 while [ $# -gt 0 ]; do case "$1" in
@@ -47,6 +46,39 @@ SLIM=(--slim); TOPUP=(-topup "$F/replay.jsonl.topup"); GOGC_V=100
 if [ "$FULL" == 1 ]; then SLIM=(); TOPUP=(); GOGC_V=50; KEEP_ALL=0; fi
 if [ "$KEEP_ALL" == 1 ]; then GOGC_V=50; fi
 if [ -d "$BASE" ] && [ "$REFRESH" == 0 ]; then echo "base exists: $BASE (use --refresh to rebuild)"; exit 0; fi
+
+# --- validate ignored inputs early -------------------------------------------------------------
+# A fresh clone has none of these (they live under gitignored data/ and .cache/).
+# Fail before touching the port, the base, or bin/fsnode, with a plain message.
+missing_input() {
+  echo "fork input missing: $1" >&2
+  echo "  run 'foresight setup' (or 'bash scripts/prepare-inputs.sh') to fetch or create it" >&2
+  exit 1
+}
+need_file() { [ -s "$1" ] || missing_input "$1"; }
+need_dir() { [ -d "$1" ] || missing_input "$1"; }
+need_dir .cache/gno/gno.land
+need_file bin/gnoland
+need_file bin/gnokey
+need_file bin/gentrim
+need_dir data/tx-exports/mainnet.gno.land
+compgen -G 'data/tx-exports/mainnet.gno.land/backup_*.jsonl' >/dev/null || \
+  missing_input "mainnet tx export files under data/tx-exports/mainnet.gno.land"
+need_file .cache/dl/genesis.json.gz
+need_file data/heights.jsonl
+need_file data/corpus/govdao.jsonl
+need_file .cache/work/addrs_all.txt
+need_file data/local/node/config/config.toml
+need_file data/local/node/secrets/priv_validator_key.json
+need_file data/local/node/secrets/priv_validator_state.json
+need_file data/local/node/secrets/node_key.json
+need_dir data/local/keys
+for key in fs1 fs2 fs3; do
+  "$ROOT/bin/gnokey" list -home data/local/keys 2>/dev/null \
+    | awk -v n=" $key " 'index($0,n){found=1} END{exit !found}' || \
+    missing_input "local test key '$key' in data/local/keys"
+done
+mkdir -p "$F"; rm -f bin/fsnode; cp bin/gnoland bin/fsnode
 
 # --- one cold node at a time -------------------------------------------------------------------
 # The build node shares port 26657 (and the unit/port with preview, watch and
@@ -75,9 +107,12 @@ rss() { ps -o rss= -p "$(pgrep -x fsnode | head -1)" 2>/dev/null | awk '{printf 
 
 # --- 0. test keys (addresses of fs1..fs3 in data/local/keys) -----------------------------------
 KEYHOME="$ROOT/data/local/keys"
-K1=$(gnokey list -home "$KEYHOME" | awk '/ fs1 /{print $6}')
-K2=$(gnokey list -home "$KEYHOME" | awk '/ fs2 /{print $6}')
-K3=$(gnokey list -home "$KEYHOME" | awk '/ fs3 /{print $6}')
+K1=$("$ROOT/bin/gnokey" list -home "$KEYHOME" | awk '/ fs1 /{print $6}')
+K2=$("$ROOT/bin/gnokey" list -home "$KEYHOME" | awk '/ fs2 /{print $6}')
+K3=$("$ROOT/bin/gnokey" list -home "$KEYHOME" | awk '/ fs3 /{print $6}')
+if [ -z "$K1" ] || [ -z "$K2" ] || [ -z "$K3" ]; then
+  missing_input "could not read fs1..fs3 addresses from data/local/keys"
+fi
 echo "keys: $K1 $K2 $K3"
 
 # --- 1. heights + results from the public indexer (resumable) ----------------------------------
@@ -86,10 +121,19 @@ if [ "$REFRESH" == 1 ] || [ ! -s data/heights.jsonl ]; then python3 -I scripts/f
 # --- 2. replay txs ---------------------------------------------------------------------------
 python3 -I scripts/make_replay.py "${SLIM[@]}" "$F/replay.jsonl" 2> "$F/make_replay.log"; cat "$F/make_replay.log"
 LAST_H=$(sed -n 's/.*last height \([0-9]*\).*/\1/p' "$F/make_replay.log")
-LAST_TS=$(tail -n1 "$F/replay.jsonl" | python3 -I -c 'import sys,json;print(json.loads(sys.stdin.read())["metadata"]["timestamp"])')
+if [ ! -s "$F/replay.jsonl" ] || ! [[ "$LAST_H" =~ ^[0-9]+$ ]] || [ "$LAST_H" -le 0 ]; then
+  echo "fork input error: replay produced no transactions (last height '$LAST_H'); check data/tx-exports and data/heights.jsonl" >&2
+  exit 1
+fi
+LAST_TS=$(tail -n1 "$F/replay.jsonl" | python3 -I -c 'import sys,json;print(json.loads(sys.stdin.read())["metadata"]["timestamp"])') || {
+  echo "fork input error: could not read the last replay transaction timestamp" >&2
+  exit 1
+}
+[ -n "$LAST_TS" ] || { echo "fork input error: empty last replay timestamp" >&2; exit 1; }
 
 # --- 3. GovDAO T1 -> local keys (genesis-mode proposals appended after history) -----------------
 REAL=$(bash scripts/rpcq.sh 'gno.land/r/gov/dao/memberstore/v0:members' | grep -o 'g1[a-z0-9]\{38\}' | sort -u | paste -sd,)
+[ -n "$REAL" ] || { echo "fork failed: could not read current GovDAO members from rpc.gno.land" >&2; exit 1; }
 # MsgRun is gated by the vm param run_submitters; keep mainnet's list and add our keys.
 SUBMITTERS=$(python3 -I - <<'PY'
 import json,base64,urllib.request
@@ -99,6 +143,7 @@ print(",".join(json.loads(base64.b64decode(r["result"]["response"]["ResponseBase
 PY
 )
 echo "mainnet run_submitters: $SUBMITTERS"
+[ -n "$SUBMITTERS" ] || { echo "fork failed: could not read run_submitters from rpc.gno.land" >&2; exit 1; }
 NEXT_ID=$(python3 -I -c 'import json;print(sum(1 for l in open("data/corpus/govdao.jsonl") if "create" in json.loads(l)["actions"]))')
 python3 -I scripts/gen_member_swap.py --keys "$K1,$K2,$K3" --real "$REAL" \
   --proposer g1aeddlftlfk27ret5rf750d7w5dume3kcsm8r8m --next-id "$NEXT_ID" \
@@ -112,9 +157,21 @@ if [ ${#EXTRA_BAL[@]} -gt 0 ]; then
   cat "$F/extra_bal.txt" "${EXTRA_BAL[@]}" > "$F/extra_bal_merged.txt"
   EB="$F/extra_bal_merged.txt"
 fi
-[ -f "$F/validators.json" ] || cat > "$F/validators.json" <<'JSON'
-[{"address":"g1x6gcfcrp4anz3hvjuemk5da0rqa99g0d8y3n83","pub_key":{"@type":"/tm.PubKeyEd25519","value":"Z2ONbQIUqFyTLgNLoY4KLi+UuVgaBD31YeJw/Rg53SE="},"power":"1000000","name":"foresight-local"}]
-JSON
+# The genesis validator must be the local node's own key, or the freshly
+# generated node cannot sign blocks.
+python3 -I - "$ROOT/data/local/node/secrets/priv_validator_key.json" > "$F/validators.json.tmp" <<'PY'
+import json, sys
+with open(sys.argv[1]) as fh:
+    key = json.load(fh)
+json.dump([{
+    "address": key["address"],
+    "pub_key": key["pub_key"],
+    "power": "1000000",
+    "name": "foresight-local",
+}], sys.stdout)
+sys.stdout.write("\n")
+PY
+mv "$F/validators.json.tmp" "$F/validators.json"
 GT=$(date -u -d "@$((LAST_TS + 3600))" +%Y-%m-%dT%H:%M:%SZ)
 ADDRS=(-addrs .cache/work/addrs_all.txt)
 [ "$KEEP_ALL" == 1 ] && ADDRS=(-keep-all-balances)
@@ -144,7 +201,7 @@ node_is_ours() { [ "$(status_field '.result.node_info.moniker')" = "$MONIKER" ];
 node_height() { status_field '.result.sync_info.latest_block_height'; }
 systemctl --user stop "$UNIT" 2>/dev/null || true
 systemd-run --user --unit="$UNIT" --collect \
-  --setenv=GOMAXPROCS="$NPROC" --setenv=GOGC="$GOGC_V" --setenv=GOMEMLIMIT="$GOMEMLIMIT_V" --setenv=GNOROOT="$GNOROOT" \
+  --setenv=GOMAXPROCS="$NPROC" --setenv=GOGC="$GOGC_V" --setenv=GOMEMLIMIT="$GOMEMLIMIT_V" --setenv=GNOROOT="$ROOT/.cache/gno" \
   -p Nice=5 -p MemoryHigh="$MEM_HIGH" -p MemoryMax="$MEM_MAX" -p MemorySwapMax="$SWAP_MAX" \
   -p StandardOutput=append:"$ROOT/$BLOG" -p StandardError=append:"$ROOT/$BLOG" \
   "$ROOT/bin/fsnode" start -data-dir "$D" -genesis "$ROOT/$GENESIS" \

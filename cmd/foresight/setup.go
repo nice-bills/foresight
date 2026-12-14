@@ -27,6 +27,11 @@ func cmdSetup(args []string) error {
 		return fmt.Errorf("Go toolchain is not working: %w", err)
 	}
 	gnoroot := filepath.Join(r, ".cache/gno")
+	// Use this checkout's Gno source tree for every child command, even when
+	// the caller already exported GNOROOT for a different clone.
+	if err := os.Setenv("GNOROOT", gnoroot); err != nil {
+		return err
+	}
 	if _, err := os.Stat(filepath.Join(gnoroot, "gno.land/cmd/gnokey")); err != nil {
 		if err := os.MkdirAll(filepath.Dir(gnoroot), 0755); err != nil {
 			return err
@@ -46,26 +51,42 @@ func cmdSetup(args []string) error {
 			return fmt.Errorf("apply Foresight Gno patch: %w", e)
 		}
 	}
-	for _, p := range []string{"bin/gnokey", "bin/fsnode"} {
+	needBuild := false
+	for _, p := range []string{"bin/gnoland", "bin/gnokey", "bin/gentrim"} {
 		if _, err := os.Stat(filepath.Join(r, p)); err != nil {
-			cmd := exec.Command("bash", "scripts/build-gno.sh")
-			cmd.Dir = r
-			cmd.Stdout = os.Stdout
-			cmd.Stderr = os.Stderr
-			if e := cmd.Run(); e != nil {
-				return fmt.Errorf("build Gno binaries: %w", e)
-			}
-			if _, e := os.Stat(filepath.Join(r, "bin/fsnode")); os.IsNotExist(e) {
-				b, e := os.ReadFile(filepath.Join(r, "bin/gnoland"))
-				if e != nil {
-					return fmt.Errorf("read bin/gnoland: %w", e)
-				}
-				if e := os.WriteFile(filepath.Join(r, "bin/fsnode"), b, 0755); e != nil {
-					return fmt.Errorf("copy bin/fsnode: %w", e)
-				}
-			}
+			needBuild = true
 			break
 		}
+	}
+	if needBuild {
+		cmd := exec.Command("bash", "scripts/build-gno.sh")
+		cmd.Dir = r
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		if e := cmd.Run(); e != nil {
+			return fmt.Errorf("build Gno binaries: %w", e)
+		}
+	}
+	for _, p := range []string{"bin/gnoland", "bin/gnokey", "bin/gentrim"} {
+		if _, err := os.Stat(filepath.Join(r, p)); err != nil {
+			return fmt.Errorf("build Gno binaries: %s is still missing", p)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(r, "bin/fsnode")); os.IsNotExist(err) {
+		b, err := os.ReadFile(filepath.Join(r, "bin/gnoland"))
+		if err != nil {
+			return fmt.Errorf("read bin/gnoland: %w", err)
+		}
+		if err := os.WriteFile(filepath.Join(r, "bin/fsnode"), b, 0755); err != nil {
+			return fmt.Errorf("copy bin/fsnode: %w", err)
+		}
+	}
+	prep := exec.Command("bash", "scripts/prepare-inputs.sh")
+	prep.Dir = r
+	prep.Stdout = os.Stdout
+	prep.Stderr = os.Stderr
+	if err := prep.Run(); err != nil {
+		return fmt.Errorf("prepare local fork inputs: %w", err)
 	}
 	if _, err := os.Stat(filepath.Join(r, ".cache/fork/base")); err != nil {
 		cmd := exec.Command("bash", "scripts/fork.sh")
