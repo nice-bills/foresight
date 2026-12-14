@@ -23,7 +23,7 @@ func registerAgentTools(srv *mcp.Server, s *Server) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "status", Title: "Check Foresight setup", Description: "Check fork cache files and required Gno toolchain. Read-only; includes exact repair commands."}, s.status)
 	mcp.AddTool(srv, &mcp.Tool{Name: "explain_flags", Title: "Explain Foresight red flags", Description: "Explain every built-in red flag rule in plain language."}, s.explainFlags)
 	mcp.AddTool(srv, &mcp.Tool{Name: "latest_notes", Title: "Preview recent proposals", Description: "Find recent GovDAO proposals and preview each on the local fork. Slow; takes the shared heavy-run lock for each preview."}, s.latestNotes)
-	mcp.AddTool(srv, &mcp.Tool{Name: "watch_once", Title: "Check GovDAO once", Description: "One read-only pass over recent GovDAO proposals, previewing them locally. Does not run continuously."}, s.latestNotes)
+	mcp.AddTool(srv, &mcp.Tool{Name: "watch_once", Title: "Check GovDAO once", Description: "Find proposal ids newer than the last one seen, preview them locally, and remember progress under the checkout. Does not run continuously."}, s.watchOnce)
 	mcp.AddTool(srv, &mcp.Tool{Name: "compare_notes", Title: "Compare published notes", Description: "Read the testnet proposal page and report whether publisher report digests agree."}, s.compareNotes)
 	mcp.AddTool(srv, &mcp.Tool{Name: "predict_tx", Title: "Estimate transaction failure", Description: "Preview a transaction file on the local fork and report whether it fails there. Historical failure precision is 8.07% at mainnet's real 0.22% failure rate, so this is a weak predictor, not a safety guarantee."}, s.predictTx)
 	mcp.AddTool(srv, &mcp.Tool{Name: "publish_note", Title: "Publish a fiscal note to Onyx", Description: "Simulate publishing by default. Broadcasting requires confirm=true and is restricted to the onyx-1 testnet. Mainnet targets are refused."}, s.publishNote)
@@ -135,6 +135,67 @@ func (s *Server) latestNotes(ctx context.Context, _ *mcp.CallToolRequest, _ empt
 				b.WriteString("\n")
 			}
 		}
+	}
+	return textResult(b.String()), nil, nil
+}
+
+func (s *Server) watchOnce(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, any, error) {
+	statePath, err := s.resolve(".cache/watch/mcp-watch-state.json")
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(statePath), 0755); err != nil {
+		return nil, nil, err
+	}
+	state, err := watch.LoadState(statePath)
+	if err != nil {
+		return nil, nil, err
+	}
+	client := rpc.New(s.rpcURL)
+	if !state.Seeded {
+		ps, e := watch.List(client, 1)
+		if e != nil {
+			return nil, nil, e
+		}
+		if len(ps) == 0 {
+			return textResult("# GovDAO watch\n\nNo proposals found.\n"), nil, nil
+		}
+		max := ps[len(ps)-1].ID - 1
+		if max < 0 {
+			max = 0
+		}
+		for id := 1; id <= max; id++ {
+			state.Put(&watch.Record{ID: id, Done: true, Seeded: true})
+		}
+		state.Seeded = true
+	}
+	ps, err := watch.New(client, state.Highest())
+	if err != nil {
+		return nil, nil, err
+	}
+	var b strings.Builder
+	b.WriteString("# New GovDAO proposal previews\n\n")
+	if len(ps) == 0 {
+		b.WriteString("No new proposals since the previous pass.\n")
+		return textResult(b.String()), nil, nil
+	}
+	for _, p := range ps {
+		res, _, e := s.previewProposal(ctx, nil, previewProposalInput{ProposalID: p.ID})
+		if e != nil {
+			fmt.Fprintf(&b, "## Proposal #%d: preview failed\n\n%s\n\n", p.ID, e)
+			continue
+		}
+		fmt.Fprintf(&b, "## Proposal #%d: %s\n\n", p.ID, p.Title)
+		if len(res.Content) > 0 {
+			if t, ok := res.Content[0].(*mcp.TextContent); ok {
+				b.WriteString(t.Text)
+				b.WriteByte('\n')
+			}
+		}
+		state.Put(&watch.Record{ID: p.ID, Title: p.Title, Status: p.Status, Done: true, Seeded: true})
+	}
+	if err := state.Save(statePath); err != nil {
+		return nil, nil, err
 	}
 	return textResult(b.String()), nil, nil
 }

@@ -18,7 +18,8 @@ standard input and output; diagnostic logs go to standard error.
 | `preview_tx` | Simulates a transaction file, signed with a local stand-in key. | “Preview `testdata/txs/send.json`.” |
 | `predict_tx` | Reports whether a transaction fails on the local fork, with the historical base rate. | “Will `tx.json` fail?” |
 | `list_recent_proposals` | Lists recent mainnet proposals. | “What is GovDAO voting on?” |
-| `latest_notes` / `watch_once` | Finds recent proposals and previews each one. | “Check for new proposals and preview them.” |
+| `latest_notes` | Previews proposals on the latest GovDAO list page. | “Show me the latest proposals with previews.” |
+| `watch_once` | Finds proposal ids newer than the last pass and previews each one. | “Check for new proposals and preview them.” |
 | `read_note` | Reads one published note. | “Read note 7 from the Onyx testnet.” |
 | `compare_notes` | Reads the notes realm proposal page and compares publisher digests. | “Do publishers agree on proposal 31?” |
 | `explain_flags` | Explains every red-flag rule in plain language. | “What does `param-delegated` mean?” |
@@ -72,8 +73,8 @@ suppresses password, seed and private-key output.
 - `preview_tx` — “Preview `testdata/txs/send.json`.” → “The fork simulation says it succeeds/fails. The note lists the effects; this does not verify the original signer.”
 - `predict_tx` — “Will `testdata/txs/send.json` fail?” → “The local fork reports success/failure. At mainnet's 0.22% failure rate, historical precision is 8.07%; this is a weak signal.”
 - `list_recent_proposals` — “What is GovDAO voting on?” → “Here are the recent proposal ids, titles and statuses read from mainnet.”
-- `latest_notes` — “Check recent proposals and preview them.” → “Here are the local previews for the proposals found; each preview has the fork's caveats.”
-- `watch_once` — “Do one GovDAO watch pass.” → “This one-time pass found proposals and returned their previews. It does not keep running.”
+- `latest_notes` — “Show me previews for the latest proposals.” → “Here are the local previews for the latest list page; each has the fork's caveats.”
+- `watch_once` — “Do one GovDAO watch pass.” → “This pass found proposals newer than the last saved pass and returned previews. It does not keep running.”
 - `read_note` — “Read note 7 from Onyx.” → “Here is note 7 as stored on the testnet; it is a publisher's claim.”
 - `compare_notes` — “Compare publishers' notes for proposal 31.” → “These stored report digests match/do not match. Matching digests only mean the reports agree.”
 - `explain_flags` — “What does `param-set` mean?” → “The proposal changes a chain setting or the list of code submitters. Inspect the exact value in the note.”

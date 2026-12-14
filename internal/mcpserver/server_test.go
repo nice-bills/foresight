@@ -294,6 +294,9 @@ func TestEveryAgentToolHandler(t *testing.T) {
 	if _, _, err := s.latestNotes(ctx, nil, emptyInput{}); err == nil {
 		t.Fatal("latest_notes: expected fake RPC failure")
 	}
+	if _, _, err := s.watchOnce(ctx, nil, emptyInput{}); err == nil {
+		t.Fatal("watch_once: expected fake RPC failure")
+	}
 	if _, _, err := s.compareNotes(ctx, nil, proposalInput{ProposalID: 1, RPC: "http://127.0.0.1:1"}); err == nil {
 		t.Fatal("compare_notes: expected fake RPC failure")
 	}
