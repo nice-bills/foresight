@@ -1,9 +1,31 @@
 # Backtest results: real mainnet transactions
 
-**Status: rerun with the success control on 2026-12-08.** The numbers below are
-that run. They are worse than a failures-only score and are reported as they
-came out: on this slim, at-head fork a "will fail" call is right about half the
-time and almost every successful transaction is called a failure.
+**Headline (2026-12-12): the whole-mainnet replay is the backtest.** Every one
+of the 351,124 mainnet txs is replayed at its own height on replayed state, and
+the fork's pass/fail call is graded against what mainnet did. At mainnet's real
+0.22% failure rate: **precision 8.07%, recall 90.62%, false-alarm rate 2.29%**,
+against an always-say-fail baseline of **0.22% precision, 100% recall, 100%
+false alarms**. Same outcome 97.69%; exact gas 16.73%; gas within 1% 95.74%.
+The method and per-lever before/after are in
+[docs/mainnet-judge.md](mainnet-judge.md); the machine-readable copy is
+`data/judge/summary.json`.
+
+The rest of this file is the **archived at-head corpus backtest of 2026-12-08**
+on the old `base-backtest-live` (778 failed + 594 succeeded txs, simulated at the
+fork head rather than at each tx's height). It is kept because it is the only
+run that separates fork artifacts from skill, but its 53.80% precision is at a
+corpus prior of 56.77% failures, about 250× richer than mainnet; do not quote it
+without the constant baseline (56.77%; 0.19% at mainnet's real rate). The
+2026-12-09 rerun of the same corpus on `base-exact` scored 61.18% against a
+56.00% constant (0.27% at mainnet's real rate); it is in
+[docs/mainnet-judge.md](mainnet-judge.md) Target 3. The replay above gives
+8.07% against 0.22%.
+
+**Status of the archived run: rerun with the success control on 2026-12-08.** The
+numbers below are that run. They are worse than a failures-only score and are
+reported as they came out: on this slim, at-head fork a "will fail" call is
+right about half the time and almost every successful transaction is called a
+failure.
 
 The chain is the judge: 778 real transactions that failed on mainnet and 594
 that succeeded were replay-simulated on a local fork through `foresight

@@ -38,9 +38,10 @@ These are the author's own runs, not outside validation. Each is checkable in th
 
 | Run | Result | Date | Source |
 |---|---|---|---|
-| Replay of every mainnet tx, graded against mainnet | 351,124 txs; 95.14% same outcome; 92.88% gas within 1%; 0.00% exact gas; VM calls 87.02% | 2026-12-09 | [docs/mainnet-judge.md](../docs/mainnet-judge.md), `data/judge/summary.json` |
+| Replay of every mainnet tx, graded against mainnet | 351,124 txs; 97.69% same outcome; 95.74% gas within 1%; 16.73% exact gas; VM calls 93.89%, bank sends 99.88% | 2026-12-12 | [docs/mainnet-judge.md](../docs/mainnet-judge.md), `data/judge/summary.json` |
 | End-to-end suite, real binary on a real fork | 56 passed, 0 failed; 14 red-team attacks each flagged HIGH | 2026-12-09 | [docs/e2e-results.md](../docs/e2e-results.md) |
-| Backtest, "will this tx fail?" | Precision 61.18% against a 56.00% always-fail baseline (1,350 judged); 0.27% at mainnet's real failure rate; false alarms 60.4% | 2026-12-10 | [docs/mainnet-judge.md](../docs/mainnet-judge.md) Target 3, [docs/backtest-results.md](../docs/backtest-results.md) |
+| Backtest, "will this tx fail?", whole mainnet | 351,124 txs: precision 8.07% against a 0.22% base rate (always-fail also 0.22%); recall 90.62%; false alarms 2.29% | 2026-12-12 | [docs/mainnet-judge.md](../docs/mainnet-judge.md) Target 3, `data/judge/summary.json` |
+| Backtest, "will this tx fail?", failure-heavy corpus | Precision 61.18% against a 56.00% always-fail baseline (1,350 judged); 0.27% at mainnet's real failure rate; false alarms 60.4% | 2026-12-10 | [docs/mainnet-judge.md](../docs/mainnet-judge.md) Target 3, [docs/backtest-results.md](../docs/backtest-results.md) |
 | Shadow mode on 20 executed GovDAO proposals | 12/20 outcomes confirmed. Eight misses are explained by the fork or its base. A constant "it executes" note also scores 20/20. No page, balance or flag claim confirmed. | 2026-12-09 | [docs/shadow.md](../docs/shadow.md) |
 | Live demo run, "Set validator moul to voting power 1" | succeeds, 2 HIGH, validator power 60 → 1, balances changed 0, 21.8 s cold | 2026-12-08 | [docs/live/2026-12-08/04-moul-power-1.md](../docs/live/2026-12-08/04-moul-power-1.md) |
 | Same run, fresh | same 2 HIGH flags, same 60 → 1, total 19.8 s | 2026-12-12 | local file `.scratch/video/moul.out` (not committed) |

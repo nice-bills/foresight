@@ -213,7 +213,7 @@ index 0000000..4037d0f
 +	}
 +}
 diff --git i/gno.land/pkg/gnoland/app.go w/gno.land/pkg/gnoland/app.go
-index 8fca66f..ec6f8c8 100644
+index 8fca66f..14847a3 100644
 --- i/gno.land/pkg/gnoland/app.go
 +++ w/gno.land/pkg/gnoland/app.go
 @@ -431,7 +431,10 @@ func (cfg InitChainerConfig) InitChainer(ctx sdk.Context, req abci.RequestInitCh
@@ -290,7 +290,29 @@ index 8fca66f..ec6f8c8 100644
  		report.record(txIdx, metadata, 0, 0, replayCategorySkippedFailed, nil)
  		return abci.ResponseDeliverTx{
  			ResponseBase: abci.ResponseBase{
-@@ -1030,6 +1042,7 @@ func (cfg InitChainerConfig) deliverGenesisTx(
+@@ -1019,6 +1031,21 @@ func (cfg InitChainerConfig) deliverGenesisTx(
+ 		return ctx.WithValue(auth.GenesisReplayKey{}, true)
+ 	}
+ 
++	// foresight local patch: a tx that failed on the source chain still runs
++	// (so the judge can score it), but its message writes are reverted, as
++	// mainnet reverted them. Without this, a tx that fails on mainnet for an
++	// old meter/state reason but passes here plants liquidity, positions or
++	// balances that every later call sees, and the drift cascades.
++	if metadata != nil && metadata.Failed && foresightReplayFailed() {
++		prev := ctxFn
++		ctxFn = func(ctx sdk.Context) sdk.Context {
++			if prev != nil {
++				ctx = prev(ctx)
++			}
++			return ctx.WithForesightRevertMsgs()
++		}
++	}
++
+ 	res := cfg.baseApp.Deliver(stdTx, ctxFn)
+ 	if res.IsErr() {
+ 		ctx.Logger().Error(
+@@ -1030,6 +1057,7 @@ func (cfg InitChainerConfig) deliverGenesisTx(
  	}
  
  	report.recordDeliverResult(txIdx, metadata, res)
@@ -300,10 +322,10 @@ index 8fca66f..ec6f8c8 100644
  		ResponseBase: res.ResponseBase,
 diff --git i/gno.land/pkg/gnoland/foresight_judge.go w/gno.land/pkg/gnoland/foresight_judge.go
 new file mode 100644
-index 0000000..44d734b
+index 0000000..dde18e1
 --- /dev/null
 +++ w/gno.land/pkg/gnoland/foresight_judge.go
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,189 @@
 +package gnoland
 +
 +// foresight local patch: judge mode for the mainnet replay.
@@ -329,8 +351,6 @@ index 0000000..44d734b
 +	"github.com/gnolang/gno/gno.land/pkg/sdk/vm"
 +	"github.com/gnolang/gno/tm2/pkg/amino"
 +	abci "github.com/gnolang/gno/tm2/pkg/bft/abci/types"
-+	"github.com/gnolang/gno/tm2/pkg/crypto/ed25519"
-+	"github.com/gnolang/gno/tm2/pkg/crypto/secp256k1"
 +	"github.com/gnolang/gno/tm2/pkg/sdk"
 +	"github.com/gnolang/gno/tm2/pkg/sdk/auth"
 +	"github.com/gnolang/gno/tm2/pkg/sdk/bank"
@@ -424,21 +444,6 @@ index 0000000..44d734b
 +	return s
 +}
 +
-+// foresightSigGas is the ante handler's signature-verification charge for this
-+// tx, which the skip-genesis-sig-verification path never consumes.
-+func foresightSigGas(tx std.Tx) int64 {
-+	var gas int64
-+	for _, sig := range tx.Signatures {
-+		switch sig.PubKey.(type) {
-+		case ed25519.PubKeyEd25519:
-+			gas += 590
-+		case secp256k1.PubKeySecp256k1:
-+			gas += 1000
-+		}
-+	}
-+	return gas
-+}
-+
 +func foresightJudgeInt(name string) int64 {
 +	v := foresightEnv(name)
 +	if v == "" {
@@ -484,13 +489,9 @@ index 0000000..44d734b
 +	if res.Error != nil {
 +		line.Err = res.Error.Error()
 +	}
-+	// FORESIGHT_SIG_GAS=1 adds the signature-verification gas the replay
-+	// skipped (the node runs with --skip-genesis-sig-verification). Mainnet's
-+	// auth params price one verification at 590 (ed25519) or 1000 (secp256k1);
-+	// without this correction every compared gas number is low by that amount.
-+	if foresightEnv("FORESIGHT_SIG_GAS") == "1" {
-+		line.Gas += foresightSigGas(tx)
-+	}
++	// Signature-verification gas is charged inside the ante handler itself when
++	// FORESIGHT_SIG_GAS=1 (tm2/pkg/sdk/auth/ante.go), so res.GasUsed already
++	// includes it. Adding it here too would double-count.
 +	for _, m := range tx.Msgs {
 +		typ, sender := foresightMsgInfo(m)
 +		line.Msgs = append(line.Msgs, typ)
@@ -527,11 +528,65 @@ index 5e9eadd..5d039f1 100644
  	default:
  		logger.Warn("ignoring unknown top-level genesis field", "field", key)
  		return nil
+diff --git i/tm2/pkg/sdk/auth/ante.go w/tm2/pkg/sdk/auth/ante.go
+index b166923..8ad7773 100644
+--- i/tm2/pkg/sdk/auth/ante.go
++++ w/tm2/pkg/sdk/auth/ante.go
+@@ -5,6 +5,7 @@ import (
+ 	"encoding/hex"
+ 	"fmt"
+ 	"math/big"
++	"os"
+ 
+ 	"github.com/gnolang/gno/tm2/pkg/amino"
+ 	"github.com/gnolang/gno/tm2/pkg/crypto"
+@@ -251,6 +252,30 @@ func NewAnteHandler(ak AccountKeeper, bank BankKeeperI, sigGasConsumer Signature
+ 						acc.SetPubKey(sig.PubKey)
+ 						ak.SetAccount(newCtx, acc)
+ 					}
++					// foresight local patch: the skip path above leaves the
++					// signature-verification charge and the sequence write
++					// undone. Mainnet paid both, and commits them even when the
++					// messages later fail, so charging and applying them here is
++					// what closes the constant gas gap and keeps sequences live.
++					// FORESIGHT_SIG_GAS=1 enables it (scripts/replay-exact.sh).
++					if foresightAnteGas() {
++						pk := sig.PubKey
++						if pk == nil && signerAccs[i] != nil {
++							pk = signerAccs[i].GetPubKey()
++						}
++						if pk != nil {
++							if res := sigGasConsumer(newCtx.GasMeter(), sig.Signature, pk, params); !res.IsOK() {
++								return newCtx, res, true
++							}
++						}
++						if da, isSession := sessionAccounts[signerAddrs[i]]; isSession {
++							da.SetSequence(da.GetSequence() + 1)
++							ak.SetSessionAccount(newCtx, signerAddrs[i], da)
++						} else if acc := signerAccs[i]; acc != nil {
++							acc.SetSequence(acc.GetSequence() + 1)
++							ak.SetAccount(newCtx, acc)
++						}
++					}
+ 					continue
+ 				}
+ 			}
+@@ -716,3 +741,10 @@ func GetSignBytes(chainID string, tx std.Tx, acc std.Account, genesis bool) ([]b
+ func abciResult(err error) sdk.Result {
+ 	return sdk.ABCIResultFromError(err)
+ }
++
++// foresightAnteGas reports whether the genesis replay must charge the ante
++// work it skips by not verifying signatures: the verification gas and the
++// sequence store write. FORESIGHT_SIG_GAS=1 turns it on; the judge replay
++// (scripts/replay-exact.sh) sets it. Off by default, so an ordinary replay is
++// unchanged.
++func foresightAnteGas() bool { return os.Getenv("FORESIGHT_SIG_GAS") == "1" }
 diff --git i/tm2/pkg/sdk/baseapp.go w/tm2/pkg/sdk/baseapp.go
-index c8f0514..7ca6668 100644
+index c8f0514..1a1fb5a 100644
 --- i/tm2/pkg/sdk/baseapp.go
 +++ w/tm2/pkg/sdk/baseapp.go
-@@ -95,6 +95,63 @@ type BaseApp struct {
+@@ -95,6 +95,82 @@ type BaseApp struct {
  
  	// application's version string
  	appVersion string
@@ -592,10 +647,29 @@ index c8f0514..7ca6668 100644
 +		return 1
 +	}
 +	return v
++}
++
++// foresightRevertMsgsKey marks a replayed transaction whose source-chain
++// execution failed. The replay still executes and scores it, but must not
++// commit its message writes: mainnet reverted those. The ante writes (the fee
++// and the sequence bump) are kept, because mainnet commits those even when the
++// messages fail. See foresightRevertMsgsContext and docs/mainnet-judge.md.
++type foresightRevertMsgsKey struct{}
++
++// WithForesightRevertMsgs marks the context so runTx drops this tx's message
++// writes even when the messages succeed.
++func (c Context) WithForesightRevertMsgs() Context {
++	return c.WithValue(foresightRevertMsgsKey{}, true)
++}
++
++// ForesightRevertMsgs reports whether the tx's message writes must be dropped.
++func (c Context) ForesightRevertMsgs() bool {
++	v, _ := c.Value(foresightRevertMsgsKey{}).(bool)
++	return v
  }
  
  var _ abci.Application = (*BaseApp)(nil)
-@@ -184,7 +241,7 @@ func (app *BaseApp) LastCommitID() store.CommitID {
+@@ -184,7 +260,7 @@ func (app *BaseApp) LastCommitID() store.CommitID {
  
  // LastBlockHeight returns the last committed block height.
  func (app *BaseApp) LastBlockHeight() int64 {
@@ -604,7 +678,7 @@ index c8f0514..7ca6668 100644
  }
  
  // initializes the app from app.cms after loading.
-@@ -198,6 +255,15 @@ func (app *BaseApp) initFromMainStore() error {
+@@ -198,6 +274,15 @@ func (app *BaseApp) initFromMainStore() error {
  		return errors.New("baseapp expects MultiStore with 'main' Store")
  	}
  
@@ -620,7 +694,7 @@ index c8f0514..7ca6668 100644
  	// Load the consensus params from the main store. If the consensus params are
  	// nil, it will be saved later during InitChain.
  	//
-@@ -347,7 +413,7 @@ func (app *BaseApp) Info(req abci.RequestInfo) (res abci.ResponseInfo) {
+@@ -347,7 +432,7 @@ func (app *BaseApp) Info(req abci.RequestInfo) (res abci.ResponseInfo) {
  	lastCommitID := app.writtenCommitID()
  
  	res.Data = []byte(app.Name())
@@ -629,8 +703,21 @@ index c8f0514..7ca6668 100644
  	res.LastBlockAppHash = lastCommitID.Hash
  	return
  }
+@@ -1114,7 +1199,11 @@ func (app *BaseApp) runTx(ctx Context, txBytes []byte) (result Result) {
+ 		app.endTxHook(runMsgCtx, result)
+ 	}
+ 
+-	if result.IsOK() {
++	// foresight local patch: a tx that failed on the source chain is scored
++	// but its message writes are dropped, even when it passes here. Its ante
++	// writes stay (WriteCheckpoint), matching mainnet, which commits the fee
++	// and sequence bump on a message failure.
++	if result.IsOK() && !ctx.ForesightRevertMsgs() {
+ 		msCache.MultiWrite()
+ 	} else {
+ 		cp.WriteCheckpoint()
 diff --git i/tm2/pkg/sdk/helpers.go w/tm2/pkg/sdk/helpers.go
-index 0f77696..2fbed38 100644
+index 0f77696..e0935ef 100644
 --- i/tm2/pkg/sdk/helpers.go
 +++ w/tm2/pkg/sdk/helpers.go
 @@ -91,6 +91,10 @@ func (app *BaseApp) Simulate(txBytes []byte) (result Result) {
@@ -644,3 +731,14 @@ index 0f77696..2fbed38 100644
  	}
  	if height < 1 {
  		// Nothing has been committed at all, so there is no snapshot to take:
+@@ -132,7 +136,9 @@ func (app *BaseApp) Deliver(tx Tx, ctxFns ...ContextFn) (result Result) {
+ 	if err != nil {
+ 		return ABCIResultFromError(std.ErrTxDecode(err.Error()))
+ 	}
+-	ctx := app.getContextForTx(RunTxModeDeliver, nil)
++	// foresight local patch: pass the tx bytes, so the ante's per-byte size
++	// charge sees the same length the source chain charged (it was nil here).
++	ctx := app.getContextForTx(RunTxModeDeliver, txBytes)
+ 
+ 	for _, ctxFn := range ctxFns {
+ 		if ctxFn == nil {

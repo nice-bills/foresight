@@ -24,7 +24,7 @@ Against, in order of cost:
 2. **No mainnet deploy.** The event requires one, with the same key, and two lines at the top of Details. Not done: the wallet is empty.
 3. **The Gno part is thin next to the Go part.** The notes realm does not import `pagediff`; the page diffs are made off chain. An honest README says so, but a judge may see "the real work is not on chain".
 4. **No notes in the realm.** Even once approved, the page is empty.
-5. Weak spots stated openly: exact gas 0%; VM calls 87.02% against 95.14% headline; failure prediction 61.18% against a 56.00% constant; shadow 12/20 where a constant also scores 20/20.
+5. Weak spots stated openly: exact gas 16.73%; VM calls 93.89% against 97.69% headline; 8,031 pass→fail (2,810 one unfunded account); failure prediction 8.07% against a 0.22% base rate (corpus: 61.18% against a 56.00% constant); shadow 12/20 where a constant also scores 20/20.
 
 Fixes (cost order):
 - Get the testnet approval and the mainnet deploy done and re-run [deployment-proof.md](deployment-proof.md) checks 1 to 4 and 7. Owner action; this alone is worth about +1.
@@ -64,7 +64,7 @@ Fixes:
 ## Honesty checks run on the pack
 
 - No claim that the fork is exact. The film shows the "fork copy" caveat, and every place that cites a percentage says what it measures.
-- Every precision number is next to its base rate (56.00% constant, 0.27% at mainnet's rate).
+- Every precision number is next to its base rate (0.22% for the whole-mainnet replay; 56.00% constant and 0.27% at mainnet's rate for the corpus).
 - Shadow mode's 12/20 is shown with the caveat that a constant note also scores 20/20.
 - "Deployed" never means "live": the pack says "waiting for approval".
 - Mainnet is TODO in every file, never written as done.

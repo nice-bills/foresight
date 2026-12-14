@@ -161,8 +161,8 @@ The agent should explain these to a non-technical person in plain words:
 - **A note is a claim.** The notes realm stores what a publisher said; it cannot re-run a
   preview. Trust comes from re-running Foresight and comparing digests.
 - **The fork is close, not exact.** Read the limits in the main [README](../README.md) before
-  repeating a note as fact. The replay matches mainnet's outcome on 95.14% of all
-  transactions and 87.02% of smart-contract calls; after the first mismatch, state drifts.
+  repeating a note as fact. The replay matches mainnet's outcome on 97.69% of all
+  transactions and 93.89% of smart-contract calls; after the first mismatch, state drifts.
 
 ## Troubleshooting
 

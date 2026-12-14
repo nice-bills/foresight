@@ -57,15 +57,15 @@ Real runs, with the numbers as measured. Misses are included.
 
 | Check | Result | Where |
 |---|---|---|
-| Replay of all 351,124 mainnet transactions, each at its own height, graded against what mainnet did | **95.14% same outcome**, 92.88% gas within 1%. Exact gas: 0%. | [docs/mainnet-judge.md](docs/mainnet-judge.md) |
+| Replay of all 351,124 mainnet transactions, each at its own height, graded against what mainnet did | **97.69% same outcome**, 95.74% gas within 1%, 16.73% exact gas. As a failure detector: precision **8.07%** against a **0.22%** base rate (always-say-fail scores 0.22%), recall 90.62%, false alarms 2.29%. | [docs/mainnet-judge.md](docs/mainnet-judge.md) |
 | End-to-end suite on a real local fork | **56/56 checks**, including **14 red-team attack proposals**, each flagged HIGH | [docs/e2e-results.md](docs/e2e-results.md), [testdata/redteam/](testdata/redteam/README.md) |
-| Backtest: "will this transaction fail?" on 1,350 real mainnet transactions | Precision **61.18%**. A predictor that always says "fail" scores **56.00%** on the same set. | [docs/backtest-results.md](docs/backtest-results.md) |
+| Backtest: "will this transaction fail?" on a 1,350-transaction failure-heavy set (older, at-head run) | Precision **61.18%**. A predictor that always says "fail" scores **56.00%** on the same set. | [docs/backtest-results.md](docs/backtest-results.md) |
 | Live runs on the local fork | validator power 60 → 1 with 2 HIGH flags in 21.8 s cold; 4.17 s with a warm node | [docs/live/2026-12-08/](docs/live/2026-12-08/README.md) |
 
 Read the misses next to the headline:
 
-- **The 95.14% is mostly bank sends** (99.82% match). On smart-contract calls, the part Foresight is for, it is **87.02%**. 17,016 transactions pass on mainnet but fail in the replay. They are mostly drift that starts after one early divergence, not 17,016 separate bugs.
-- **The backtest set holds about 250× more failures than mainnet** (56% against 0.22%). At mainnet's real failure rate, the same predictor's precision is **0.27%**. Its false-alarm rate is 60.4%. Only 24.4% of its calls got the exact error right. This is a weak failure predictor. Foresight's strength is the effects note, not guessing failures.
+- **The 97.69% is mostly bank sends** (99.88% match). On smart-contract calls, the part Foresight is for, it is **93.89%**. 8,031 transactions pass on mainnet but fail in the replay, and 73 fail on mainnet but pass here. They are mostly drift that starts after one early divergence, not 8,031 separate bugs; 2,810 of them are one unfunded account ("unknown address") that is traced but not fixed. Exact gas is 16.73%, not 100%.
+- **The 1,350-transaction backtest set holds about 250× more failures than mainnet** (56.00% against 0.22%). At mainnet's real failure rate, the same predictor's precision is **0.27%**; the whole-mainnet replay above, which has the real rate, gets **8.07%** against **0.22%** for always saying "fail". Its false-alarm rate is 60.4%. Only 24.4% of its calls got the exact error right. This is a weak failure predictor. Foresight's strength is the effects note, not guessing failures.
 - **Shadow scoring** (grading old notes against what mainnet did): 12 of 20 executed proposals had their outcome confirmed. A constant "it executes" note also scores 20/20, and no page, balance or flag claim was confirmed against mainnet ([docs/shadow.md](docs/shadow.md)).
 
 The fork is a close copy, not an exact one. See the limits below.
@@ -162,11 +162,11 @@ go build -o bin/foresight ./cmd/foresight
 
 ### Limits: read before trusting a note
 
-- **The copy is close, not exact.** The replay matches mainnet's outcome on 95.14% of all transactions and 87.02% of smart-contract calls. After the first mismatch, state drifts. Seven of twelve compared pages and five of eight balances matched exactly at the last check.
+- **The copy is close, not exact.** The replay matches mainnet's outcome on 97.69% of all transactions and 93.89% of smart-contract calls. After the first mismatch, state drifts. Only 2 of 12 compared pages and 1 of 8 balances matched exactly at the last check of the new base (it was 7 of 12 and 5 of 8 before the 2026-12-12 gas fixes: 18 GovDAO calls now run out of gas, so the proposal state they write is missing).
 - **GovDAO members are replaced** by local test keys, so the copy can vote. Member tiers, vote percentages and validator powers in a note are the copy's values, not mainnet's. Every note says this. A proposal that targets a real member can fail on the copy with `member not found`.
 - **Realm state is not fully historical** on the default (slim) copy. Non-governance realms and balances are not replayed.
 - **No signatures or account sequences** are checked in the replay, so a transaction that failed on mainnet for those reasons can pass here.
-- **Gas is never exact** (0% exact match). A call that lands right at its gas limit can flip.
+- **Gas is not exact** (16.73% of transactions match exactly, 95.74% within 1%; sends 25.06%, contract calls 2.46%). A call that lands right at its gas limit can flip.
 - **Notes are claims.** The realm stores them but cannot check them.
 - **There is no web UI yet.** Notes are shown in the terminal and, once posted, in gnoweb.
 

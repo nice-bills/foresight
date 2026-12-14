@@ -35,14 +35,14 @@ Everything below comes from the git history and the docs in this repo.
 ## 2026-12-09: the ambitious core
 - Plan: exact fork, mainnet as judge, shadow mode, e2e [76d7ed2].
 - Shadow mode: score Foresight's claims against what mainnet did [b850dbe, 6389e65].
-- Judge: chunked replay of every mainnet tx, per-tx log and scorer [f69e586, be3ad7d]. The full run took 20:52 to 21:59 UTC (`docs/mainnet-judge.md`). Result: 351,124 txs, 95.14% same outcome, 92.88% gas within 1%.
+- Judge: chunked replay of every mainnet tx, per-tx log and scorer [f69e586, be3ad7d]. The full run took 20:52 to 21:59 UTC (`docs/mainnet-judge.md`). Result: 351,124 txs, 95.14% same outcome, 92.88% gas within 1%; after the 2026-12-12 re-run (failed-tx writes reverted, ante and size gas charged) 97.69% and 95.74%, exact gas 16.73%.
 - Red-team corpus of 14 disguised attacks, scored [bd0abc2].
 - One-command e2e suite on a real fork [9347dc4]; run recorded: 56/56 [493c057].
 - Review round 3 [f40a2af].
 
 ## 2026-12-10: honesty pass
 - Shadow scorer scores the real execution, not the first attempt [4e6c8a1].
-- Backtest shows the always-fail baseline and the rate at mainnet's real failure rate [755f12c, ed4d66e]. Result: 61.18% precision against a 56.00% baseline.
+- Backtest shows the always-fail baseline and the rate at mainnet's real failure rate [755f12c, ed4d66e]. Result: 61.18% precision against a 56.00% baseline; on the whole-mainnet replay, 8.07% against a 0.22% base rate.
 - Replay pins its binary and switches [c0183df].
 
 ## 2026-12-12: deploy, README, film

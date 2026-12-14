@@ -18,7 +18,7 @@ a time:
 | `preview -warm` (`scripts/bench_preview.sh`) | warm hit 4.17 s wall; cold 21.8-22.2 s (node up 13.9-14.2 s) |
 | `watch -once` (not dry), 5 latest proposals | 5/5 previewed, 0 failed, 2m19 s |
 | backtest on `base-exact`, 594-tx success control | precision 61.18%; **always-fail baseline 56.00%; 0.27% at mainnet's 0.22% failure rate**; false alarms 60.4%; exactly right 24.4% (old slim base: 53.80%, 56.77%, 0.19%) |
-| mainnet judge: 351,124-tx replay at each tx's height | 95.14% same outcome; **VM calls 87.02%**, bank sends 99.82%; 0.00% exact gas, 92.88% within 1% |
+| mainnet judge: 351,124-tx replay at each tx's height | 97.69% same outcome; **VM calls 93.89%**, bank sends 99.88%; 16.73% exact gas, 95.74% within 1%; failure detector precision **8.07% against a 0.22% base rate**, recall 90.62%, false alarms 2.29% (2026-12-12; the 2026-12-09 run was 95.14% / 87.02% / 0.00% / 92.88%) |
 | shadow scoreboard, 20 executed proposals | 12/20 outcomes confirmed (a constant "it executes" note also scores 20/20); no page, balance or flag claim confirmed |
 | `scripts/e2e.sh` (real binary, real fork) | 56/56 assertions: fixtures, 14 red-team attacks, tx/call, warm, watch, predict, 5 drills |
 
@@ -63,8 +63,8 @@ What exists:
 
 Known limits worth reading before trusting a note: there are two bases. The
 preview/backtest base is a slim replay (non-governance realms and balances are
-not historical). `base-exact` is the full 351,124-tx replay (95.14% same outcome,
-87.02% on VM calls), and its state still drifts after the first divergent tx.
+not historical). `base-exact` is the full 351,124-tx replay (97.69% same outcome,
+93.89% on VM calls), and its state still drifts after the first divergent tx.
 GovDAO T1 is replaced by local test keys on both — every proposal note states
 that caveat, including a note for a proposal that cannot be created on the fork.
 The backtest corpus is about 250× richer in failures than mainnet, so read every

@@ -20,9 +20,9 @@ In the demo run, "Set validator moul to voting power 1" succeeds, raises 2 HIGH 
 **Gno parts.** A realm (`gno/r/notes`) that stores notes as immutable versions and renders them in gnoweb, so anyone can read a note and re-run Foresight to check its digest. A package (`gno/p/pagediff`), a bounded line diff for rendered pages. Both are written in Gno with tests. Both are live on the onyx-1 testnet: they passed the package check on 2026-12-13, and two real notes are posted there. Mainnet deploy: not done yet.
 
 **How well it works (measured, with the misses).**
-- All 351,124 mainnet transactions replayed at their own heights: 95.14% same outcome as mainnet, 92.88% gas within 1%, exact gas 0%. Most of that is plain bank sends (99.82%); on smart-contract calls it is 87.02%.
+- All 351,124 mainnet transactions replayed at their own heights: 97.69% same outcome as mainnet, 95.74% gas within 1%, exact gas 16.73%. Most of that is plain bank sends (99.88%); on smart-contract calls it is 93.89%. 8,031 transactions pass on mainnet but fail in the replay (2,810 of them one unfunded account).
 - End-to-end suite: 56/56 checks pass, including 14 red-team proposals built to hide an attack, each flagged HIGH.
-- Failure prediction is weak: precision 61.18% against 56.00% for a predictor that always says "fail". At mainnet's real failure rate it is 0.27%.
+- Failure prediction is weak: across all 351,124 transactions the replay's precision is 8.07% against a 0.22% base rate (always saying "fail" also scores 0.22%); recall 90.62%, false alarms 2.29%. On a failure-heavy test set the precision is 61.18% against 56.00% for always saying "fail", and 0.27% at mainnet's real failure rate.
 - Shadow scoring against 20 executed proposals: 12 outcomes confirmed. A note that always says "it executes" also scores 20/20, and no page, balance or flag claim was confirmed.
 
 **Limits.** The local copy is close, not exact: it replaces GovDAO's real members with local keys, and values like validator power are the copy's. There is no web UI yet. No outside users yet.
