@@ -12,7 +12,8 @@ approval first.
 | RPC | `https://rpc.onyx.testnets.gno.land` |
 | Gnoweb | `https://onyx.testnets.gno.land` |
 | Deploy key (public address) | `g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh` |
-| Notes realm | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0` |
+| Notes realm (v1, current) | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1` |
+| Notes realm (v0, legacy) | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0` |
 | `pagediff` package | `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` |
 
 Onyx runs mainnet's `code_submission_policy=inert`: a post-genesis `addpkg`
@@ -27,6 +28,7 @@ is stored parked, and only a `PkgApprovers` address may run
 | `notes/v0` (first) | 1813784 | `3b828db36dbb4845d9709707344346758ba826a6b178250bc06cfa9d31cc745e` | parked |
 | `notes/v0` (resubmit 1) | 1814120 | `6fc7cf99e73740114a80037f3b4382ff41610dfc1bce2ff62d2cd58f82f3e0b8` | parked |
 | `notes/v0` (resubmit 2) | 1815076 | `f181101c145e569c4e047c7be79b0c80082b69a1182275ed276229adec2b59ce` | **live**: passed the checker 2026-12-13 18:47:25Z |
+| `notes/v1` | 1860809 | `aa4a7208073fc5831c0989ab3b3389c4fbdcb406cc571f97ceced661760f78d9` | **live**: passed the checker 2026-12-14 18:34:48Z |
 
 The parked status is the chain's own answer
 (`vm/qpkgmeta_json`), for example:
@@ -37,17 +39,43 @@ The parked status is the chain's own answer
  "height":1814120,"reason":"waiting for a package approver to enable it","pending":true}
 ```
 
-### Live since 2026-12-13
+### Live `notes/v1` (on-chain `pagediff`, since 2026-12-14)
 
-The checker came back and passed both packages on 2026-12-13. Two notes were
-then posted with `foresight publish` on 2026-12-14:
+`notes/v1` imports the deployed `pagediff/v0` package, stores the before/after
+`Render` text of each changed realm page, computes page diffs on chain when
+rendering `proposal/<id>` and `note/<id>/<v>`, and adds `compare/<id>` to diff
+disagreeing publishers' notes on chain.
+
+`notes/v1` passed GPAS automatically at `2026-12-14T18:34:48Z` (`addpkg` height
+1860809, tx `aa4a7208073fc5831c0989ab3b3389c4fbdcb406cc571f97ceced661760f78d9`).
+Both prepared notes were then posted to `notes/v1` with `foresight publish` on
+2026-12-14 (`note-moul-power-1.json` was regenerated with `foresight preview -json`
+to include the normalized before/after page text; its report digest is unchanged):
+
+| Proposal | Height | Tx hash (hex) | Tx hash (base64) | Note |
+|---|---|---|---|---|
+| 31 | 1860905 | `e9d704271181f9dffe1f7809dd8b8da5bf1758de113b5c94a8a6e6ceeec6c847` | `6dcEJxGB+d/+H3gJ3YuNpb8XWN4RO1yUqKbmzu7GyEc=` | id 1, v1 (3 pages diffed on chain) |
+| 21 | 1860906 | `fa89d31a7f7c831b7fcc8bd858037f9ba9b7d0f93af1d417410cb903542c96d5` | `+onTGn98gxt/zIvYWAN/m6m30Pk68dQXQQy5A1QsltU=` | id 2, v1 (fails at creation; 0 pages) |
+
+Live v1 pages:
+
+- Home: https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1
+- Proposal #31 (on-chain diffs): https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:proposal/31
+- Note #1 v1: https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:note/1/1
+- Proposal #21: https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:proposal/21
+- Compare #31: https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:compare/31
+
+### Live `notes/v0` (since 2026-12-13)
+
+The checker came back and passed both v0 packages on 2026-12-13. Two notes were
+then posted to `notes/v0` with `foresight publish` on 2026-12-14:
 
 | Proposal | Height | Tx hash (base64) | Note |
 |---|---|---|---|
 | 31 | 1856272 | `AZ1SU1JX2tlK6xznWQ6C1G5r1Chhq6T6b1O9H0dMH7A=` | id 1, v1 |
 | 21 | 1856273 | `dGEQDfsJpNF7rtWPAr+tB+3XU7MgsUHK4nVAETsFAPM=` | id 2, v1 |
 
-Live page: https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0
+Live v0 page: https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0
 
 ### Why nothing was published at first (2026-12-12)
 
