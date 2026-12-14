@@ -110,7 +110,7 @@ This is a plan. There are no outside users yet.
 
 ## Run it
 
-The agent setup is the main path. It installs Foresight, checks Go and the Gno toolchain, builds the local fork cache if needed, and adds Foresight to Claude Code for you. It needs Go 1.23+ and git. Pass `--client cursor`, `--client codex` or `--client vscode` (GitHub Copilot CLI) to choose another client:
+The agent setup is the main path. It installs Foresight, checks Go and the Gno toolchain, builds the local fork cache if needed, and adds Foresight to Claude Code for you. It needs Go 1.23+ and git. The first run builds a local copy of mainnet, so expect up to an hour and about 1.5 GB of disk. Pass `--client cursor`, `--client codex` or `--client vscode` (GitHub Copilot CLI) to choose another client:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nice-bills/foresight/main/scripts/install.sh | sh -s -- --client claude
