@@ -235,3 +235,192 @@ func contains(ss []string, want string) bool {
 	}
 	return false
 }
+
+func TestValidatePublishNetwork(t *testing.T) {
+	cases := []struct {
+		name     string
+		network  string
+		chainID  string
+		remote   string
+		override bool
+		wantErr  string
+	}{
+		{
+			name:    "documented testnet use (gnoland-1 note on onyx-1)",
+			network: "gnoland-1",
+			chainID: "onyx-1",
+			remote:  "https://rpc.onyx.testnets.gno.land",
+		},
+		{
+			name:    "onyx with explicit port",
+			network: "gnoland-1",
+			chainID: "onyx-1",
+			remote:  "https://rpc.onyx.testnets.gno.land:443",
+		},
+		{
+			name:    "onyx subdomain host",
+			network: "onyx-1",
+			chainID: "onyx-1",
+			remote:  "https://rpc2.onyx.testnets.gno.land",
+		},
+		{
+			name:    "mainnet gnoland-1 on rpc.gno.land",
+			network: "gnoland-1",
+			chainID: "gnoland-1",
+			remote:  "https://rpc.gno.land",
+		},
+		{
+			name:    "mainnet gnoland-1 with port",
+			network: "gnoland-1",
+			chainID: "gnoland-1",
+			remote:  "https://rpc.gno.land:443",
+		},
+		{
+			name:    "onyx-1 note published to mainnet",
+			network: "onyx-1",
+			chainID: "gnoland-1",
+			remote:  "https://rpc.gno.land",
+		},
+		{
+			name:    "mismatch onyx-1 chainid with mainnet remote",
+			network: "gnoland-1",
+			chainID: "onyx-1",
+			remote:  "https://rpc.gno.land",
+			wantErr: "does not match remote",
+		},
+		{
+			name:    "mismatch gnoland-1 chainid with onyx remote",
+			network: "gnoland-1",
+			chainID: "gnoland-1",
+			remote:  "https://rpc.onyx.testnets.gno.land",
+			wantErr: "does not match remote",
+		},
+		{
+			name:    "mismatch onyx-1 chainid with spoofed host",
+			network: "gnoland-1",
+			chainID: "onyx-1",
+			remote:  "https://rpc.onyx.evil.com",
+			wantErr: "does not match remote",
+		},
+		{
+			name:    "mismatch gnoland-1 chainid with local rpc",
+			network: "gnoland-1",
+			chainID: "gnoland-1",
+			remote:  "http://127.0.0.1:26657",
+			wantErr: "does not match remote",
+		},
+		{
+			name:    "unknown chainid refused without override",
+			network: "gnoland-1",
+			chainID: "dev-1",
+			remote:  "https://rpc.gno.land",
+			wantErr: "unknown -chainid",
+		},
+		{
+			name:    "unknown network refused",
+			network: "bogus-1",
+			chainID: "onyx-1",
+			remote:  "https://rpc.onyx.testnets.gno.land",
+			wantErr: "unknown -network",
+		},
+		{
+			name:     "unknown network still refused even with override",
+			network:  "bogus-1",
+			chainID:  "onyx-1",
+			remote:   "https://rpc.onyx.testnets.gno.land",
+			override: true,
+			wantErr:  "unknown -network",
+		},
+		{
+			name:     "override allows chainid/remote mismatch",
+			network:  "gnoland-1",
+			chainID:  "gnoland-1",
+			remote:   "http://127.0.0.1:26657",
+			override: true,
+		},
+		{
+			name:     "override allows custom chainid",
+			network:  "gnoland-1",
+			chainID:  "dev-1",
+			remote:   "http://127.0.0.1:26657",
+			override: true,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := samplePublishFlags()
+			f.network = c.network
+			f.chainID = c.chainID
+			f.remote = c.remote
+			f.allowNetworkMismatch = c.override
+			err := validatePublishNetwork(f)
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("err = %v, want substring %q", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
+func TestRunPublishRefusesMismatchBeforeSigning(t *testing.T) {
+	dir := t.TempDir()
+	n := samplePublishNote()
+	notePath := filepath.Join(dir, "note.json")
+	b, err := json.Marshal(noteOutput{Note: &n, Digest: n.Digest(), ForkDigest: testForkDigest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(notePath, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	calledPath := filepath.Join(dir, "called")
+	bin := filepath.Join(dir, "gnokey")
+	script := "#!/bin/sh\n" +
+		"touch " + calledPath + "\n" +
+		"read -r _pw\n" +
+		"printf 'OK!\\nGAS WANTED: 20000000\\nGAS USED: 1\\nHEIGHT: 9\\nEVENTS: []\\nTX HASH: e0b1804860d2c99f3341fd4c351277262191f4ff9b9c9e1a0354e41de42385ea\\n'\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	f := samplePublishFlags()
+	f.note = notePath
+	f.gnokey = bin
+	f.chainID = "gnoland-1"
+	f.remote = "https://rpc.onyx.testnets.gno.land"
+
+	var stdout, stderr bytes.Buffer
+	err = runPublish(context.Background(), f, strings.NewReader("pw\n"), &stdout, &stderr)
+	if err == nil || !strings.Contains(err.Error(), "does not match remote") {
+		t.Fatalf("expected mismatch error, got %v", err)
+	}
+	if _, statErr := os.Stat(calledPath); !os.IsNotExist(statErr) {
+		t.Fatalf("gnokey was invoked despite chainid/remote mismatch")
+	}
+
+	// Explicit override via flag allows it to proceed.
+	var parsed publishFlags
+	fs := publishFlagSet(&parsed)
+	if err := fs.Parse([]string{"-allow-network-mismatch"}); err != nil {
+		t.Fatal(err)
+	}
+	if !parsed.allowNetworkMismatch {
+		t.Fatal("-allow-network-mismatch flag did not parse")
+	}
+
+	f.allowNetworkMismatch = true
+	stdout.Reset()
+	stderr.Reset()
+	if err := runPublish(context.Background(), f, strings.NewReader("pw\n"), &stdout, &stderr); err != nil {
+		t.Fatalf("override failed: %v", err)
+	}
+	if _, statErr := os.Stat(calledPath); statErr != nil {
+		t.Fatalf("gnokey was not invoked with -allow-network-mismatch: %v", statErr)
+	}
+}

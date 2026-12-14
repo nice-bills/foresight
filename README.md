@@ -139,7 +139,7 @@ This is heavy. It needs a local copy of mainnet, built once.
 Then:
 
 ```sh
-go build -o bin/foresight ./cmd/foresight
+mkdir -p bin && go build -o bin/foresight ./cmd/foresight
 
 # A GovDAO proposal (a file that creates the proposal)
 ./bin/foresight preview -proposal testdata/proposals/h486402_Set_validator_moul_to_voting_power_1.gno \

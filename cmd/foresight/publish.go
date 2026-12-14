@@ -15,6 +15,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -36,6 +37,7 @@ type publishFlags struct {
 	remote, chainID, key, home, gnokey string
 	gasFee, gasWanted                  string
 	simulate                           bool
+	allowNetworkMismatch               bool
 }
 
 func publishFlagSet(f *publishFlags) *flag.FlagSet {
@@ -52,6 +54,7 @@ func publishFlagSet(f *publishFlags) *flag.FlagSet {
 	fs.StringVar(&f.gasFee, "gas-fee", "100000ugnot", "gas fee; it must cover -gas-wanted at the chain price")
 	fs.StringVar(&f.gasWanted, "gas-wanted", "20000000", "gas limit")
 	fs.BoolVar(&f.simulate, "simulate", false, "simulate only; do not broadcast")
+	fs.BoolVar(&f.allowNetworkMismatch, "allow-network-mismatch", false, "allow chainid/remote mismatch or custom RPC host")
 	return fs
 }
 
@@ -117,6 +120,72 @@ func loadNote(path string) (noteJSON, error) {
 	return n, nil
 }
 
+var knownChainIDs = map[string]bool{
+	"gnoland-1": true,
+	"onyx-1":    true,
+}
+
+func remoteHost(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", fmt.Errorf("-remote is required")
+	}
+	if !strings.Contains(s, "://") {
+		s = "https://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return "", fmt.Errorf("invalid -remote %q: %w", raw, err)
+	}
+	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	if host == "" {
+		return "", fmt.Errorf("invalid -remote %q: missing host", raw)
+	}
+	return host, nil
+}
+
+func isOnyxRPCHost(host string) bool {
+	return host == "rpc.onyx.testnets.gno.land" || strings.HasSuffix(host, ".onyx.testnets.gno.land")
+}
+
+// validatePublishNetwork checks that -network is a known chain id and that
+// -chainid matches the target -remote host, unless -allow-network-mismatch is
+// set. -network names the simulated network the note describes, so it may
+// differ from -chainid (e.g. publishing a gnoland-1 note to onyx-1).
+func validatePublishNetwork(f publishFlags) error {
+	network := strings.TrimSpace(f.network)
+	if network == "" {
+		return fmt.Errorf("-network is required (e.g. gnoland-1)")
+	}
+	if !knownChainIDs[network] {
+		return fmt.Errorf("unknown -network %q (known chain ids: gnoland-1, onyx-1)", network)
+	}
+	chainID := strings.TrimSpace(f.chainID)
+	if chainID == "" {
+		return fmt.Errorf("-chainid is required")
+	}
+	host, err := remoteHost(f.remote)
+	if err != nil {
+		return err
+	}
+	if f.allowNetworkMismatch {
+		return nil
+	}
+	switch chainID {
+	case "onyx-1":
+		if !isOnyxRPCHost(host) {
+			return fmt.Errorf("chainid %q does not match remote %q (host %q; expected an onyx RPC host such as rpc.onyx.testnets.gno.land); pass -allow-network-mismatch to override", chainID, f.remote, host)
+		}
+	case "gnoland-1":
+		if host != "rpc.gno.land" {
+			return fmt.Errorf("chainid %q does not match remote %q (host %q; expected rpc.gno.land); pass -allow-network-mismatch to override", chainID, f.remote, host)
+		}
+	default:
+		return fmt.Errorf("unknown -chainid %q for remote %q (known chain ids: gnoland-1, onyx-1); pass -allow-network-mismatch to override", chainID, f.remote)
+	}
+	return nil
+}
+
 // publishMessage resolves the fork digest and turns the note into the exact
 // realm call. The flag wins over the digest the note carries; a note without
 // either is refused, because a made-up digest would claim a base that does
@@ -125,8 +194,12 @@ func publishMessage(f publishFlags, n noteJSON) (report.MsgCall, error) {
 	if f.proposal <= 0 {
 		return report.MsgCall{}, fmt.Errorf("-proposal must be positive")
 	}
-	if strings.TrimSpace(f.network) == "" {
+	network := strings.TrimSpace(f.network)
+	if network == "" {
 		return report.MsgCall{}, fmt.Errorf("-network is required (e.g. gnoland-1)")
+	}
+	if !knownChainIDs[network] {
+		return report.MsgCall{}, fmt.Errorf("unknown -network %q (known chain ids: gnoland-1, onyx-1)", network)
 	}
 	digest := strings.TrimSpace(f.forkDigest)
 	if digest == "" {
@@ -137,7 +210,7 @@ func publishMessage(f publishFlags, n noteJSON) (report.MsgCall, error) {
 	}
 	return n.Note.PostMsgCall(report.OnchainPost{
 		Proposal:   f.proposal,
-		Network:    f.network,
+		Network:    network,
 		ForkDigest: digest,
 	})
 }
@@ -243,6 +316,9 @@ func publishCall(ctx context.Context, f publishFlags, call report.MsgCall, stdin
 func runPublish(ctx context.Context, f publishFlags, stdin io.Reader, stdout, stderr io.Writer) error {
 	if f.note == "" {
 		return fmt.Errorf("-note is required")
+	}
+	if err := validatePublishNetwork(f); err != nil {
+		return err
 	}
 	n, err := loadNote(f.note)
 	if err != nil {
