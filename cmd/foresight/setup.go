@@ -56,8 +56,12 @@ func cmdSetup(args []string) error {
 				return fmt.Errorf("build Gno binaries: %w", e)
 			}
 			if _, e := os.Stat(filepath.Join(r, "bin/fsnode")); os.IsNotExist(e) {
-				if e := os.Symlink("gnoland", filepath.Join(r, "bin/fsnode")); e != nil {
-					return fmt.Errorf("link bin/fsnode: %w", e)
+				b, e := os.ReadFile(filepath.Join(r, "bin/gnoland"))
+				if e != nil {
+					return fmt.Errorf("read bin/gnoland: %w", e)
+				}
+				if e := os.WriteFile(filepath.Join(r, "bin/fsnode"), b, 0755); e != nil {
+					return fmt.Errorf("copy bin/fsnode: %w", e)
 				}
 			}
 			break

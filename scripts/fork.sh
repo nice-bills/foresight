@@ -30,7 +30,7 @@ cd "$ROOT"
 F=.cache/fork
 UNIT=foresight-fork
 BASE="$F/base"; GENESIS="$F/genesis_full.json"; KEEP_ALL=0; EXTRA_BAL=()
-mkdir -p "$F"; cp -f bin/gnoland bin/fsnode
+mkdir -p "$F"; rm -f bin/fsnode; cp bin/gnoland bin/fsnode
 
 REFRESH=0; FULL=0
 while [ $# -gt 0 ]; do case "$1" in
