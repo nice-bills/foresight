@@ -1,0 +1,42 @@
+PASS  no horizontal scroll @1440  overflow=0px
+PASS  Connect button above the fold @1440x900  button top=304 bottom=356
+PASS  motion ends in the full final state @1440
+PASS  slider moves with mouse drag @1440  55% -> 20.0%
+PASS  slider keyboard arrows @1440  19.999999470180935 -> 24.999999470180935 -> 14.999999470180935
+PASS  slider aria-valuenow tracks @1440  aria-valuenow=15
+PASS  sliding pill sits under the pressed button, also after resize @1440  off by px: 0.1,0.5 / resized 0.1,0.5
+PASS  Before/Split/After pills @1440  {"Before":[100,"true"],"After":[0,"true"],"Split":[50,"true"]}
+PASS  copy button exists @1440
+PASS  client pill + copy @1440  button="Copied" clipboard="curl -fsSL https://raw.githubusercontent.com/nice-bills/foresight/main/scripts/install.sh | sh -s -- --client cursor"
+PASS  no console errors @1440
+PASS  no network fetches @1440
+PASS  no horizontal scroll @390  overflow=0px
+PASS  motion ends in the full final state @390
+PASS  slider moves with touch drag @390  55% -> 25.0%
+PASS  slider keyboard arrows @390  25 -> 30 -> 20
+PASS  slider aria-valuenow tracks @390  aria-valuenow=20
+PASS  sliding pill sits under the pressed button, also after resize @390  off by px: 0.1,0.5 / resized 0.1,0.5
+PASS  Before/Split/After pills @390  {"Before":[100,"true"],"After":[0,"true"],"Split":[50,"true"]}
+PASS  copy button exists @390
+PASS  client pill + copy @390  button="Copied" clipboard="curl -fsSL https://raw.githubusercontent.com/nice-bills/foresight/main/scripts/install.sh | sh -s -- --client cursor"
+PASS  no console errors @390
+PASS  no network fetches @390
+PASS  diff hint sweeps on first view, stops on touch  mid-hint=30.9% after click at 70%: 70.0%
+PASS  diff hint plays only once
+PASS  starts in view (#notes): final state reached
+PASS  starts in view (#accuracy): final state reached
+PASS  97.69% count-up keeps the layout still  title x=768 final="97.69%"
+PASS  no JS: page shows its final state
+PASS  reduced motion: final state complete with no scrolling
+PASS  reduced motion: no animations created  animations=0
+PASS  reduced motion: no diff hint sweep  split=55
+PASS  prefers-reduced-motion turns off motion  0s / auto
+PASS  no console errors (reduced motion)
+PASS  hero frame strip saved  hero-motion-0000.png hero-motion-0500.png hero-motion-1000.png hero-motion-1500.png hero-motion-2500.png
+PASS  in-page links resolve  #top #note #install #diff #notes
+PASS  link answers 200: https://github.com/nice-bills/foresight  status=200
+PASS  link answers 200: https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:proposal/31  status=200
+PASS  link answers 200: https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:proposal/21  status=200
+PASS  link answers 200: https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1  status=200
+
+40/40 checks passed

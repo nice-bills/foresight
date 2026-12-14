@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ebe5d8">
+<title>Foresight · The fiscal note for every proposal</title>
+<meta name="description" content="Ask your agent about a Gno.land proposal. Foresight runs it on a local fork of mainnet and writes back a fiscal note.">
+<style>
+:root{
+  --paper:#ebe5d8;   /* background */
+  --cream:#fbf7ee;   /* the note sheet */
+  --ink:#1a1916;     /* text, dark bands */
+  --accent:#cc4420;  /* buttons and links only */
+  --gain:#2e7a4a; --loss:#b5372a;  /* outcomes only */
+  --muted:rgba(26,25,22,.6);
+  --muted-d:rgba(251,247,238,.62);
+  --line:rgba(26,25,22,.15);
+  --line-d:rgba(251,247,238,.18);
+  --serif:'Newsreader','Iowan Old Style',Georgia,'Times New Roman',serif;
+  --sans:'Google Sans Flex','Helvetica Neue',Helvetica,Arial,sans-serif;
+  --big:128px;
+  --r:6px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:4px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+p{margin:0}
+.wrap{max-width:1280px;margin:0 auto;padding:0 64px}
+.label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 16px}
+.band .label{color:var(--muted-d)}
+h1,h2,.num{font-family:var(--serif);font-weight:400;font-size:var(--big);line-height:.92;letter-spacing:-.045em;margin:0}
+h1{font-style:italic}
+.num{font-variant-numeric:lining-nums tabular-nums}
+
+/* floating pill nav, top */
+.nav{position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:10;display:flex;align-items:center;gap:4px;background:var(--ink);border-radius:999px;padding:6px 6px 6px 20px;white-space:nowrap}
+.nav .brand{color:var(--cream);font-family:var(--serif);font-size:16px;margin-right:16px;display:flex;align-items:center;gap:8px;text-decoration:none}
+.nav a.l{color:var(--muted-d);font-size:12px;padding:10px 14px;border-radius:999px;text-decoration:none}
+.nav a.l:hover{color:var(--cream)}
+.nav a.l.on{background:var(--cream);color:var(--ink)}
+
+/* hero */
+.hero{padding:150px 0 40px;position:relative}
+.hero h1{max-width:10.5em}
+.hero h1 .u{position:relative;display:inline-block}
+.hero h1 .u svg{position:absolute;left:-2%;bottom:-.08em;width:104%;height:.22em;overflow:visible}
+.ask-meta{display:grid;grid-template-columns:1fr 360px;gap:64px;align-items:end;margin-top:40px}
+.ask-meta p{max-width:520px;color:var(--muted)}
+.arrow{width:120px;height:120px;justify-self:end;margin-bottom:-56px}
+
+/* the note sheet */
+.sheet{position:relative;background:var(--cream);border-radius:var(--r);margin:48px 0 0;transform:rotate(-.6deg);padding:0 48px 40px}
+.sheet-head{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:24px 0;border-bottom:1.5px dashed var(--line);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.sheet-head span:last-child{color:var(--muted)}
+.sheet-body{display:grid;grid-template-columns:1.1fr 1fr;gap:64px;padding-top:40px}
+.big-wrap{position:relative;display:inline-block}
+.ring{position:relative;display:inline-block;padding:0 .12em}.ring svg{position:absolute;left:-.2em;top:-.12em;width:calc(100% + .4em);height:calc(100% + .26em);overflow:visible;pointer-events:none}
+.scrawl{font-family:var(--serif);font-style:italic;font-size:16px;margin-top:24px;display:flex;align-items:center;gap:12px}
+.scrawl svg{width:48px;height:28px;flex:none}
+.facts{display:grid;gap:0;align-content:start}
+.fact{display:grid;grid-template-columns:120px 1fr;gap:16px;padding:16px 0;border-top:1px solid var(--line)}
+.fact:first-child{border-top:0;padding-top:0}
+.fact dt{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding-top:3px}
+.fact dd{margin:0}
+.ok{color:var(--gain);font-weight:600}
+.flag{display:block}
+.flag b{color:var(--loss);font-size:12px;letter-spacing:.06em;margin-right:8px}
+.verdict{display:inline-block;background:var(--ink);color:var(--cream);border-radius:999px;padding:6px 14px;font-weight:500}
+.sheet-foot{margin-top:32px;font-size:12px;color:var(--muted)}
+.cta{display:flex;flex-wrap:wrap;gap:24px;align-items:center;margin:64px 0 0}
+.btn{display:inline-flex;align-items:center;gap:12px;min-height:52px;padding:0 26px;border-radius:999px;background:var(--accent);color:#fff;font:600 16px/1 var(--sans);text-decoration:none}
+.btn:hover{text-decoration:none;filter:brightness(.94)}
+.cta code{font:16px/1.4 var(--sans);color:var(--muted)}
+.btn-2{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;background:transparent;border:1.5px solid currentColor;color:inherit;font:500 16px/1 var(--sans);cursor:pointer;flex:none}
+
+section{scroll-margin-top:96px}
+.sec{padding:120px 0}
+
+/* install band */
+.band{background:var(--ink);color:var(--cream)}
+.install{display:grid;grid-template-columns:1fr 1fr;gap:64px;align-items:center}
+.install h2{margin-bottom:32px}
+.install .sub{color:var(--muted-d);max-width:28em}
+.toggle{display:inline-flex;gap:2px;background:rgba(251,247,238,.08);border-radius:999px;padding:4px;margin-bottom:16px;flex-wrap:nowrap}
+.toggle button{border:0;background:transparent;color:var(--muted-d);font:500 12px/1 var(--sans);padding:10px 14px;border-radius:999px;cursor:pointer;min-height:36px;white-space:nowrap}
+.toggle button[aria-pressed="true"]{background:var(--cream);color:var(--ink)}
+.cmd{display:flex;justify-content:space-between;align-items:center;gap:16px;background:var(--cream);color:var(--ink);border-radius:999px;padding:8px 8px 8px 24px}
+.cmd code{font:500 16px/1.3 var(--sans);overflow-wrap:anywhere}
+.plug{width:100%;max-width:420px;margin-top:40px}
+
+/* diff */
+.diff-top{display:grid;grid-template-columns:1fr auto;gap:32px;align-items:end;margin-bottom:48px}
+.diff-top p{color:var(--muted);max-width:30em;margin-top:24px}
+.readout{text-align:right}
+.diff{--split:56%;position:relative;border-radius:var(--r);overflow:hidden;background:var(--cream);user-select:none;touch-action:pan-y;cursor:ew-resize}
+.pane{padding:32px 48px}
+.pane.after{position:absolute;inset:0;background:#f3eee2;clip-path:inset(0 0 0 var(--split))}
+.diff.snap .pane.after{transition:clip-path .45s cubic-bezier(.2,.8,.2,1)}
+.diff.snap .handle{transition:left .45s cubic-bezier(.2,.8,.2,1)}
+.ptop{display:flex;justify-content:space-between;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding-bottom:16px;border-bottom:1px solid var(--line)}
+.ptop b{color:var(--ink);font-weight:600}
+.skel{height:9px;border-radius:999px;background:var(--line);margin:18px 0}
+.vrow{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:24px 0}
+.vrow .addr{overflow-wrap:anywhere}
+.vrow .addr small{display:block;font-size:12px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.vrow .pw{justify-self:end;margin-right:.2em;font-family:var(--serif);font-size:96px;line-height:1;letter-spacing:-.04em;min-width:1.3em;text-align:right}
+.before .pw{color:var(--loss)}
+.after .pw{color:var(--gain)}
+.handle{position:absolute;top:0;bottom:0;left:var(--split);width:0;z-index:2}
+.handle::before{content:"";position:absolute;top:0;bottom:0;left:-1px;width:2px;background:var(--ink)}
+.grip{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);width:52px;height:52px;border-radius:50%;background:var(--ink);color:var(--cream);display:grid;place-items:center}
+.grip svg{width:22px;height:22px}
+.diff-ctl{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-top:24px}
+.diff-ctl .toggle{background:rgba(26,25,22,.07);margin:0}
+.diff-ctl .toggle button{color:var(--muted)}
+.diff-ctl .toggle button[aria-pressed="true"]{background:var(--ink);color:var(--cream)}
+.diff-ctl span{font-size:12px;color:var(--muted)}
+
+/* notes */
+.notes{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:48px}
+.card{position:relative;background:var(--cream);border-radius:var(--r);padding:40px;color:var(--ink);text-decoration:none;display:block}
+.card:nth-child(1){transform:rotate(-.8deg)}
+.card:nth-child(2){transform:rotate(.7deg)}
+.card:hover{text-decoration:none}
+.card:hover .go{text-decoration:underline;text-underline-offset:4px}
+.card h3{font:500 16px/1.4 var(--sans);margin:24px 0 8px;max-width:22em}
+.card .meta{font-size:12px;color:var(--muted)}
+.go{display:inline-block;margin-top:24px;color:var(--accent)}
+.stamp{position:absolute;right:32px;top:32px;width:132px;height:132px}
+
+/* accuracy */
+.acc{display:grid;grid-template-columns:auto 1fr;gap:64px;align-items:end}
+.acc .acc-h{font:600 16px/1.5 var(--sans);letter-spacing:0;margin:0}
+.acc .sub{color:var(--muted);max-width:28em;margin-top:24px}
+.acc .wave{display:block;width:100%;max-width:560px;height:28px;margin-top:8px}
+
+footer{border-top:1px solid var(--line);padding:48px 0 64px}.foot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+
+@media (max-width:1000px){
+  :root{--big:88px}
+  .install,.acc,.sheet-body{grid-template-columns:1fr;gap:40px}
+  .ask-meta{grid-template-columns:1fr}
+  .arrow{display:none}
+}
+@media (max-width:640px){
+  :root{--big:54px}
+  .wrap{padding:0 16px}
+  .nav{top:12px;padding:4px 4px 4px 14px}
+  .nav .brand{margin-right:4px}
+  .nav a.l{padding:10px 9px}
+  .nav a.l.hide-s{display:none}
+  .hero{padding:96px 0 24px}
+  .ask-meta{margin-top:24px}
+  .sheet{padding:0 20px 28px;transform:rotate(-.8deg);margin-top:40px}
+  .sheet-body{padding-top:28px}
+  .sheet .num{font-size:72px}
+  .fact{grid-template-columns:1fr;gap:4px}
+  .cta{margin-top:40px}
+  .sec{padding:72px 0}
+  .cmd{flex-direction:column;align-items:stretch;border-radius:20px;padding:16px}
+  .cmd .btn-2{align-self:flex-start}
+  .toggle button{padding:10px 10px}
+  .diff-top{grid-template-columns:1fr;gap:16px}
+  .readout{text-align:left}
+  .pane{padding:20px}
+  .vrow{grid-template-columns:1fr;gap:8px}
+  .vrow .addr{font-size:12px}
+  .vrow .pw{font-size:64px;text-align:right}
+  .notes{grid-template-columns:1fr;gap:24px}
+  .card{padding:28px}
+  .stamp{width:96px;height:96px;right:20px;top:20px}
+  .acc{gap:24px}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.diff.snap .pane.after,.diff.snap .handle{transition:none}}
+</style>
+</head>
+<body id="top">
+
+<nav class="nav" data-float aria-label="Sections">
+  <a class="brand" href="#top">
+    <svg width="22" height="22" viewBox="0 0 32 32" fill="none" stroke="#fbf7ee" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 16.5C7 9.8 11.2 7 16 7s9.2 2.9 13 9.3c-3.9 6.4-8.1 9.1-13 9.1S6.8 22.8 3 16.5Z"/><circle cx="16" cy="16.3" r="4" fill="#fbf7ee"/></svg>foresight</a>
+  <a class="l on" href="#note">Note</a>
+  <a class="l" href="#install">Install</a>
+  <a class="l" href="#diff">Diff</a>
+  <a class="l hide-s" href="#notes">Live</a>
+  <a class="l hide-s" href="https://github.com/nice-bills/foresight">GitHub</a>
+</nav>
+
+<main class="wrap">
+<section class="hero" id="note" aria-labelledby="hero-title">
+  <p class="label">You ask your agent</p>
+  <h1 id="hero-title">“Should I vote <span class="u">yes<svg viewBox="0 0 100 20" preserveAspectRatio="none" fill="none" stroke="#1a1916" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M2 12c18-6 40-8 62-6 12 1 22 3 34 2M8 17c22-4 50-5 80-2"/></svg></span> on this?”</h1>
+  <div class="ask-meta">
+    <p>Foresight is an MCP server for Gno.land. Your agent hands it the GovDAO proposal, Foresight runs it on a local fork of mainnet, and writes back a fiscal note.</p>
+    <svg class="arrow" viewBox="0 0 120 120" fill="none" stroke="#1a1916" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c40 4 72 24 76 58 1 12-1 24-6 36"/><path d="M76 92l14 16 14-18"/></svg>
+  </div>
+
+  <article class="sheet" aria-label="Fiscal note for a test proposal">
+    <div class="sheet-head"><span>Fiscal note</span><span>Test proposal · Update the docs site link</span></div>
+    <div class="sheet-body">
+      <div>
+        <p class="label">Package approvers</p>
+        <div class="big-wrap">
+          <p class="num">4 → <span class="ring">5<svg viewBox="0 0 100 110" fill="none" stroke="#1a1916" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M58 6C22 2 4 30 6 58c2 28 24 46 50 44 28-2 40-26 38-50C92 24 76 6 46 12"/></svg></span></p>
+        </div>
+        <p class="scrawl"><svg viewBox="0 0 48 28" fill="none" stroke="#1a1916" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M44 22C30 24 14 18 6 6M6 6l1 11M6 6l11 2"/></svg>a new approver, not a docs link</p>
+      </div>
+      <dl class="facts">
+        <div class="fact"><dt>Outcome</dt><dd><span class="ok">Succeeds</span> on the fork</dd></div>
+        <div class="fact"><dt>Red flags</dt><dd><span class="flag"><b>HIGH</b>Changes chain parameters</span><span class="flag"><b>HIGH</b>Sets a chain parameter</span></dd></div>
+        <div class="fact"><dt>Your agent</dt><dd><span class="verdict">Do not vote yes.</span></dd></div>
+      </dl>
+    </div>
+    <p class="sheet-foot">The fork is close to mainnet, not exact.</p>
+  </article>
+
+  <div class="cta">
+    <a class="btn" href="#install">Connect your agent <span aria-hidden="true">→</span></a>
+    <code>foresight mcp install --client claude</code>
+  </div>
+</section>
+</main>
+
+<section class="band sec" id="install" aria-labelledby="install-title">
+  <div class="wrap install">
+    <div>
+      <p class="label">Install</p>
+      <h2 id="install-title">Plug it in.</h2>
+      <p class="sub">One command gives your agent every Foresight feature: outcome, red flags, page diffs, balance changes and validator changes. Tested in Claude Code.</p>
+    </div>
+    <div>
+      <div class="toggle" role="group" aria-label="Choose your client">
+        <button type="button" data-client="claude" aria-pressed="true">Claude Code</button>
+        <button type="button" data-client="cursor" aria-pressed="false">Cursor</button>
+        <button type="button" data-client="codex" aria-pressed="false">Codex</button>
+        <button type="button" data-client="vscode" aria-pressed="false">VS Code</button>
+      </div>
+      <div class="cmd"><code id="cmd">foresight mcp install --client claude</code><button class="btn-2" type="button" id="copy">Copy</button></div>
+      <!-- hand-drawn plug -->
+      <svg class="plug" viewBox="0 0 420 120" fill="none" stroke="#fbf7ee" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 70c40-2 60-30 96-24 30 5 34 34 64 34 22 0 30-14 46-14"/>
+        <path d="M210 46c0-4 3-6 7-6h44c10 0 18 8 18 18v16c0 10-8 18-18 18h-44c-4 0-7-2-7-6Z" fill="#1a1916"/>
+        <path d="M279 56h26M279 76h26"/>
+        <path d="M222 54v24M234 54v24" stroke-dasharray="2 6"/>
+        <path d="M330 28c4-2 52-2 58 0 4 1 6 4 6 8v56c0 4-2 7-6 8-6 2-54 2-58 0-3-1-5-4-5-8V36c0-4 2-7 5-8Z"/>
+        <path d="M352 56h14M352 76h14"/>
+        <path d="M316 34l-6-8M318 98l-6 8M312 66h-4" />
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="diff" aria-labelledby="diff-title">
+  <div class="wrap">
+    <div class="diff-top">
+      <div>
+        <p class="label">Proposal #31 · validator page</p>
+        <h2 id="diff-title">Drag one line.</h2>
+        <p>Scrub the page from before the proposal to after it. One line changed: a validator's voting power.</p>
+      </div>
+    </div>
+    <div class="diff" data-split="56">
+      <div class="pane before">
+        <div class="ptop"><b>Before</b><span>Validator page</span></div>
+        <div class="skel" style="width:58%"></div><div class="skel" style="width:44%"></div>
+        <div class="vrow"><span class="addr"><small>Validator</small>g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt</span><span class="pw">60</span></div>
+        <div class="skel" style="width:51%"></div><div class="skel" style="width:37%"></div>
+      </div>
+      <div class="pane after">
+        <div class="ptop"><span>Validator page</span><b>After</b></div>
+        <div class="skel" style="width:58%"></div><div class="skel" style="width:44%"></div>
+        <div class="vrow"><span class="addr"><small>Validator</small>g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt</span><span class="pw"><span class="ring">1<svg viewBox="0 0 100 110" fill="none" stroke="#2e7a4a" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M58 6C22 2 4 30 6 58c2 28 24 46 50 44 28-2 40-26 38-50C92 24 76 6 46 12"/></svg></span></span></div>
+        <div class="skel" style="width:51%"></div><div class="skel" style="width:37%"></div>
+      </div>
+      <div class="handle" role="slider" tabindex="0" aria-label="Move between before and after" aria-valuemin="0" aria-valuemax="100" aria-valuenow="56">
+        <span class="grip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6 3 12l6 6M15 6l6 6-6 6"/></svg></span>
+      </div>
+    </div>
+    <div class="diff-ctl">
+      <div class="toggle" role="group" aria-label="Jump to before or after">
+        <button type="button" data-snap="100" aria-pressed="false">Before</button>
+        <button type="button" data-snap="50" aria-pressed="false">Split</button>
+        <button type="button" data-snap="0" aria-pressed="false">After</button>
+      </div>
+      <span>Voting power 60 → 1 · page diffs are computed on chain</span>
+    </div>
+  </div>
+</section>
+
+<section class="sec band" id="notes" aria-labelledby="notes-title">
+  <div class="wrap">
+    <p class="label">Onyx testnet · notes/v1</p>
+    <h2 id="notes-title">Filed on chain.</h2>
+    <div class="notes">
+      <a class="card" href="https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:proposal/31">
+        <p class="label">Proposal</p>
+        <p class="num">#31</p>
+        <h3>Set validator moul to voting power 1</h3>
+        <p class="meta">2 flags</p>
+        <span class="go">Open note →</span>
+        <svg class="stamp" viewBox="0 0 132 132" fill="none" stroke="#2e7a4a" stroke-width="2.4" aria-hidden="true"><g transform="rotate(-14 66 66)"><path d="M66 8c32 0 58 26 58 58s-26 58-58 58S8 98 8 66 34 8 66 8Z"/><path d="M66 18c26 0 48 22 48 48s-22 48-48 48-48-22-48-48 22-48 48-48Z" stroke-dasharray="3 4"/><text x="66" y="72" text-anchor="middle" fill="#2e7a4a" stroke="none" font-family="Google Sans Flex,Helvetica,Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="1.5">SUCCEEDS</text></g></svg>
+      </a>
+      <a class="card" href="https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:proposal/21">
+        <p class="label">Proposal</p>
+        <p class="num">#21</p>
+        <h3>Set the run_submitters allowlist</h3>
+        <p class="meta">1 flag</p>
+        <span class="go">Open note →</span>
+        <svg class="stamp" viewBox="0 0 132 132" fill="none" stroke="#b5372a" stroke-width="2.4" aria-hidden="true"><g transform="rotate(10 66 66)"><path d="M66 8c32 0 58 26 58 58s-26 58-58 58S8 98 8 66 34 8 66 8Z"/><path d="M66 18c26 0 48 22 48 48s-22 48-48 48-48-22-48-48 22-48 48-48Z" stroke-dasharray="3 4"/><text x="66" y="72" text-anchor="middle" fill="#b5372a" stroke="none" font-family="Google Sans Flex,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="3">FAILS</text></g></svg>
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="accuracy" aria-labelledby="acc-title">
+  <div class="wrap acc">
+    <div>
+      <p class="label">Replay against mainnet</p>
+      <p class="num">97.69%</p>
+      <svg class="wave" viewBox="0 0 560 28" preserveAspectRatio="none" fill="none" stroke="#1a1916" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 16c30-10 50 8 80 0s50-10 80 0 50 8 80 0 50-10 80 0 50 8 80 0 50-8 80 0 40 4 64-2"/></svg>
+    </div>
+    <div>
+      <h2 id="acc-title" class="acc-h">Close, not exact.</h2>
+      <p class="sub">Same outcome for 351,124 mainnet transactions. The replay can differ, and its state can drift after a mismatch. Read the note as a strong preview, not a promise.</p>
+    </div>
+  </div>
+</section>
+
+<footer><div class="wrap foot">
+  <a href="https://github.com/nice-bills/foresight">GitHub repository →</a>
+  <a href="https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1">Live notes realm →</a>
+</div></footer>
+
+<script>
+const cmd=document.getElementById('cmd');
+document.querySelectorAll('[data-client]').forEach(b=>b.addEventListener('click',()=>{
+  b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  cmd.textContent='foresight mcp install --client '+b.dataset.client;
+}));
+document.getElementById('copy').addEventListener('click',e=>{
+  navigator.clipboard&&navigator.clipboard.writeText(cmd.textContent).then(()=>{e.target.textContent='Copied';setTimeout(()=>e.target.textContent='Copy',1400)});
+});
+document.querySelectorAll('.diff').forEach(diff=>{
+  const h=diff.querySelector('.handle');let v=+diff.dataset.split||50;
+  const snaps=diff.parentElement.querySelectorAll('[data-snap]');
+  const set=n=>{v=Math.max(0,Math.min(100,n));diff.style.setProperty('--split',v+'%');h.setAttribute('aria-valuenow',Math.round(v));
+    h.setAttribute('aria-valuetext',Math.round(100-v)+'% after');
+    snaps.forEach(s=>s.setAttribute('aria-pressed',+s.dataset.snap===Math.round(v)));};
+  const move=e=>{const r=diff.getBoundingClientRect();set((e.clientX-r.left)/r.width*100)};
+  diff.addEventListener('pointerdown',e=>{diff.classList.remove('snap');diff.setPointerCapture(e.pointerId);move(e)});
+  diff.addEventListener('pointermove',e=>{if(diff.hasPointerCapture(e.pointerId))move(e)});
+  h.addEventListener('keydown',e=>{const k={ArrowLeft:-5,ArrowRight:5,Home:-100,End:100}[e.key];if(k!==undefined){e.preventDefault();diff.classList.add('snap');set(v+k)}});
+  snaps.forEach(s=>s.addEventListener('click',()=>{diff.classList.add('snap');set(+s.dataset.snap)}));
+  set(v);
+});
+const links=[...document.querySelectorAll('.nav a.l[href^="#"]')];
+const io=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting)links.forEach(t=>t.classList.toggle('on',t.getAttribute('href')==='#'+en.target.id))}),{rootMargin:'-45% 0px -50% 0px'});
+addEventListener('scroll',()=>links.forEach(t=>{const s=document.querySelector(t.getAttribute('href'));s&&io.observe(s)}),{once:true});
+</script>
+</body>
+</html>
