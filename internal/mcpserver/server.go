@@ -262,7 +262,10 @@ func (s *Server) previewProposal(ctx context.Context, _ *mcp.CallToolRequest, in
 	case src.id > 0:
 		bodyFile, cleanup, err = s.fetchProposalBody(ctx, src.id)
 	case src.file != "":
-		bodyFile = s.resolve(src.file)
+		bodyFile, err = s.resolve(src.file)
+		if err != nil {
+			return nil, nil, fmt.Errorf("proposal file: %w", err)
+		}
 		if _, statErr := os.Stat(bodyFile); statErr != nil {
 			return nil, nil, fmt.Errorf("proposal file: %w", statErr)
 		}
@@ -346,7 +349,10 @@ func (s *Server) previewTx(ctx context.Context, _ *mcp.CallToolRequest, in previ
 	if err := s.cacheReady(); err != nil {
 		return nil, nil, err
 	}
-	path := s.resolve(in.TxFile)
+	path, err := s.resolve(in.TxFile)
+	if err != nil {
+		return nil, nil, fmt.Errorf("transaction file: %w", err)
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, nil, fmt.Errorf("transaction file: %w", err)
@@ -504,12 +510,89 @@ func (s *Server) lockPreview() (func(), error) {
 	}, nil
 }
 
-// resolve makes a user-supplied path absolute against the repo root.
-func (s *Server) resolve(path string) string {
-	if filepath.IsAbs(path) {
-		return path
+// resolve resolves a user-supplied path against the configured repo root,
+// follows symlinks, and rejects any canonical path outside the root.
+func (s *Server) resolve(path string) (string, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return "", errors.New("path is empty")
 	}
-	return filepath.Join(s.root, path)
+	root, err := filepath.EvalSymlinks(s.root)
+	if err != nil {
+		return "", fmt.Errorf("resolve root %s: %w", s.root, err)
+	}
+	root, err = filepath.Abs(root)
+	if err != nil {
+		return "", fmt.Errorf("resolve root %s: %w", s.root, err)
+	}
+
+	candidate := path
+	if !filepath.IsAbs(candidate) {
+		candidate = filepath.Join(root, candidate)
+	}
+	candidate = filepath.Clean(candidate)
+
+	canonical, err := filepath.EvalSymlinks(candidate)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) && resolvesOutsideRoot(root, candidate, 0) {
+			return "", fmt.Errorf("path %q resolves outside the configured root %s", path, root)
+		}
+		return "", err
+	}
+	canonical, err = filepath.Abs(canonical)
+	if err != nil {
+		return "", err
+	}
+	if !isWithinRoot(root, canonical) {
+		return "", fmt.Errorf("path %q resolves outside the configured root %s", path, root)
+	}
+	return canonical, nil
+}
+
+// isWithinRoot reports whether path is equal to or inside root. Both must be
+// clean absolute paths.
+func isWithinRoot(root, path string) bool {
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
+// resolvesOutsideRoot checks a non-existent candidate by resolving the deepest
+// existing ancestor (and any dangling symlink at the leaf) so out-of-root paths
+// still get a boundary error instead of probing file existence.
+func resolvesOutsideRoot(root, candidate string, depth int) bool {
+	if depth > 16 {
+		return true
+	}
+	if target, err := os.Readlink(candidate); err == nil {
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(candidate), target)
+		}
+		return resolvesOutsideRoot(root, filepath.Clean(target), depth+1)
+	}
+	cur := candidate
+	var suffix []string
+	for {
+		resolved, err := filepath.EvalSymlinks(cur)
+		if err == nil {
+			resolved, err = filepath.Abs(resolved)
+			if err != nil {
+				return true
+			}
+			for i := len(suffix) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, suffix[i])
+			}
+			return !isWithinRoot(root, filepath.Clean(resolved))
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return !isWithinRoot(root, candidate)
+		}
+		suffix = append(suffix, filepath.Base(cur))
+		cur = parent
+	}
 }
 
 // listResult is the structured result of list_recent_proposals.

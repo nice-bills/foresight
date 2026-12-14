@@ -344,3 +344,119 @@ func mapKeys[V any](m map[string]V) []string {
 	}
 	return out
 }
+
+func makeFakeCache(t *testing.T, root string) {
+	t.Helper()
+	mk := func(rel string, dir bool) {
+		p := filepath.Join(root, rel)
+		var err error
+		if dir {
+			err = os.MkdirAll(p, 0o755)
+		} else {
+			err = os.MkdirAll(filepath.Dir(p), 0o755)
+			if err == nil {
+				err = os.WriteFile(p, []byte("x"), 0o644)
+			}
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk(".cache/fork/base", true)
+	mk(".cache/fork/genesis_full.json", false)
+	mk("bin/gnokey", false)
+	mk("bin/fsnode", false)
+	mk("data/local/keys", true)
+}
+
+func TestResolvePathContainment(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "repo")
+	outside := filepath.Join(base, "outside")
+	if err := os.MkdirAll(filepath.Join(root, "testdata"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	inRootFile := filepath.Join(root, "testdata", "proposal.gno")
+	if err := os.WriteFile(inRootFile, []byte("package main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outsideFile := filepath.Join(outside, "secret.txt")
+	if err := os.WriteFile(outsideFile, []byte("secret\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	escapeLink := filepath.Join(root, "testdata", "escape.gno")
+	if err := os.Symlink(outsideFile, escapeLink); err != nil {
+		t.Fatal(err)
+	}
+	danglingEscapeLink := filepath.Join(root, "testdata", "dangling-escape.gno")
+	if err := os.Symlink(filepath.Join(outside, "missing.gno"), danglingEscapeLink); err != nil {
+		t.Fatal(err)
+	}
+	inRootLink := filepath.Join(root, "testdata", "alias.gno")
+	if err := os.Symlink(inRootFile, inRootLink); err != nil {
+		t.Fatal(err)
+	}
+
+	wantCanonical, err := filepath.EvalSymlinks(inRootFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := New(Options{Root: root})
+
+	// Allowed in-root file (relative, absolute, and in-root symlink).
+	for _, in := range []string{"testdata/proposal.gno", inRootFile, "testdata/alias.gno"} {
+		got, err := s.resolve(in)
+		if err != nil {
+			t.Fatalf("resolve(%q) unexpected error: %v", in, err)
+		}
+		if got != wantCanonical {
+			t.Fatalf("resolve(%q) = %q, want %q", in, got, wantCanonical)
+		}
+	}
+
+	// Rejected paths: absolute outside root, ../ escape, symlink escape (live and dangling).
+	badCases := []struct {
+		name string
+		path string
+	}{
+		{"absolute outside root", outsideFile},
+		{"absolute missing outside root", filepath.Join(outside, "does-not-exist.gno")},
+		{"dotdot escape", "../outside/secret.txt"},
+		{"dotdot missing escape", "../outside/does-not-exist.gno"},
+		{"symlink escape", "testdata/escape.gno"},
+		{"dangling symlink escape", "testdata/dangling-escape.gno"},
+	}
+	for _, c := range badCases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := s.resolve(c.path)
+			if err == nil || !strings.Contains(err.Error(), "outside the configured root") {
+				t.Fatalf("resolve(%q) = (%q, %v), want outside-root error", c.path, got, err)
+			}
+		})
+	}
+
+	// Verify both preview_proposal and preview_tx reject out-of-root paths before
+	// touching the fork or lock.
+	makeFakeCache(t, root)
+	ctx := context.Background()
+	for _, c := range badCases {
+		t.Run("preview_proposal/"+c.name, func(t *testing.T) {
+			_, _, err := s.previewProposal(ctx, nil, previewProposalInput{ProposalFile: c.path})
+			if err == nil || !strings.Contains(err.Error(), "outside the configured root") {
+				t.Fatalf("previewProposal(%q) err = %v, want outside-root error", c.path, err)
+			}
+		})
+		t.Run("preview_tx/"+c.name, func(t *testing.T) {
+			_, _, err := s.previewTx(ctx, nil, previewTxInput{TxFile: c.path})
+			if err == nil || !strings.Contains(err.Error(), "outside the configured root") {
+				t.Fatalf("previewTx(%q) err = %v, want outside-root error", c.path, err)
+			}
+		})
+	}
+}
