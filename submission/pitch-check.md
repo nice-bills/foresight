@@ -22,7 +22,7 @@ For: a real core, tested hard and measured on all of mainnet's history. 56/56 e2
 Against, in order of cost:
 1. **The required Gno component is not readable anywhere.** Both testnet deploys wait on the testnet's package checker (stalled since 2026-12-12 05:11Z; our paths are not on its list). The realm page returns 404.
 2. **No mainnet deploy.** The event requires one, with the same key, and two lines at the top of Details. Not done: the wallet is empty.
-3. **The Gno part is thin next to the Go part.** The notes realm does not import `pagediff`; the page diffs are made off chain. An honest README says so, but a judge may see "the real work is not on chain".
+3. **The Gno part used to be thin next to the Go part.** Fixed 2026-12-14: notes/v1 imports `pagediff` and computes page diffs on chain, plus a `compare/<id>` page for disagreeing publishers.
 4. **No notes in the realm.** Even once approved, the page is empty.
 5. Weak spots stated openly: exact gas 16.73%; VM calls 93.89% against 97.69% headline; 8,031 pass→fail (2,810 one unfunded account); failure prediction 8.07% against a 0.22% base rate (corpus: 61.18% against a 56.00% constant); shadow 12/20 where a constant also scores 20/20.
 

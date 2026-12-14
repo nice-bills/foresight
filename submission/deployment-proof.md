@@ -1,14 +1,12 @@
 # Deployment proof
 
-## Current state (checked 2026-12-14, 14:10 to 14:12 UTC)
+## Current state (checked 2026-12-14)
 
-**Both testnet packages are live.**
-- The package checker (https://gpas.onyx.testnets.gno.land) lists both paths as `passed` on 2026-12-13 (pagediff 18:47:18Z, notes 18:47:25Z).
-- `gnokey query vm/qfile` returns the files for both paths.
-- The realm page answers HTTP 200: https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0
-- Two notes were posted with `foresight publish`:
-  - proposal 31, height 1856272, tx `AZ1SU1JX2tlK6xznWQ6C1G5r1Chhq6T6b1O9H0dMH7A=`
-  - proposal 21, height 1856273, tx `dGEQDfsJpNF7rtWPAr+tB+3XU7MgsUHK4nVAETsFAPM=`
+**Live on testnet (onyx-1).**
+- `notes/v1` (imports `pagediff`, computes page diffs on chain): `addpkg` at height 1860809, tx `qkpyCAc/xYMcCYmrOzOJxPvctAbMVx+Xzs7WYXYPeNk=`. The package checker passed it at 2026-12-14T18:34:48Z.
+- Notes on v1: proposal 31 at height 1860905 (tx `6dcEJxGB+d/+H3gJ3YuNpb8XWN4RO1yUqKbmzu7GyEc=`), proposal 21 at height 1860906 (tx `+onTGn98gxt/zIvYWAN/m6m30Pk68dQXQQy5A1QsltU=`).
+- Live: https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1 and the on-chain diff page https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:proposal/31
+- `pagediff/v0` and `notes/v0` passed the checker on 2026-12-13 (18:47:18Z, 18:47:25Z) and stay live. Two notes on v0: proposal 31 at 1856272 (tx `AZ1SU1JX2tlK6xznWQ6C1G5r1Chhq6T6b1O9H0dMH7A=`), proposal 21 at 1856273 (tx `dGEQDfsJpNF7rtWPAr+tB+3XU7MgsUHK4nVAETsFAPM=`).
 - Screenshots: [testnet-notes-home.png](../docs/screenshots/testnet-notes-home.png), [testnet-note-31.png](../docs/screenshots/testnet-note-31.png).
 
 The sections below are the earlier record from 2026-12-12, kept as it happened.
@@ -57,16 +55,16 @@ In plain words:
 | Piece | Path | Tx hash | Height | Check |
 |---|---|---|---|---|
 | `pagediff` | TODO (expected `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0`) | TODO | TODO | TODO |
-| `notes` | TODO (expected `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0`) | TODO | TODO | TODO |
+| `notes` | TODO (expected `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1`) | TODO | TODO | TODO |
 
 The two lines the hackathon wants at the top of Details (fill in after the deploy; check that the page loads first):
-- Mainnet deployment link: TODO (expected `https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0`)
-- Mainnet realm or package path: TODO (expected `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0`)
+- Mainnet deployment link: TODO (expected `https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1`)
+- Mainnet realm or package path: TODO (expected `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1`)
 
 ## What the Gno code does
 - `notes` realm: stores fiscal notes as immutable versions and renders pages. Only an admin and an allowlist can publish. It does not re-run a preview; it stores what was claimed. See `docs/onchain.md`.
 - `pagediff` package: a bounded line diff of two rendered pages that prints a fence-safe Markdown block.
-- Both pass `gno test` locally (v1.8.0 toolchain). The notes realm does not import `pagediff` yet; the note's page diffs are made off chain in `internal/report/diff.go`.
+- Both pass `gno test` locally (v1.8.0 toolchain). The v1 notes realm imports `pagediff` and computes the page diffs on chain when a page renders.
 - Two notes are posted on the testnet realm (2026-12-14). None on mainnet yet.
 
 ## Later submissions (2026-12-12)

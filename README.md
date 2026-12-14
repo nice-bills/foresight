@@ -94,7 +94,7 @@ The fork is a close copy, not an exact one. See the limits below.
 | Notes realm | _mainnet link to be added after the mainnet deploy_ | gno.land mainnet | [gno/r/notes](gno/r/notes) | Not deployed |
 | `pagediff` package | `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` | Gno testnet `onyx-1` | [gno/p/pagediff](gno/p/pagediff) | **Live.** Passed the testnet package check on 2026-12-13 (heights in [docs/deployments.md](docs/deployments.md)). Imported by `notes/v1` to compute page diffs and publisher comparisons on chain. Tested with `gno test`. |
 
-Live testnet page: [onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0).
+Live testnet page: [onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1).
 
 **What the notes realm does.** It stores fiscal notes. Only the admin and an allowlist of posters can publish. Each publish is a new immutable version, and nothing is overwritten (up to 50 versions per proposal and publisher). Each note holds the proposal id, the simulated network and height, the fork digest, the verdict, the red flags, the Markdown body and the report digest. It renders pages such as `proposal/<id>` (the latest note from each publisher, and whether their digests agree) and `note/<id>/<version>`. The realm does not re-run a preview, so it stores what was claimed. Trust comes from re-running Foresight and comparing digests. Details: [docs/onchain.md](docs/onchain.md).
 
