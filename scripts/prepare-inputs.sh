@@ -113,6 +113,14 @@ if [ ! -s "$NODE/config/config.toml" ]; then
   mkdir -p "$NODE/config"
   "$GNOLAND" config init --config-path "$NODE/config/config.toml"
 fi
+# A restartable lone-validator local fork needs fast_sync off (the generated
+# default is true) and a short commit timeout; otherwise a previewed copy of
+# the base answers RPC but never starts consensus.
+cfg="$NODE/config/config.toml"
+grep -qE '^fast_sync[[:space:]]*=' "$cfg" || { echo "fork input error: $cfg has no fast_sync setting" >&2; exit 1; }
+grep -qE '^timeout_commit[[:space:]]*=' "$cfg" || { echo "fork input error: $cfg has no timeout_commit setting" >&2; exit 1; }
+sed -i 's|^fast_sync[[:space:]]*=.*|fast_sync = false|' "$cfg"
+sed -i 's|^timeout_commit[[:space:]]*=.*|timeout_commit = "1s"|' "$cfg"
 need_secrets=0
 for file in priv_validator_key.json priv_validator_state.json node_key.json; do
   [ -s "$NODE/secrets/$file" ] || need_secrets=1

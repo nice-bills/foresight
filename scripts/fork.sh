@@ -196,6 +196,10 @@ if grep -qE '^moniker[[:space:]]*=' "$CFG"; then
 else
   printf 'moniker = "%s"\n' "$MONIKER" >> "$CFG"
 fi
+# The previewed base is restarted as a lone validator: keep fast_sync off and
+# a short commit timeout, or the restarted node never starts consensus.
+sed -i 's|^fast_sync[[:space:]]*=.*|fast_sync = false|' "$CFG"
+sed -i 's|^timeout_commit[[:space:]]*=.*|timeout_commit = "1s"|' "$CFG"
 status_field() { curl -s -m2 localhost:26657/status 2>/dev/null | jq -r "$1 // empty" 2>/dev/null; }
 node_is_ours() { [ "$(status_field '.result.node_info.moniker')" = "$MONIKER" ]; }
 node_height() { status_field '.result.sync_info.latest_block_height'; }
