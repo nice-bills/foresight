@@ -119,9 +119,21 @@ func TestMCPServerSubprocess(t *testing.T) {
 		}
 		names[tool.Name] = true
 	}
-	for _, want := range []string{"preview_proposal", "preview_call", "preview_tx", "list_recent_proposals", "read_note"} {
+	for _, want := range []string{"preview_proposal", "preview_call", "preview_tx", "list_recent_proposals", "read_note", "predict_tx", "latest_notes", "watch_once", "explain_flags", "compare_notes", "publish_note", "status", "snapshot", "backtest", "shadow_report", "shadow_score"} {
 		if !names[want] {
 			t.Fatalf("tool %q not listed; got %v", want, names)
+		}
+	}
+	promptNames := map[string]bool{}
+	for p, err := range cs.Prompts(ctx, nil) {
+		if err != nil {
+			t.Fatalf("prompts/list: %v", err)
+		}
+		promptNames[p.Name] = true
+	}
+	for _, want := range []string{"should_i_vote", "is_transaction_safe"} {
+		if !promptNames[want] {
+			t.Fatalf("prompt %q not listed; got %v", want, promptNames)
 		}
 	}
 

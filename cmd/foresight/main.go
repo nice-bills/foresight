@@ -65,7 +65,13 @@ func main() {
 	case "shadow":
 		err = cmdShadow(os.Args[2:])
 	case "mcp":
-		err = cmdMCP(os.Args[2:])
+		if len(os.Args) > 2 && os.Args[2] == "install" {
+			err = cmdMCPInstall(os.Args[3:])
+		} else {
+			err = cmdMCP(os.Args[2:])
+		}
+	case "setup":
+		err = cmdSetup(os.Args[2:])
 	default:
 		usage()
 	}

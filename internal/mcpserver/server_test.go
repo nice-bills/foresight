@@ -256,6 +256,79 @@ func TestNotePath(t *testing.T) {
 	}
 }
 
+func TestAgentToolsMarkdownAndSafety(t *testing.T) {
+	s := New(Options{Root: t.TempDir()})
+	ctx := context.Background()
+	res, _, err := s.explainFlags(ctx, nil, emptyInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := res.Content[0].(*mcp.TextContent).Text
+	for _, want := range []string{"sensitive-realm", "param-delegated", "large-outflow", "new-authority"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("explain_flags missing %q", want)
+		}
+	}
+	res, _, err = s.status(ctx, nil, emptyInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text = res.Content[0].(*mcp.TextContent).Text
+	for _, want := range []string{".cache/fork/base", "docs/rebuild-cache.md", "height"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("status missing %q", want)
+		}
+	}
+	if _, _, err = s.publishNote(ctx, nil, publishInput{NoteFile: "../../etc/passwd", ProposalID: 1}); err == nil || !strings.Contains(err.Error(), "outside") {
+		t.Fatalf("publish_note path error=%v", err)
+	}
+	if _, err = s.resolve("../../tmp/nope"); err == nil || !strings.Contains(err.Error(), "outside") {
+		t.Fatalf("resolve path error=%v", err)
+	}
+}
+
+func TestEveryAgentToolHandler(t *testing.T) {
+	root := t.TempDir()
+	s := New(Options{Root: root, RPCURL: "http://127.0.0.1:1", IndexerURL: "http://127.0.0.1:1"})
+	ctx := context.Background()
+	if _, _, err := s.latestNotes(ctx, nil, emptyInput{}); err == nil {
+		t.Fatal("latest_notes: expected fake RPC failure")
+	}
+	if _, _, err := s.compareNotes(ctx, nil, proposalInput{ProposalID: 1, RPC: "http://127.0.0.1:1"}); err == nil {
+		t.Fatal("compare_notes: expected fake RPC failure")
+	}
+	if _, _, err := s.snapshot(ctx, nil, snapshotInput{Pages: []string{"gno.land/r/gov/dao:"}}); err == nil {
+		t.Fatal("snapshot: expected fake RPC failure")
+	}
+	if _, _, err := s.backtest(ctx, nil, backtestInput{}); err != nil {
+		t.Fatalf("backtest empty inputs: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "data/shadow"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "data/shadow/scoreboard.jsonl"), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.shadowReport(ctx, nil, shadowInput{}); err != nil {
+		t.Fatalf("shadow_report: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, ".cache/watch"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".cache/watch/proposal-1.json"), []byte(`{"title":"fake"}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.shadowScore(ctx, nil, shadowInput{}); err == nil {
+		t.Fatal("shadow_score: expected fake RPC failure")
+	}
+	if _, _, err := s.publishNote(ctx, nil, publishInput{NoteFile: "missing.json", ProposalID: 1}); err == nil {
+		t.Fatal("publish_note: expected missing file error")
+	}
+	if _, _, err := s.predictTx(ctx, nil, predictInput{}); err == nil {
+		t.Fatal("predict_tx: expected missing tx path error")
+	}
+}
+
 func TestPreviewResultCarriesJSONAndMarkdown(t *testing.T) {
 	n := &report.Note{
 		Title:   "t",

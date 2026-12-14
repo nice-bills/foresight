@@ -12,6 +12,17 @@ Foresight helps people who vote on changes to the Gno network (a public blockcha
 
 *A real Foresight note, posted to a private test copy of the network and shown in its web viewer. Two HIGH red flags, and the power of one validator (a computer that signs blocks) going from 60 to 1. More on the numbers below: the 60 is the test copy's value, not mainnet's.*
 
+## Use it from your AI agent
+
+Foresight is built for your agent: ask a question and it can preview a proposal, transaction or realm call through MCP.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/nice-bills/foresight/main/scripts/install.sh | sh -s -- --client claude
+```
+
+See [docs/mcp.md](docs/mcp.md) for all tools, example prompts, client setup and safety limits. Previews run on a local fork; they never send a mainnet transaction.
+
+
 ## The problem
 
 On gno.land, the network's rules are changed by proposals that the governance body votes on. That body is called GovDAO (the Gno DAO: a group of members who vote). A proposal is a small program. Voters see its title and a vote percentage. They do not see what it does when it runs.
@@ -33,16 +44,6 @@ A real case: Gnoscan's governance page lists proposal #10, "Set validator moul t
 5. Optionally, the note is posted to the **Foresight notes realm** on chain, so anyone can read it in gnoweb and re-run it to check the digest (a hash of the full report). `foresight publish -note note.json -proposal N -network <chain>` builds that call and rechecks the digest first ([docs/deployments.md](docs/deployments.md)).
 
 `foresight watch` does steps 1 to 4 on its own for every new GovDAO proposal.
-
-### Use it from your AI agent
-
-`foresight mcp` is a stdio MCP server, so Claude Code, Cursor or Codex can answer "what would GovDAO proposal 31 change?" by running the same preview and reading the note back.
-
-```sh
-claude mcp add foresight -- /path/to/foresight mcp
-```
-
-Cursor and Codex snippets, the five tools, and example prompts are in [docs/mcp.md](docs/mcp.md). Previews still run on the local copy of mainnet and never send a mainnet transaction.
 
 ## Why gno.land
 
@@ -108,57 +109,13 @@ This is a plan. There are no outside users yet.
 
 ## Run it
 
-### Lightest path: tests only (no mainnet copy)
-
-This needs Go (the only outside dependency is the official MCP Go SDK, used by `foresight mcp`) and nothing else.
+The agent setup is the main path. It installs Foresight, checks Go and the Gno toolchain, builds the local fork cache if needed, and prints the Claude Code setup command. Pass `--client cursor`, `--client codex` or `--client vscode` to choose another client:
 
 ```sh
-go vet ./...
-go test ./...
+curl -fsSL https://raw.githubusercontent.com/nice-bills/foresight/main/scripts/install.sh | sh -s -- --client claude
 ```
 
-The Gno tests need a Gno toolchain (the docs use v1.8.0) and its source tree as `GNOROOT`:
-
-```sh
-export GNOROOT=/path/to/gno          # a gno v1.8.0 checkout
-(cd gno/p/pagediff && gno test .)
-(cd gno/r/notes && gno test .)
-```
-
-`scripts/test-all.sh` runs all of the above plus the Python scorer's tests. It expects the author's `.cache/gno` layout.
-
-### Full path: preview a real proposal
-
-This is heavy. It needs a local copy of mainnet, built once.
-
-- **Needs:** Linux with systemd user services (the node runs as a unit), Go, and Python 3. Peak memory is about 3.2 GB while building the copy and about 2 GB per running node.
-- **Builds from public sources:** a `gno` v1.8.0 clone (about 200 MB), mainnet's genesis file (57 MB compressed), and the `tx-exports` history (about 230 MB). The slim copy it makes is about 150 MB.
-- **Time:** about 12 minutes to rebuild the inputs and both copies, measured on 2026-12-09. The whole recipe is in [docs/rebuild-cache.md](docs/rebuild-cache.md).
-- **Rough edges:** `scripts/env.sh` and `scripts/build-gno.sh` hard-code the author's checkout path and Go location. Edit them first. The author's full `.cache` was 7.9 GB, including test runs and the full-replay copy, which you do not need.
-
-Then:
-
-```sh
-mkdir -p bin && go build -o bin/foresight ./cmd/foresight
-
-# A GovDAO proposal (a file that creates the proposal)
-./bin/foresight preview -proposal testdata/proposals/h486402_Set_validator_moul_to_voting_power_1.gno \
-  -title "Set validator moul to voting power 1"
-
-# Any transaction, from an unsigned tx file
-./bin/foresight preview -tx testdata/txs/send.json
-
-# One realm call: pkgpath,func,args...
-./bin/foresight preview -msg-call gno.land/r/moul/x/reaper/v0,Post,hello,0
-
-# Faster repeat runs: keep a node warm (about 4 s instead of about 22 s)
-./bin/foresight preview -warm -proposal ...
-
-# Watch mainnet and preview every new GovDAO proposal (read-only towards mainnet)
-./bin/foresight watch -once -out .cache/watch
-```
-
-`-tx` and `-msg-call` cannot hold the real sender's key. They sign as a stand-in local account, `fsuser`, and the note says so ([docs/tx-preview.md](docs/tx-preview.md)). Add `-json` for the JSON report.
+The fork base is about 153 MB and is built from public sources; see [docs/rebuild-cache.md](docs/rebuild-cache.md). To run manually, build with `go build -o bin/foresight ./cmd/foresight`, then use `bin/foresight mcp -root "$PWD"`. For all tools and client config, see [docs/mcp.md](docs/mcp.md).
 
 ### Limits: read before trusting a note
 

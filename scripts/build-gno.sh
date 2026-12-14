@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Build gnoland, gnokey, gnogenesis (and gnodev) from .cache/gno into ./bin. Low-memory settings.
 set -euo pipefail
-ROOT=/home/bills/code/foresight
-source $ROOT/scripts/env.sh
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+source "$ROOT/scripts/env.sh"
 cd $ROOT/.cache/gno
 VERSION=$(git describe --tags --exact-match --match 'v*')
 FLAGS="-trimpath -ldflags -X=github.com/gnolang/gno/tm2/pkg/version.Version=$VERSION"

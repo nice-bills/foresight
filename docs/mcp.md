@@ -1,175 +1,113 @@
-# Use Foresight from an AI agent (MCP)
-
-`foresight mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server over
-stdin/stdout. Claude Code, Cursor, Codex and any other MCP client can call Foresight when
-someone asks a question like *"what would GovDAO proposal 31 change?"* or *"is it safe to
-call this realm function?"*.
-
-The agent gets the same fiscal note the command line prints: the outcome, HIGH/MED red flags,
-page diffs, balance changes, and validator or permission changes. Every preview runs on the
-local copy of gno.land that `foresight preview` uses. **Nothing is sent to mainnet.**
-
-## Before you start
-
-1. Build the binary:
-
-   ```sh
-   go build -o bin/foresight ./cmd/foresight
-   ```
-
-2. The preview tools need the local fork cache and the gno binaries. If you have run
-   `foresight preview` on this checkout, they are already there. If not, follow
-   [rebuild-cache.md](rebuild-cache.md). The server checks for
-   `.cache/fork/base`, `.cache/fork/genesis_full.json`, `bin/gnokey`, `bin/fsnode` and
-   `data/local/keys`, and returns a plain error naming the missing path and this recipe
-   when one is absent.
-
-3. Start the server by hand once to check it:
-
-   ```sh
-   ./bin/foresight mcp -root "$PWD"
-   ```
-
-   It prints JSON-RPC on stdout and keeps running until stdin closes. Logs go to stderr.
-   Flags: `-root` (repo root, default `.`), `-rpc` (mainnet RPC, default
-   `https://rpc.gno.land`), `-indexer` (tx-indexer, default
-   `https://indexer.gno.land/graphql/query`).
-
-## Claude Code
+# Use Foresight from your agent
 
 ```sh
-claude mcp add foresight -- /path/to/foresight mcp
+curl -fsSL https://raw.githubusercontent.com/nice-bills/foresight/main/scripts/install.sh | sh -s -- --client claude
 ```
 
-`claude mcp add` runs the server from the directory where you invoke Claude Code, so use the
-explicit root when Foresight lives elsewhere:
+The installer clones the public repository and builds the CLI. `foresight setup`
+checks Go, the Gno toolchain and the local fork. The fork base is about 153 MB;
+see [rebuild-cache.md](rebuild-cache.md) for its public-source recipe. MCP uses
+standard input and output; diagnostic logs go to standard error.
 
-```sh
-claude mcp add foresight -- /path/to/foresight mcp -root /path/to/foresight
-```
+## Tools
 
-## Cursor
+| Tool | What it does | Example prompt |
+|---|---|---|
+| `preview_proposal` | Simulates a GovDAO proposal on the local fork. | “What changes if proposal 31 executes?” |
+| `preview_call` | Simulates a realm function call. | “What would `Post("hello", "0")` change?” |
+| `preview_tx` | Simulates a transaction file, signed with a local stand-in key. | “Preview `testdata/txs/send.json`.” |
+| `predict_tx` | Reports whether a transaction fails on the local fork, with the historical base rate. | “Will `tx.json` fail?” |
+| `list_recent_proposals` | Lists recent mainnet proposals. | “What is GovDAO voting on?” |
+| `latest_notes` / `watch_once` | Finds recent proposals and previews each one. | “Check for new proposals and preview them.” |
+| `read_note` | Reads one published note. | “Read note 7 from the Onyx testnet.” |
+| `compare_notes` | Reads the notes realm proposal page and compares publisher digests. | “Do publishers agree on proposal 31?” |
+| `explain_flags` | Explains every red-flag rule in plain language. | “What does `param-delegated` mean?” |
+| `snapshot` | Reads selected pages and balances from an RPC endpoint. | “Snapshot the DAO members page.” |
+| `backtest` | Compares prediction files with known outcomes. | “Score these predictions against the failed corpus.” |
+| `shadow_report` | Summarizes the saved shadow scoreboard. | “How accurate were past notes?” |
+| `shadow_score` | Checks saved notes against executed mainnet proposals and updates the local scoreboard. | “Score the saved watcher notes.” |
+| `publish_note` | Simulates publishing by default; confirmed broadcasts are restricted to Onyx testnet. | “Simulate publishing this note for proposal 31.” |
+| `status` | Checks setup and names repair commands. | “Is the fork cache ready?” |
 
-Add this to `~/.cursor/mcp.json` (your own tools) or `.cursor/mcp.json` in a project:
+Every preview returns Markdown for an agent to explain and structured JSON for
+other tools. Paths such as transaction files, proposal files, corpora and the
+shadow scoreboard must resolve inside the configured Foresight checkout.
+
+### Example prompts and answers
+
+**“Should I vote yes on proposal 31?”** The agent calls `preview_proposal` with
+`{"proposal_id":31}` and explains the note. Example answer: “The local copy
+executes it and reports a HIGH validator-set warning. The copy is not exact;
+validator power and GovDAO member data are local values. This is evidence for
+your decision, not a vote recommendation.”
+
+**“Is this transaction safe?”** The agent calls `preview_tx` with a repository
+relative `tx_file`. Example answer: “The local simulation succeeds and shows no
+HIGH flags. It uses a stand-in account and cannot prove the real sender's
+sequence, signature, balance or current chain state.”
+
+**“Will this transaction fail?”** `predict_tx` uses the same local simulation.
+Its historical precision is 61.18% on an artificially failure-heavy sample,
+but only **0.27% at mainnet's real failure rate**. The false-alarm rate is
+60.4%. Example answer: “The fork says it fails with this error, but Foresight's
+real-rate failure prediction is weak; verify the transaction independently.”
+
+**“Do publishers agree on proposal 31?”** `compare_notes` reads the testnet
+proposal page. Example answer: “The report digests match, so the stored report
+contents agree. That does not show that either report matches mainnet.”
+
+**“What do these flags mean?”** `explain_flags` returns short descriptions.
+Example answer: “`param-delegated` means another realm can now control a chain
+setting. It is a warning to inspect the exact setting and recipient.”
+
+**“Can you publish this note?”** `publish_note` simulates unless
+`confirm: true`; confirmed broadcasts always target `onyx-1` and the official
+Onyx testnet RPC. The server never accepts a mainnet target. The response
+suppresses password, seed and private-key output.
+
+## Setup by client
+
+`foresight mcp install --client NAME` prints a diff before writing a config.
+Use `--dry-run` to print only. Existing non-Foresight server entries are kept;
+an existing Foresight entry is left for the user to edit explicitly.
+
+- **Claude Code:** the command prints `claude mcp add foresight -- <absolute
+  path>/foresight mcp -root <checkout>`. Claude Code manages this with its CLI.
+  [Claude MCP docs](https://code.claude.com/docs/en/mcp).
+- **Cursor:** merges `~/.cursor/mcp.json`, under `mcpServers`.
+  [Cursor MCP docs](https://docs.cursor.com/context/mcp).
+- **Codex:** adds an `[mcp_servers.foresight]` section to
+  `~/.codex/config.toml`. [Codex config reference](https://developers.openai.com/codex/config-reference/).
+- **VS Code Copilot:** merges `~/.copilot/mcp-config.json`, under `mcpServers`, with `type: "stdio"`.
+  [VS Code MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
+
+Example JSON entry:
 
 ```json
 {
   "mcpServers": {
     "foresight": {
-      "command": "/path/to/foresight",
-      "args": ["mcp", "-root", "/path/to/foresight"]
+      "command": "/absolute/path/foresight/bin/foresight",
+      "args": ["mcp", "-root", "/absolute/path/foresight"]
     }
   }
 }
 ```
 
-Restart Cursor, or reload the MCP servers from its settings, after saving the file.
+## Safety and limits
 
-## Codex
+- Previews run against a local fork and do not send transactions.
+- The fork is close to mainnet, not exact. Replay outcome match is 95.14%
+  overall and 87.02% for smart-contract calls; later state can drift.
+- GovDAO members, vote percentages and validator powers on the fork are local
+  stand-ins. A preview can fail because historical state is absent.
+- `preview_tx` signs with a local stand-in key, not the user's real account.
+- `publish_note` simulates by default. `confirm: true` can broadcast only to
+  `onyx-1`; it refuses mainnet by construction. Never place key material in a
+  prompt or tool argument.
+- Preview operations share `.cache/fork/heavy.lock` and fail fast if another
+  heavy run holds it.
 
-Add this to `~/.codex/config.toml` (or `.codex/config.toml` in a trusted project):
-
-```toml
-[mcp_servers.foresight]
-command = "/path/to/foresight"
-args = ["mcp", "-root", "/path/to/foresight"]
-```
-
-Restart the Codex CLI. `codex mcp list` shows the server once it is configured.
-
-## Tools
-
-| Tool | What it does | Needs the fork cache? |
-|---|---|---|
-| `preview_proposal` | Runs a GovDAO proposal on the local fork and returns its note. Give `proposal_id` for a live mainnet proposal, or `proposal_file` for a `.gno` file that creates one. | Yes |
-| `preview_call` | Runs one realm call (`realm`, `function`, `args`) on the local fork and returns its note. | Yes |
-| `preview_tx` | Runs a signed or unsigned transaction file (`tx_file`) on the local fork and returns its note. Supports `MsgCall`, `MsgRun` and `MsgSend`. | Yes |
-| `list_recent_proposals` | Lists recent GovDAO proposals with status, read from mainnet RPC. | No |
-| `read_note` | Reads a note published to the Foresight notes realm (`note_id`, optional `version`). | No |
-
-Every preview tool takes `timeout_seconds` (default 600, minimum 10, maximum 3600). Each
-preview result has two parts:
-
-- **text content**: the Markdown fiscal note, ready to show a person.
-- **structured content**: the same note as JSON, with a `digest` field. This is the shape
-  `foresight preview -json` prints.
-
-`preview_call` accepts `send`, `gas_wanted`, `gas_fee` and `signer` for the transaction it
-builds. The default signer is the local stand-in key `fsuser`: not the caller's account, not
-a GovDAO member, and the note says so.
-
-### What the preview tools do with flags
-
-The agent should explain these to a non-technical person in plain words:
-
-- **HIGH / MED red flags** are warnings from Foresight's rules, for example "changes the
-  validator set" or "halts the chain". HIGH means the note thinks it is dangerous.
-- **Pages changed** are the realm pages whose rendered text would change, with a diff.
-  A realm is a smart contract with a readable page.
-- **Balances changed** are coin movements. A transaction preview uses a stand-in key, so a
-  row for that key is not the user's own balance.
-- **Fork copy** means the numbers come from a local copy of mainnet, not mainnet itself.
-  GovDAO member tiers, YES percentages and validator powers are the copy's values.
-
-## Example prompts
-
-1. **"What would GovDAO proposal 31 change?"**
-
-   The agent calls `preview_proposal` with `{"proposal_id": 31}`. Foresight finds the
-   proposal's creation transaction through the public tx-indexer, writes its `MsgRun` body
-   to a temporary `.gno` file, creates and votes on it on the local fork, executes it, and
-   returns the note. If the indexer cannot find an old proposal, the agent should say so and
-   ask for the creation `.gno` file, then call `preview_proposal` with
-   `{"proposal_file": "path/to/proposal.gno"}`.
-
-2. **"Is it safe to call `gno.land/r/moul/x/reaper/v0.Post` with `hello` and `0`?"**
-
-   The agent calls `preview_call` with
-   `{"realm": "gno.land/r/moul/x/reaper/v0", "function": "Post", "args": ["hello", "0"]}`.
-   It gets a note with the outcome, the page diff and any flags, and can answer with the
-   caveat that the call was signed by a local stand-in key, not the user.
-
-3. **"What has GovDAO been voting on lately, and did anyone publish a note for #31?"**
-
-   The agent calls `list_recent_proposals` (cheap, no fork) to get GovDAO ids, titles and
-   statuses. If the user also has a Foresight note link, the agent calls `read_note` with that
-   note id, using `rpc: "https://rpc.onyx.testnets.gno.land"` while the notes realm is only on
-   testnet. It should repeat that a published note is a claim and that re-running
-   `preview_proposal` is how to check it.
-
-4. **"Preview this transaction file before I sign it."**
-
-   The agent calls `preview_tx` with `{"tx_file": "/path/to/tx.json"}`. Foresight drops the
-   file's signatures, signs as `fsuser` on the local fork, runs it and returns the note. The
-   note says plainly that the stand-in account is not the original sender.
-
-## Limits
-
-- **One preview at a time.** A preview takes the shared heavy-run lock
-  (`.cache/fork/heavy.lock`) and the cold-node lock, so it cannot collide with the end-to-end
-  suite, an exact replay, or another preview. If the heavy lock is held, the tool returns at
-  once with a clear message instead of waiting behind a multi-minute run.
-- **Previews are slow.** About 20-30 seconds cold. The first call in a session may also wait
-  for the fork copy and a node start. The default timeout is 10 minutes.
-- **Live proposal lookup depends on the indexer.** `proposal_id` works when the public
-  tx-indexer can return the creation transaction. The repo's watcher uses the same finder.
-  For very old proposals, or when the indexer is down, use `proposal_file`.
-- **The notes realm is not on mainnet yet.** `read_note` reads whatever RPC you give it. The
-  realm currently lives on the Gno testnet `onyx-1`
-  (`https://rpc.onyx.testnets.gno.land`); mainnet returns a "package not found" error that the
-  tool explains.
-- **A note is a claim.** The notes realm stores what a publisher said; it cannot re-run a
-  preview. Trust comes from re-running Foresight and comparing digests.
-- **The fork is close, not exact.** Read the limits in the main [README](../README.md) before
-  repeating a note as fact. The replay matches mainnet's outcome on 95.14% of all
-  transactions and 87.02% of smart-contract calls; after the first mismatch, state drifts.
-
-## Troubleshooting
-
-| Message | What to do |
-|---|---|
-| `the local fork cache is missing` | Build it once with `scripts/fork.sh`; see [rebuild-cache.md](rebuild-cache.md). Or start the server with `-root` pointing at the checkout that has it. |
-| `another Foresight heavy run holds .cache/fork/heavy.lock` | Wait for the end-to-end suite, exact replay or other preview to finish, then ask again. |
-| `the notes realm ... is not live` | Pass `rpc: "https://rpc.onyx.testnets.gno.land"` (testnet) or omit `read_note`. |
-| `fetch GovDAO proposal #N from mainnet` | The indexer could not find the creation transaction. Save the proposal's creation `.gno` file and use `proposal_file`. |
-| `the stand-in key fsuser has no account on this fork` | Rebuild the fork base with `scripts/fork.sh`; it funds `fsuser` through `scripts/standin_key.sh`. |
+For the rules behind warning flags call `explain_flags`. For the complete
+technical limits, read [mainnet-judge.md](mainnet-judge.md) and
+[tx-preview.md](tx-preview.md).

@@ -1,10 +1,13 @@
 # source me: puts Go + foresight bin on PATH, low-memory build settings
-export PATH="$HOME/.local/share/mise/installs/go/1.25.14/bin:/home/bills/code/foresight/bin:$PATH"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+GO_BIN="$HOME/.local/share/mise/installs/go/1.25.14/bin"
+[ -x "$GO_BIN/go" ] || GO_BIN=""
+export PATH="$GO_BIN:$ROOT/bin:$PATH"
 export GOFLAGS="-p=3"
 export GOMAXPROCS=4
 export GOGC=50
 export GOPROXY="https://proxy.golang.org,direct"
-export GNOROOT=/home/bills/code/foresight/.cache/gno
+export GNOROOT="${GNOROOT:-$ROOT/.cache/gno}"
 
 # cold_lock_path [port] prints the machine-wide claim for the cold node's RPC
 # port. Keyed by port, not by checkout: every clone uses the same unit and

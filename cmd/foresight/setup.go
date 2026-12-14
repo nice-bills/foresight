@@ -1,0 +1,201 @@
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+func cmdSetup(args []string) error {
+	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
+	root := fs.String("root", ".", "Foresight checkout")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	r, err := filepath.Abs(*root)
+	if err != nil {
+		return err
+	}
+	if _, err := exec.LookPath("go"); err != nil {
+		return fmt.Errorf("Go is missing; install Go 1.23 or newer")
+	}
+	if err := exec.Command("go", "version").Run(); err != nil {
+		return fmt.Errorf("Go toolchain is not working: %w", err)
+	}
+	gnoroot := filepath.Join(r, ".cache/gno")
+	if _, err := os.Stat(filepath.Join(gnoroot, "gno.land/cmd/gnokey")); err != nil {
+		if err := os.MkdirAll(filepath.Dir(gnoroot), 0755); err != nil {
+			return err
+		}
+		clone := exec.Command("git", "clone", "--depth", "1", "--branch", "v1.8.0", "https://github.com/gnolang/gno.git", gnoroot)
+		clone.Dir = r
+		clone.Stdout = os.Stdout
+		clone.Stderr = os.Stderr
+		if e := clone.Run(); e != nil {
+			return fmt.Errorf("fetch Gno v1.8.0 source: %w", e)
+		}
+		patch := exec.Command("git", "apply", "../../scripts/gno-local.patch")
+		patch.Dir = gnoroot
+		patch.Stdout = os.Stdout
+		patch.Stderr = os.Stderr
+		if e := patch.Run(); e != nil {
+			return fmt.Errorf("apply Foresight Gno patch: %w", e)
+		}
+	}
+	for _, p := range []string{"bin/gnokey", "bin/fsnode"} {
+		if _, err := os.Stat(filepath.Join(r, p)); err != nil {
+			cmd := exec.Command("bash", "scripts/build-gno.sh")
+			cmd.Dir = r
+			cmd.Stdout = os.Stdout
+			cmd.Stderr = os.Stderr
+			if e := cmd.Run(); e != nil {
+				return fmt.Errorf("build Gno binaries: %w", e)
+			}
+			if _, e := os.Stat(filepath.Join(r, "bin/fsnode")); os.IsNotExist(e) {
+				if e := os.Symlink("gnoland", filepath.Join(r, "bin/fsnode")); e != nil {
+					return fmt.Errorf("link bin/fsnode: %w", e)
+				}
+			}
+			break
+		}
+	}
+	if _, err := os.Stat(filepath.Join(r, ".cache/fork/base")); err != nil {
+		cmd := exec.Command("bash", "scripts/fork.sh")
+		cmd.Dir = r
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		if e := cmd.Run(); e != nil {
+			return fmt.Errorf("build fork cache: %w", e)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(r, "bin"), 0755); err != nil {
+		return err
+	}
+	build := exec.Command("go", "build", "-o", "bin/foresight", "./cmd/foresight")
+	build.Dir = r
+	build.Stdout = os.Stdout
+	build.Stderr = os.Stderr
+	if err := build.Run(); err != nil {
+		return err
+	}
+	fmt.Println("Ready. Ask your agent: Should I vote yes on proposal 31?")
+	return nil
+}
+
+func cmdMCPInstall(args []string) error {
+	fs := flag.NewFlagSet("mcp install", flag.ContinueOnError)
+	client := fs.String("client", "", "claude, cursor, codex or vscode")
+	dry := fs.Bool("dry-run", false, "show config changes without writing")
+	root := fs.String("root", ".", "Foresight checkout")
+	home := fs.String("home", "", "override user home (for testing)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *client == "" {
+		return fmt.Errorf("mcp install requires --client claude|cursor|codex|vscode")
+	}
+	r, err := filepath.Abs(*root)
+	if err != nil {
+		return err
+	}
+	exe := filepath.Join(r, "bin/foresight")
+	userHome := *home
+	if userHome == "" {
+		userHome, err = os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+	}
+	if *client == "claude" {
+		fmt.Printf("Claude Code command:\nclaude mcp add foresight -- %s mcp -root %s\n", exe, r)
+		return nil
+	}
+	path, old, updated, err := mcpConfig(*client, userHome, exe, r)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("--- %s (before)\n+++ %s (after)\n%s", path, path, simpleDiff(old, updated))
+	if *dry {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(updated), 0600)
+}
+
+func mcpConfig(client, home, exe, root string) (string, string, string, error) {
+	var path, old, updated string
+	switch client {
+	case "cursor":
+		path = filepath.Join(home, ".cursor/mcp.json")
+	case "vscode":
+		path = filepath.Join(home, ".copilot/mcp-config.json")
+	case "codex":
+		path = filepath.Join(home, ".codex/config.toml")
+	default:
+		return "", "", "", fmt.Errorf("unknown MCP client %q", client)
+	}
+	b, err := os.ReadFile(path)
+	if err == nil {
+		old = string(b)
+	} else if !os.IsNotExist(err) {
+		return "", "", "", err
+	}
+	if client == "codex" {
+		if strings.Contains(old, "[mcp_servers.foresight]") {
+			return "", "", "", fmt.Errorf("%s already has an [mcp_servers.foresight] entry; edit it manually to avoid overwriting it", path)
+		}
+		updated = old + fmt.Sprintf("\n[mcp_servers.foresight]\ncommand = %q\nargs = [\"mcp\", \"-root\", %q]\n", exe, root)
+		return path, old, updated, nil
+	}
+	var doc map[string]any
+	key := "mcpServers"
+	if strings.TrimSpace(old) == "" {
+		doc = map[string]any{"mcpServers": map[string]any{}}
+	} else if err := json.Unmarshal([]byte(old), &doc); err != nil {
+		return "", "", "", fmt.Errorf("parse %s: %w", path, err)
+	}
+	if client == "vscode" {
+		key = "mcpServers"
+	}
+	servers, ok := doc[key].(map[string]any)
+	if !ok {
+		return "", "", "", fmt.Errorf("%s %s is not an object", path, key)
+	}
+	if _, ok := servers["foresight"]; ok {
+		return "", "", "", fmt.Errorf("%s already has a foresight server; refusing to replace it", path)
+	}
+	entry := map[string]any{"command": exe, "args": []string{"mcp", "-root", root}}
+	if client == "vscode" {
+		entry["type"] = "stdio"
+	}
+	servers["foresight"] = entry
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return "", "", "", err
+	}
+	return path, old, string(out) + "\n", nil
+}
+
+func simpleDiff(old, new string) string {
+	if old == new {
+		return "(already configured)\n"
+	}
+	var b strings.Builder
+	for _, line := range strings.Split(old, "\n") {
+		if line != "" {
+			b.WriteString("- " + line + "\n")
+		}
+	}
+	for _, line := range strings.Split(new, "\n") {
+		if line != "" {
+			b.WriteString("+ " + line + "\n")
+		}
+	}
+	return b.String()
+}

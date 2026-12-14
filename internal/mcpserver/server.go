@@ -168,6 +168,8 @@ func (s *Server) newServer() *mcp.Server {
 			"(https://rpc.onyx.testnets.gno.land) where the realm lives. A note is a claim: re-run " +
 			"preview_proposal and compare digests before trusting it.",
 	}, s.readNote)
+	registerAgentTools(srv, s)
+	registerPrompts(srv)
 	return srv
 }
 
