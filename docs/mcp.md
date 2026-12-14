@@ -91,15 +91,17 @@ suppresses password, seed and private-key output.
 Use `--dry-run` to print only. Existing non-Foresight server entries are kept;
 an existing Foresight entry is left for the user to edit explicitly.
 
-- **Claude Code:** the command prints `claude mcp add foresight -- <absolute
-  path>/foresight mcp -root <checkout>`. Claude Code manages this with its CLI.
+- **Claude Code:** the command runs `claude mcp add --scope user foresight --
+  <absolute path>/bin/foresight mcp -root <checkout>` for you (with `--dry-run` it
+  only prints it). If `claude` is not on PATH it prints the command to run later.
   [Claude MCP docs](https://code.claude.com/docs/en/mcp).
 - **Cursor:** merges `~/.cursor/mcp.json`, under `mcpServers`.
   [Cursor MCP docs](https://cursor.com/docs/mcp).
 - **Codex:** adds an `[mcp_servers.foresight]` section to
   `~/.codex/config.toml`. [Codex config reference](https://developers.openai.com/codex/config-reference/).
-- **VS Code Copilot:** merges `~/.copilot/mcp-config.json`, under `mcpServers`, with `type: "stdio"`.
-  [VS Code MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
+- **GitHub Copilot CLI** (`--client vscode`): merges `~/.copilot/mcp-config.json`, under
+  `mcpServers`, with `type: "stdio"`. VS Code itself keeps MCP servers in its own
+  `mcp.json`; add the same command there by hand.
 
 Example JSON entry:
 
