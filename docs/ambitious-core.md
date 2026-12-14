@@ -4,6 +4,12 @@ Still the core phase. No UI. Goal: Foresight's claim stops being "a preview on a
 rough copy" and becomes "a copy that reproduces mainnet's own history, graded
 by mainnet itself".
 
+**Status (2026-12-12).** Targets 1, 2, 4 and 5 are done, and shadow mode has a
+first scoreboard (not yet a live service). Target 2 landed at **97.69% same
+outcome** over all 351,124 transactions, short of the 99% it aimed at, with
+every miss carrying a stated cause in [mainnet-judge.md](mainnet-judge.md). The
+sections below are the 2026-12-09 starting point, kept as written.
+
 ## Why the backtest is weak today
 Precision 53.80%, false-alarm rate 88.5% (`docs/backtest-results.md`). That
 corpus is 56.77% failures, so a constant "fail" scores 56.77% there, and at

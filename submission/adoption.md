@@ -16,7 +16,7 @@
 
 - Test an upgrade or a call on a copy of mainnet before shipping: outcome, exact error, page diffs, balance changes.
 - Reach them through the same Discord and through the repo (`preview -tx` and `-msg-call` already work).
-- The honest limit: the local copy is close, not exact (95.14% same outcome across all mainnet history, 87.02% on smart-contract calls).
+- The honest limit: the local copy is close, not exact (97.69% same outcome across all mainnet history, 93.89% on smart-contract calls).
 
 ## Then: wallets
 

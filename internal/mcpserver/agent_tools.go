@@ -25,7 +25,7 @@ func registerAgentTools(srv *mcp.Server, s *Server) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "latest_notes", Title: "Preview recent proposals", Description: "Find recent GovDAO proposals and preview each on the local fork. Slow; takes the shared heavy-run lock for each preview."}, s.latestNotes)
 	mcp.AddTool(srv, &mcp.Tool{Name: "watch_once", Title: "Check GovDAO once", Description: "One read-only pass over recent GovDAO proposals, previewing them locally. Does not run continuously."}, s.latestNotes)
 	mcp.AddTool(srv, &mcp.Tool{Name: "compare_notes", Title: "Compare published notes", Description: "Read the testnet proposal page and report whether publisher report digests agree."}, s.compareNotes)
-	mcp.AddTool(srv, &mcp.Tool{Name: "predict_tx", Title: "Estimate transaction failure", Description: "Preview a transaction file on the local fork and report whether it fails there. Historical failure precision is only 0.27% at mainnet's real failure rate, so this is a weak predictor, not a safety guarantee."}, s.predictTx)
+	mcp.AddTool(srv, &mcp.Tool{Name: "predict_tx", Title: "Estimate transaction failure", Description: "Preview a transaction file on the local fork and report whether it fails there. Historical failure precision is 8.07% at mainnet's real 0.22% failure rate, so this is a weak predictor, not a safety guarantee."}, s.predictTx)
 	mcp.AddTool(srv, &mcp.Tool{Name: "publish_note", Title: "Publish a fiscal note to Onyx", Description: "Simulate publishing by default. Broadcasting requires confirm=true and is restricted to the onyx-1 testnet. Mainnet targets are refused."}, s.publishNote)
 	mcp.AddTool(srv, &mcp.Tool{Name: "snapshot", Title: "Read a chain snapshot", Description: "Read selected realm pages and account balances from the configured read-only RPC."}, s.snapshot)
 	mcp.AddTool(srv, &mcp.Tool{Name: "backtest", Title: "Score predictions", Description: "Compare prediction JSONL against known outcomes. It does not run simulations."}, s.backtest)
@@ -340,7 +340,7 @@ func (s *Server) predictTx(ctx context.Context, req *mcp.CallToolRequest, in pre
 			note = t.Text
 		}
 	}
-	return textResult("# Transaction failure estimate\n\nThis transaction " + "was simulated on the local fork. This is not a reliable forecast: on the mainnet-like backtest, precision is 61.18% on a failure-heavy sample but only **0.27% at mainnet's real 0.22% failure rate**. The false-alarm rate is 60.4%, and the fork can drift. Do not treat this as transaction safety approval.\n\n" + note), nil, nil
+	return textResult("# Transaction failure estimate\n\nThis transaction " + "was simulated on the local fork. This is not a reliable forecast: on the mainnet-like backtest, precision is 8.07% at mainnet's real 0.22% failure rate, with a 2.29% false-alarm rate. This still produces many false alarms, and the fork can drift. Do not treat this as transaction safety approval.\n\n" + note), nil, nil
 }
 
 func registerPrompts(s *mcp.Server) {

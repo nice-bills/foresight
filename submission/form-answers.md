@@ -78,9 +78,9 @@ On gno.land, GovDAO (the group that votes on the network's rules) decides by pro
 
 ## Measured (with the misses)
 
-- All 351,124 mainnet transactions replayed at their own heights: 95.14% same outcome, 92.88% gas within 1%, exact gas 0%. Bank sends match 99.82%; smart-contract calls match 87.02%.
+- All 351,124 mainnet transactions replayed at their own heights: 97.69% same outcome, 95.74% gas within 1%, exact gas 16.73%. Bank sends match 99.88%; smart-contract calls match 93.89%.
 - End-to-end suite: 56/56 checks, including the 14 red-team attacks.
-- "Will this fail?" prediction is weak: precision 61.18% against 56.00% for always saying "fail"; 0.27% at mainnet's real failure rate.
+- "Will this fail?" is weak: precision 8.07% against a 0.22% base rate; 61.18% against 56.00% for always saying "fail" on a failure-heavy set.
 - Shadow scoring on 20 executed proposals: 12 outcomes confirmed. A note that always says "it executes" also scores 20/20, and no page, balance or flag claim was confirmed.
 - The local copy is close, not exact: GovDAO's real members are replaced by local keys, and values such as validator power are the copy's.
 
@@ -103,7 +103,7 @@ On gno.land, GovDAO (the group that votes on the network's rules) decides by pro
 
 No web UI yet. No outside users yet. The notes realm holds no notes yet. Setup needs Linux with systemd and a heavy first build. Next: a hosted note viewer, and the watcher posting notes automatically.
 ```
-Length: 4216 characters. (This block starts with the two mainnet lines, as the rules ask.)
+Length: 4214 characters. (This block starts with the two mainnet lines, as the rules ask.)
 
 ## 7. Organizer questions
 

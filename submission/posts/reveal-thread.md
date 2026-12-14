@@ -30,9 +30,9 @@ Image: a frame of the film at about 0:45 (the diff). [docs/live/2026-12-08/propo
 
 **4/6**
 ```
-How close is the local copy? I replayed all 351,124 mainnet transactions and graded each against what mainnet did: 95.14% same outcome, 92.88% gas within 1%, exact gas 0%.
+How close is the local copy? I replayed all 351,124 mainnet transactions and graded each against what mainnet did: 97.69% same outcome, 95.74% gas within 1%, exact gas 16.73%.
 
-Most are plain sends. On smart-contract calls it is 87.02%. It is close, not exact.
+Most are plain sends. On smart-contract calls it is 93.89%. It is close, not exact.
 ```
 [docs/mainnet-judge.md]
 
@@ -40,7 +40,7 @@ Most are plain sends. On smart-contract calls it is 87.02%. It is close, not exa
 ```
 I also wrote 14 disguised attack proposals (hidden authority grants, a split treasury drain, a halt in disguise). The end-to-end suite passes 56/56, and each attack is flagged HIGH.
 
-Where it is weak: guessing failures. 61.18% precision, against 56.00% for always saying "fail".
+Where it is weak: guessing failures. 8.07% precision, against a 0.22% base rate.
 ```
 [docs/e2e-results.md, docs/mainnet-judge.md Target 3]
 
@@ -64,9 +64,9 @@ Use only after the realm loads and holds at least one real note.
 - Post 1: 264 characters
 - Post 2: 245 characters
 - Post 3: 213 characters
-- Post 4: 256 characters
-- Post 5: 278 characters
-- Post 6: 213 characters
+- Post 4: 260 characters
+- Post 5: 263 characters
+- Post 6: 204 characters
 - Optional 7th: 125 characters
 
 (X/Twitter limit 280. Links count as 23. All posts are under it.)

@@ -81,6 +81,28 @@ def test_judge_log_last_line_wins_and_genesis_skipped():
     assert by_hash[100]["ok"] is False and by_hash[100]["gas"] == 11
 
 
+def test_judge_log_genesis_prefix_does_not_shift_positions():
+    # Chunk 0 carries 2 non-history lines first; history ix 2..3 must map to
+    # positions 0..1, not 2..3 (the 96-genesis-tx bug).
+    lines = [
+        {"ix": 0, "h": 0, "hash": "g0", "ok": True, "gas": 1},
+        {"ix": 1, "h": 0, "hash": "g1", "ok": True, "gas": 1},
+        {"ix": 2, "off": 0, "h": 100, "hash": "aa", "ok": True, "gas": 10},
+        {"ix": 3, "off": 0, "h": 101, "hash": "bb", "ok": True, "gas": 12},
+    ]
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+        for l in lines:
+            f.write(json.dumps(l) + "\n")
+        path = f.name
+    try:
+        by_pos, bad = judge.load_judge(path)
+    finally:
+        os.unlink(path)
+    assert bad == 0
+    assert set(by_pos) == {0, 1}, by_pos
+    assert by_pos[0]["h"] == 100 and by_pos[1]["h"] == 101
+
+
 def test_pct():
     assert judge.pct(1, 3) == 33.33
     assert judge.pct(0, 0) == 0.0
@@ -128,6 +150,45 @@ def test_mismatches_capped_per_cause():
     causes = [r["cause"] for r in rows]
     assert causes.count("gas") == 2, causes
     assert causes.count("outcome:pass->fail") == 2, causes
+    # The hash column is the tx's own re-encoding, never the join position.
+    assert {r["hash"] for r in rows} == {"g0", "g1", "o0", "o1"}, rows
+
+
+def test_mismatch_rows_carry_our_hash_from_the_judge_line():
+    """c0183df renamed the judge log's hash field to our_hash; the scorer must
+    read either name and write the tx's hash, not its position."""
+    import contextlib
+    import io
+
+    judge_lines = [
+        {"ix": 0, "off": 0, "h": 10, "our_hash": "OURHASH0",
+         "msgs": ["/bank.MsgSend"], "ok": True, "gas": 90, "events": []},
+        {"ix": 1, "off": 0, "h": 11, "hash": "OLDHASH1",
+         "msgs": ["/bank.MsgSend"], "ok": True, "gas": 90, "events": []},
+    ]
+    truth_lines = [
+        {"h": 10, "i": 0, "ok": True, "gu": 100, "gw": 1000, "err": "", "ev": []},
+        {"h": 11, "i": 0, "ok": True, "gu": 100, "gw": 1000, "err": "", "ev": []},
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        jp, tp = os.path.join(d, "judge.jsonl"), os.path.join(d, "truth.jsonl")
+        with open(jp, "w") as f:
+            for l in judge_lines:
+                f.write(json.dumps(l) + "\n")
+        with open(tp, "w") as f:
+            for l in truth_lines:
+                f.write(json.dumps(l) + "\n")
+        old = sys.argv
+        sys.argv = ["judge.py", "--judge", jp, "--truth", tp, "--outdir", d]
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                judge.main()
+        finally:
+            sys.argv = old
+        rows = [json.loads(l) for l in open(os.path.join(d, "mismatches.jsonl"))]
+        summary = json.load(open(os.path.join(d, "summary.json")))
+    assert {r["hash"] for r in rows} == {"OURHASH0", "OLDHASH1"}, rows
+    assert {e["hash"] for e in summary["examples"]["gas"]} == {"OURHASH0", "OLDHASH1"}
 
 
 if __name__ == "__main__":
