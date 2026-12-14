@@ -75,7 +75,7 @@ func (s *Server) status(_ context.Context, _ *mcp.CallToolRequest, _ emptyInput)
 		cmd := exec.Command(goBin, "version")
 		out, e := cmd.Output()
 		if e != nil {
-			fmt.Fprintf(&b, "\nGo: toolchain failed: %v\n", e)
+			fmt.Fprintf(&b, "\nGo: `go version` failed (%v). Previews do not need Go; rebuilding does. Run `source scripts/env.sh`, or install Go 1.23 or newer.\n", e)
 		} else {
 			fmt.Fprintf(&b, "\nGo: %s", out)
 		}
