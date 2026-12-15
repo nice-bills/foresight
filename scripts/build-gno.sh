@@ -7,7 +7,7 @@ export GNOROOT="$ROOT/.cache/gno"
 mkdir -p "$ROOT/bin"
 cd $ROOT/.cache/gno
 VERSION=$(git describe --tags --exact-match --match 'v*')
-FLAGS="-trimpath -ldflags -X=github.com/gnolang/gno/tm2/pkg/version.Version=$VERSION"
+FLAGS="-trimpath -buildvcs=false -ldflags -X=github.com/gnolang/gno/tm2/pkg/version.Version=$VERSION"
 export CGO_ENABLED=0
 t0=$(date +%s)
 (cd gno.land && go build $FLAGS -o $ROOT/bin/gnoland ./cmd/gnoland)

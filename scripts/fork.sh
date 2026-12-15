@@ -203,20 +203,61 @@ sed -i 's|^timeout_commit[[:space:]]*=.*|timeout_commit = "1s"|' "$CFG"
 status_field() { curl -s -m2 localhost:26657/status 2>/dev/null | jq -r "$1 // empty" 2>/dev/null; }
 node_is_ours() { [ "$(status_field '.result.node_info.moniker')" = "$MONIKER" ]; }
 node_height() { status_field '.result.sync_info.latest_block_height'; }
-systemctl --user stop "$UNIT" 2>/dev/null || true
-systemd-run --user --unit="$UNIT" --collect \
-  --setenv=GOMAXPROCS="$NPROC" --setenv=GOGC="$GOGC_V" --setenv=GOMEMLIMIT="$GOMEMLIMIT_V" --setenv=GNOROOT="$ROOT/.cache/gno" \
-  -p Nice=5 -p MemoryHigh="$MEM_HIGH" -p MemoryMax="$MEM_MAX" -p MemorySwapMax="$SWAP_MAX" \
-  -p StandardOutput=append:"$ROOT/$BLOG" -p StandardError=append:"$ROOT/$BLOG" \
-  "$ROOT/bin/fsnode" start -data-dir "$D" -genesis "$ROOT/$GENESIS" \
-  -skip-genesis-sig-verification -skip-failing-genesis-txs -log-level info -log-format console
+
+# Container-safe path: Modal/Docker have no systemd user session. When
+# FORESIGHT_NO_SYSTEMD=1 (or systemd-run is absent) start fsnode as a plain
+# child process and manage it by PID instead of a systemd unit.
+USE_DIRECT="${FORESIGHT_NO_SYSTEMD:-0}"
+if [ "$USE_DIRECT" != 1 ] && ! command -v systemd-run >/dev/null 2>&1; then USE_DIRECT=1; fi
+NODE_PID=""
+node_active() {
+  if [ "$USE_DIRECT" = 1 ]; then
+    [ -n "$NODE_PID" ] && kill -0 "$NODE_PID" 2>/dev/null && [ "$(ps -o stat= -p "$NODE_PID" 2>/dev/null | tr -d " ")" != "Z" ]
+  else
+    systemctl --user is-active --quiet "$UNIT"
+  fi
+}
+node_stop() {
+  if [ "$USE_DIRECT" = 1 ]; then
+    if [ -n "$NODE_PID" ] && kill -0 "$NODE_PID" 2>/dev/null; then
+      kill -TERM "$NODE_PID" 2>/dev/null || true
+      for _ in $(seq 1 50); do kill -0 "$NODE_PID" 2>/dev/null || break; sleep 0.2; done
+      kill -KILL "$NODE_PID" 2>/dev/null || true
+      wait "$NODE_PID" 2>/dev/null || true
+    fi
+    NODE_PID=""
+  else
+    systemctl --user stop "$UNIT" 2>/dev/null || true
+  fi
+}
+node_start() {
+  if [ "$USE_DIRECT" = 1 ]; then
+    (
+      export GOMAXPROCS="$NPROC" GOGC="$GOGC_V" GOMEMLIMIT="$GOMEMLIMIT_V" GNOROOT="$ROOT/.cache/gno"
+      exec "$ROOT/bin/fsnode" start -data-dir "$D" -genesis "$ROOT/$GENESIS" \
+        -skip-genesis-sig-verification -skip-failing-genesis-txs -log-level info -log-format console
+    ) >> "$ROOT/$BLOG" 2>&1 &
+    NODE_PID=$!
+  else
+    systemctl --user stop "$UNIT" 2>/dev/null || true
+    systemd-run --user --unit="$UNIT" --collect \
+      --setenv=GOMAXPROCS="$NPROC" --setenv=GOGC="$GOGC_V" --setenv=GOMEMLIMIT="$GOMEMLIMIT_V" --setenv=GNOROOT="$ROOT/.cache/gno" \
+      -p Nice=5 -p MemoryHigh="$MEM_HIGH" -p MemoryMax="$MEM_MAX" -p MemorySwapMax="$SWAP_MAX" \
+      -p StandardOutput=append:"$ROOT/$BLOG" -p StandardError=append:"$ROOT/$BLOG" \
+      "$ROOT/bin/fsnode" start -data-dir "$D" -genesis "$ROOT/$GENESIS" \
+      -skip-genesis-sig-verification -skip-failing-genesis-txs -log-level info -log-format console
+  fi
+}
+if [ "$USE_DIRECT" = 1 ]; then trap node_stop EXIT; fi
+node_stop
+node_start
 echo "unit $UNIT: InitChain can take minutes for a big genesis (gomemlimit=$GOMEMLIMIT_V, MemoryHigh=$MEM_HIGH, MemoryMax=$MEM_MAX)"
 t0=$(date +%s); i=0
 until H=$(node_height) && [ -n "$H" ] && node_is_ours; do
-  systemctl --user is-active --quiet "$UNIT" || { echo "node died, see $BLOG"; exit 1; }
+  node_active || { echo "node died, see $BLOG"; exit 1; }
   elapsed=$(( $(date +%s) - t0 ))
   if [ "$elapsed" -gt "$INITCHAIN_WAIT" ]; then
-    echo "no RPC after ${elapsed}s (rss $(rss)), see $BLOG"; systemctl --user stop "$UNIT"; exit 1
+    echo "no RPC after ${elapsed}s (rss $(rss)), see $BLOG"; node_stop; exit 1
   fi
   i=$((i + 1)); [ $((i % 3)) -eq 0 ] && echo "  ${elapsed}s: RPC not up yet, rss $(rss)"
   sleep 20
@@ -228,16 +269,16 @@ grep 'Genesis replay report' "$BLOG" | cut -c1-300
 # its own; an empty /status reply during it is a busy node, not a dead one.
 t1=$(date +%s); i=0
 until H=$(node_height) && [ -n "$H" ] && [ "$H" -gt "$LAST_H" ] 2>/dev/null && node_is_ours; do
-  systemctl --user is-active --quiet "$UNIT" || { echo "node died before committing, see $BLOG"; exit 1; }
+  node_active || { echo "node died before committing, see $BLOG"; exit 1; }
   elapsed=$(( $(date +%s) - t1 ))
   if [ "$elapsed" -gt "$BLOCK_WAIT" ]; then
-    echo "no committed block after ${elapsed}s (rss $(rss)), see $BLOG"; systemctl --user stop "$UNIT"; exit 1
+    echo "no committed block after ${elapsed}s (rss $(rss)), see $BLOG"; node_stop; exit 1
   fi
   i=$((i + 1)); [ $((i % 6)) -eq 0 ] && echo "  ${elapsed}s: waiting for the first commit, rss $(rss)"
   sleep 5
 done
 echo "first block $H committed in $(( $(date +%s) - t1 ))s (rss $(rss))"
-systemctl --user stop "$UNIT"
+node_stop
 rm -rf "$BASE"; mkdir -p "$(dirname "$BASE")"; mv "$D" "$BASE"
 du -sh "$BASE"
 echo "base ready: $BASE (genesis $GENESIS)"

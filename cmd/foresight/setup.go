@@ -43,7 +43,7 @@ func cmdSetup(args []string) error {
 		if e := clone.Run(); e != nil {
 			return fmt.Errorf("fetch Gno v1.8.0 source: %w", e)
 		}
-		patch := exec.Command("git", "apply", "../../scripts/gno-local.patch")
+		patch := exec.Command("git", "apply", filepath.Join(r, "scripts", "gno-local.patch"))
 		patch.Dir = gnoroot
 		patch.Stdout = os.Stdout
 		patch.Stderr = os.Stderr

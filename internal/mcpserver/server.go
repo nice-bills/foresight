@@ -59,6 +59,15 @@ type Options struct {
 	// Log receives progress lines. They must never go to stdout: stdout is
 	// the MCP protocol stream. Nil discards them.
 	Log func(format string, a ...any)
+	// Public restricts the server to safe tools, mainnet proposal ids only,
+	// cached proposal notes, and no local file inputs.
+	Public bool
+	// NotesDir is where public proposal notes are cached. Empty means
+	// <Root>/.cache/notes.
+	NotesDir string
+	// CORSOrigin is the browser origin allowed to call the JSON API. Empty
+	// means https://foresight-gno.onrender.com.
+	CORSOrigin string
 }
 
 // Server holds one MCP server's configuration and the in-process preview
@@ -69,6 +78,9 @@ type Server struct {
 	rpcURL     string
 	indexerURL string
 	logf       func(format string, a ...any)
+	public     bool
+	notesDir   string
+	corsOrigin string
 
 	previewMu sync.Mutex // serialises previews in this process
 }
@@ -80,6 +92,9 @@ func New(o Options) *Server {
 		rpcURL:     o.RPCURL,
 		indexerURL: o.IndexerURL,
 		logf:       o.Log,
+		public:     o.Public,
+		notesDir:   o.NotesDir,
+		corsOrigin: o.CORSOrigin,
 	}
 	if s.root == "" {
 		s.root = "."
@@ -96,6 +111,12 @@ func New(o Options) *Server {
 	if s.logf == nil {
 		s.logf = func(string, ...any) {}
 	}
+	if s.notesDir == "" {
+		s.notesDir = filepath.Join(s.root, ".cache/notes")
+	}
+	if s.corsOrigin == "" {
+		s.corsOrigin = "https://foresight-gno.onrender.com"
+	}
 	return s
 }
 
@@ -111,10 +132,19 @@ func (s *Server) Run(ctx context.Context) error {
 // newServer builds the MCP server and registers every tool. It is a separate
 // method so tests can connect it to an in-memory transport.
 func (s *Server) newServer() *mcp.Server {
+	instructions := serverInstructions
+	if s.public {
+		instructions = publicServerInstructions
+	}
 	srv := mcp.NewServer(
 		&mcp.Implementation{Name: "foresight", Version: "0.1.0"},
-		&mcp.ServerOptions{Instructions: serverInstructions},
+		&mcp.ServerOptions{Instructions: instructions},
 	)
+	if s.public {
+		s.registerPublicTools(srv)
+		registerPublicPrompts(srv)
+		return srv
+	}
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:  "preview_proposal",
 		Title: "Preview a GovDAO proposal",
@@ -243,6 +273,13 @@ func previewResult(n *report.Note) *mcp.CallToolResult {
 
 // previewProposal is the preview_proposal tool handler.
 func (s *Server) previewProposal(ctx context.Context, _ *mcp.CallToolRequest, in previewProposalInput) (*mcp.CallToolResult, any, error) {
+	if s.public {
+		if strings.TrimSpace(in.ProposalFile) != "" {
+			return nil, nil, errors.New("proposal_file is not available in the hosted public server; give a mainnet proposal_id instead")
+		}
+		res, err := s.publicPreviewProposal(ctx, in.ProposalID)
+		return res, nil, err
+	}
 	src, err := parseProposalSource(in)
 	if err != nil {
 		return nil, nil, err
@@ -611,20 +648,13 @@ type proposalItem struct {
 	URL    string `json:"url"`
 }
 
-// listRecentProposals reads the public GovDAO list pages. It needs no fork.
-func (s *Server) listRecentProposals(ctx context.Context, _ *mcp.CallToolRequest, in listProposalsInput) (*mcp.CallToolResult, any, error) {
-	pages, err := listPageCount(in.Pages)
-	if err != nil {
-		return nil, nil, err
-	}
-	url := s.rpcURL
-	if strings.TrimSpace(in.RPC) != "" {
-		url = strings.TrimSpace(in.RPC)
-	}
+// fetchRecentProposals reads mainnet's GovDAO list pages into the structured
+// shape shared by the MCP tool and GET /api/proposals.
+func (s *Server) fetchRecentProposals(ctx context.Context, pages int, url string) (listResult, error) {
 	c := rpc.New(url)
 	ps, err := watch.List(c, pages)
 	if err != nil {
-		return nil, nil, fmt.Errorf("read GovDAO proposals from %s: %w", url, err)
+		return listResult{}, fmt.Errorf("read GovDAO proposals from %s: %w", url, err)
 	}
 	out := listResult{RPC: url, Proposals: make([]proposalItem, 0, len(ps))}
 	if h, _, err := c.Height(); err == nil {
@@ -639,6 +669,23 @@ func (s *Server) listRecentProposals(ctx context.Context, _ *mcp.CallToolRequest
 			ID: p.ID, Title: p.Title, Status: status,
 			URL: watch.DAOPath + ":" + strconv.Itoa(p.ID),
 		})
+	}
+	return out, nil
+}
+
+// listRecentProposals reads the public GovDAO list pages. It needs no fork.
+func (s *Server) listRecentProposals(ctx context.Context, _ *mcp.CallToolRequest, in listProposalsInput) (*mcp.CallToolResult, any, error) {
+	pages, err := listPageCount(in.Pages)
+	if err != nil {
+		return nil, nil, err
+	}
+	url := s.rpcURL
+	if strings.TrimSpace(in.RPC) != "" {
+		url = strings.TrimSpace(in.RPC)
+	}
+	out, err := s.fetchRecentProposals(ctx, pages, url)
+	if err != nil {
+		return nil, nil, err
 	}
 	var b strings.Builder
 	b.WriteString("# Recent GovDAO proposals\n\n")

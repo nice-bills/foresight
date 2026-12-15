@@ -56,15 +56,52 @@ PAGES=('gno.land/r/gov/dao:' 'gno.land/r/gov/dao/memberstore/v0:members' 'gno.la
 SNAP=(-rpc $RPC); for p in "${PAGES[@]}"; do SNAP+=(-page "$p"); done
 for a in "$A1" "$A2" "$A3" "${ADDRS[@]}"; do SNAP+=(-addr "$a"); done
 
-# 1. fresh copy of the pristine state (btrfs reflink = copy-on-write, instant) and start the node
-systemctl --user stop $UNIT 2>/dev/null || true
-rm -rf .cache/fork/run; cp -a --reflink=always $F/base .cache/fork/run
+# 1. fresh copy of the pristine state (reflink on btrfs, plain copy elsewhere)
+# and start the node. In containers without systemd, run fsnode as a child
+# process and manage it by PID.
+USE_DIRECT="${FORESIGHT_NO_SYSTEMD:-0}"
+if [ "$USE_DIRECT" != 1 ] && ! command -v systemd-run >/dev/null 2>&1; then USE_DIRECT=1; fi
+NODE_PID=""
+node_stop() {
+  if [ "$USE_DIRECT" = 1 ]; then
+    if [ -n "$NODE_PID" ] && kill -0 "$NODE_PID" 2>/dev/null; then
+      kill -TERM "$NODE_PID" 2>/dev/null || true
+      for _ in $(seq 1 50); do kill -0 "$NODE_PID" 2>/dev/null || break; sleep 0.2; done
+      kill -KILL "$NODE_PID" 2>/dev/null || true
+      wait "$NODE_PID" 2>/dev/null || true
+    fi
+    NODE_PID=""
+  else
+    systemctl --user stop $UNIT 2>/dev/null || true
+  fi
+}
+if [ "$USE_DIRECT" = 1 ]; then trap node_stop EXIT; fi
+node_stop
+BASE_SRC="$F/base"; [ -L "$BASE_SRC" ] && BASE_SRC="$(readlink -f "$BASE_SRC")"
+rm -rf .cache/fork/run; cp -a --reflink=auto "$BASE_SRC" .cache/fork/run
 lap reset
-systemd-run --user --unit=$UNIT --collect --setenv=GOMAXPROCS=3 --setenv=GNOROOT="$ROOT/.cache/gno" \
-  -p StandardOutput=append:"$ROOT/$OUT/node.log" -p StandardError=append:"$ROOT/$OUT/node.log" \
-  "$ROOT/bin/fsnode" start -data-dir "$ROOT/.cache/fork/run" -genesis "$ROOT/$F/genesis_full.json" \
-  -skip-genesis-sig-verification -skip-failing-genesis-txs -log-level warn -log-format console >/dev/null
-until curl -s -m1 $RPC/status >/dev/null; do sleep 0.3; done
+if [ "$USE_DIRECT" = 1 ]; then
+  (
+    export GOMAXPROCS=3 GNOROOT="$ROOT/.cache/gno"
+    exec "$ROOT/bin/fsnode" start -data-dir "$ROOT/.cache/fork/run" -genesis "$ROOT/$F/genesis_full.json" \
+      -skip-genesis-sig-verification -skip-failing-genesis-txs -log-level warn -log-format console
+  ) >> "$OUT/node.log" 2>&1 &
+  NODE_PID=$!
+else
+  systemd-run --user --unit=$UNIT --collect --setenv=GOMAXPROCS=3 --setenv=GNOROOT="$ROOT/.cache/gno" \
+    -p StandardOutput=append:"$ROOT/$OUT/node.log" -p StandardError=append:"$ROOT/$OUT/node.log" \
+    "$ROOT/bin/fsnode" start -data-dir "$ROOT/.cache/fork/run" -genesis "$ROOT/$F/genesis_full.json" \
+    -skip-genesis-sig-verification -skip-failing-genesis-txs -log-level warn -log-format console >/dev/null
+fi
+TRIES=0
+until curl -s -m1 $RPC/status >/dev/null; do
+  if [ "$USE_DIRECT" = 1 ] && { ! kill -0 "$NODE_PID" 2>/dev/null || [ "$(ps -o stat= -p "$NODE_PID" 2>/dev/null | tr -d " ")" = "Z" ]; }; then
+    echo "preview node died; see $OUT/node.log" >&2; tail -20 "$OUT/node.log" >&2 || true; exit 1
+  fi
+  TRIES=$((TRIES + 1))
+  [ "$TRIES" -gt 300 ] && { echo "preview node did not answer in 90s; see $OUT/node.log" >&2; exit 1; }
+  sleep 0.3
+done
 lap node_up
 
 # 2. before
@@ -86,6 +123,6 @@ lap tx
 # 4. after + note
 foresight snapshot "${SNAP[@]}" > "$OUT/after.json"; lap after
 foresight note -before "$OUT/before.json" -after "$OUT/after.json" -title "$TITLE" | tee "$OUT/note.md"
-systemctl --user stop $UNIT
+node_stop
 lap total
 echo "timings(s): ${T[reset]} reset, ${T[node_up]} node_up, ${T[before]} before, ${T[tx]} tx, ${T[after]} after, ${T[total]} total (cumulative)" | tee "$OUT/timings.txt" >&2

@@ -116,6 +116,11 @@ func (s *Server) latestNotes(ctx context.Context, _ *mcp.CallToolRequest, _ empt
 	if err != nil {
 		return nil, nil, fmt.Errorf("list GovDAO proposals: %w", err)
 	}
+	if s.public && len(ps) > 2 {
+		// The hosted server is single-container and previews are slow; keep the
+		// two newest proposals so one call cannot start ten cold previews.
+		ps = ps[len(ps)-2:]
+	}
 	var b strings.Builder
 	b.WriteString("# Latest GovDAO proposal previews\n\n")
 	if len(ps) == 0 {

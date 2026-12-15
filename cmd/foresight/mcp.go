@@ -1,4 +1,5 @@
-// Command support for `foresight mcp`, the stdio MCP server. See docs/mcp.md.
+// Command support for `foresight mcp`, the MCP server over stdio or
+// streamable HTTP. See docs/mcp.md.
 package main
 
 import (
@@ -6,10 +7,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/nice-bills/foresight/internal/mcpserver"
 )
@@ -21,6 +24,10 @@ func cmdMCP(args []string) error {
 	root := fs.String("root", ".", "repo root (holds .cache/fork, bin/ and data/local/keys)")
 	rpcURL := fs.String("rpc", "https://rpc.gno.land", "mainnet RPC to read GovDAO proposals and published notes from")
 	indexerURL := fs.String("indexer", "https://indexer.gno.land/graphql/query", "tx-indexer GraphQL URL (fetches a live proposal's creation body)")
+	httpAddr := fs.String("http", "", "serve MCP over streamable HTTP at this address instead of stdio, for example :8080")
+	publicMode := fs.Bool("public", false, "hosted public mode: safe tools only, real mainnet proposal ids only, cached notes")
+	notesDir := fs.String("notes-dir", "", "directory for cached proposal notes (default <root>/.cache/notes)")
+	corsOrigin := fs.String("cors-origin", "", "browser origin allowed by the JSON API (default https://foresight-gno.onrender.com)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -41,6 +48,35 @@ func cmdMCP(args []string) error {
 		RPCURL:     *rpcURL,
 		IndexerURL: *indexerURL,
 		Log:        logf,
+		Public:     *publicMode,
+		NotesDir:   *notesDir,
+		CORSOrigin: *corsOrigin,
 	})
-	return srv.Run(ctx)
+	if *httpAddr == "" {
+		return srv.Run(ctx)
+	}
+	httpSrv := &http.Server{
+		Addr:              *httpAddr,
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
+	errc := make(chan error, 1)
+	go func() {
+		logf("http listening on %s (public=%v)", *httpAddr, *publicMode)
+		errc <- httpSrv.ListenAndServe()
+	}()
+	select {
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = httpSrv.Shutdown(shutdownCtx)
+		return nil
+	case err := <-errc:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	}
 }

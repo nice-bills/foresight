@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/nice-bills/foresight/internal/rpc"
@@ -38,6 +40,14 @@ type Node struct {
 	cmd      func(name string, args ...string) ([]byte, error)
 	readFile func(path string) ([]byte, error)
 	status   func() (rpc.NodeStatus, error)
+
+	// procMu guards the direct-process fields used in containers without
+	// systemd (Modal, plain Docker, CI): the launched fsnode and its wait
+	// channel. They are nil in the normal systemd path.
+	procMu   sync.Mutex
+	proc     *exec.Cmd
+	pid      int
+	procDone chan struct{}
 }
 
 // Default returns the repo's standard layout. The node gets a per-run moniker:
@@ -94,7 +104,13 @@ func (n *Node) Reset() error {
 	if err := os.RemoveAll(n.Run); err != nil {
 		return err
 	}
-	if out, err := exec.Command("cp", "-a", "--reflink=auto", n.Base, n.Run).CombinedOutput(); err != nil {
+	// Resolve a symlinked base (the hosted Modal setup links the volume base
+	// into the checkout) so cp copies the directory's contents, not the link.
+	base := n.Base
+	if resolved, err := filepath.EvalSymlinks(base); err == nil {
+		base = resolved
+	}
+	if out, err := exec.Command("cp", "-a", "--reflink=auto", base, n.Run).CombinedOutput(); err != nil {
 		return fmt.Errorf("copy base: %v: %s", err, out)
 	}
 	return nil
@@ -124,6 +140,9 @@ func (n *Node) StartContext(ctx context.Context, timeout time.Duration) error {
 	}
 	if err := CheckPortFree(n.RPCURL()); err != nil {
 		return err
+	}
+	if n.useDirect() {
+		return n.startDirect(ctx, timeout)
 	}
 	gnoroot := filepath.Join(n.Root, ".cache/gno")
 	_, _ = n.run("systemctl", "--user", "reset-failed", n.Unit)
@@ -219,9 +238,128 @@ func (n *Node) nodeStatus() (rpc.NodeStatus, error) {
 	return rpc.New(n.RPCURL()).Status()
 }
 
+// useDirect reports whether the node should be launched as a plain child
+// process instead of a systemd user unit. FORESIGHT_NO_SYSTEMD=1 forces it;
+// otherwise a machine without systemd-run (Modal, Docker) falls back
+// automatically. Test seams (cmd != nil) stay on the systemd path.
+func (n *Node) useDirect() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("FORESIGHT_NO_SYSTEMD"))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	if n.cmd != nil {
+		return false
+	}
+	if _, err := exec.LookPath("systemd-run"); err != nil {
+		return true
+	}
+	return false
+}
+
+// startDirect launches fsnode as a child process in its own process group,
+// appends its log, and waits until the node reports this run's moniker and
+// makes a block. It is the container-safe alternative to systemd-run.
+func (n *Node) startDirect(ctx context.Context, timeout time.Duration) error {
+	gnoroot := filepath.Join(n.Root, ".cache/gno")
+	if err := os.MkdirAll(filepath.Dir(n.Log), 0o755); err != nil {
+		return err
+	}
+	logFile, err := os.OpenFile(n.Log, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return fmt.Errorf("open node log: %w", err)
+	}
+	cmd := exec.Command(n.Bin, "start", "-data-dir", n.Run, "-genesis", n.Genesis,
+		"-skip-genesis-sig-verification", "-skip-failing-genesis-txs",
+		"-log-level", n.logLevel(), "-log-format", "console")
+	cmd.Env = append(os.Environ(), "GOMAXPROCS=3", "GNOROOT="+gnoroot)
+	cmd.Stdout = logFile
+	cmd.Stderr = logFile
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		logFile.Close()
+		return fmt.Errorf("start node: %w", err)
+	}
+	logFile.Close()
+	done := make(chan struct{})
+	n.procMu.Lock()
+	n.proc = cmd
+	n.pid = cmd.Process.Pid
+	n.procDone = done
+	n.procMu.Unlock()
+	go func() {
+		_ = cmd.Wait()
+		close(done)
+	}()
+	if err := n.waitOwnNode(ctx, timeout); err != nil {
+		n.stopDirect()
+		return err
+	}
+	return nil
+}
+
+// stopDirect terminates the child node's process group, waits briefly for it
+// to exit, then kills it if it did not.
+func (n *Node) stopDirect() {
+	n.procMu.Lock()
+	proc := n.proc
+	pid := n.pid
+	done := n.procDone
+	n.procMu.Unlock()
+	if proc == nil || pid <= 0 {
+		return
+	}
+	_ = syscall.Kill(-pid, syscall.SIGTERM)
+	if done != nil {
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			_ = syscall.Kill(-pid, syscall.SIGKILL)
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+			}
+		}
+	}
+	n.procMu.Lock()
+	if n.pid == pid {
+		n.proc = nil
+		n.pid = 0
+		n.procDone = nil
+	}
+	n.procMu.Unlock()
+}
+
+func (n *Node) checkOwnProcessDirect() error {
+	n.procMu.Lock()
+	pid := n.pid
+	done := n.procDone
+	n.procMu.Unlock()
+	if pid <= 0 {
+		return fmt.Errorf("node process is not running")
+	}
+	if done != nil {
+		select {
+		case <-done:
+			return fmt.Errorf("node process %d exited", pid)
+		default:
+		}
+	}
+	cmdline, err := n.read("/proc/" + strconv.Itoa(pid) + "/cmdline")
+	if err != nil {
+		return fmt.Errorf("process %d of node: %v", pid, err)
+	}
+	if !cmdlineHasDataDir(cmdline, n.Run) {
+		return fmt.Errorf("process %d of node is not running on %s", pid, n.Run)
+	}
+	return nil
+}
+
 // checkOwnProcess proves the systemd unit this call launched holds the port:
 // the unit is active and its main process runs with this node's data dir.
 func (n *Node) checkOwnProcess() error {
+	if n.useDirect() {
+		return n.checkOwnProcessDirect()
+	}
 	out, err := n.run("systemctl", "--user", "is-active", n.Unit)
 	if err != nil || strings.TrimSpace(string(out)) != "active" {
 		return fmt.Errorf("unit %s is not active (%s)", n.Unit, strings.TrimSpace(string(out)))
@@ -299,6 +437,10 @@ func (n *Node) logLevel() string {
 
 // Stop stops the node (no error if it is not running).
 func (n *Node) Stop() {
+	if n.useDirect() {
+		n.stopDirect()
+		return
+	}
 	_, _ = n.run("systemctl", "--user", "stop", n.Unit)
 }
 
