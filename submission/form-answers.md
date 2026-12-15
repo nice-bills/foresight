@@ -43,11 +43,16 @@ Fill the two TODO lines after the mainnet deploy, then delete this note. **Do no
 
 ```
 Mainnet deployment link: pending. Will be https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1, deployed with the same key once mainnet GNOT arrives (before Dec 18).
+
 Mainnet realm or package path: gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1 (pending mainnet deploy)
 
+Prize payout address (Gno): g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh
+
 Website: https://foresight-gno.onrender.com
+
 Demo video: https://youtu.be/2Lj1cjG3ZEY
-Try it with no install: `claude mcp add --transport http foresight https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp`, then ask "Should I vote yes on GovDAO proposal 22?"
+
+Try it with no install: add the hosted MCP server https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp to your agent (Claude Code: `claude mcp add --transport http foresight <that URL>`), then ask "Should I vote yes on GovDAO proposal 22?"
 
 ## In plain words
 

@@ -47,30 +47,12 @@ html,body{background:#000}
 .stampbox{width:118px;height:38px;border:2px dashed rgba(18,19,16,.3);border-radius:3px;position:relative}
 .lh{position:absolute;display:flex;justify-content:space-between;font:500 19px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
 /* ---------- s4 turn ---------- */
-#s4 .win{position:absolute;left:150px;top:104px;width:1640px;height:796px;background:#0B0C0A;border:1.5px solid rgba(238,234,223,.16);border-radius:12px;overflow:hidden;transform-origin:0 0;box-shadow:0 40px 80px rgba(0,0,0,.5)}
-#s4 .bar{height:46px;border-bottom:1px solid rgba(238,234,223,.1);display:flex;align-items:center;padding:0 20px;gap:10px;font:400 19px/1 var(--mono);color:var(--mute-d)}
-.dot{width:12px;height:12px;border-radius:50%;background:rgba(238,234,223,.18)}
-#s4 .vp{position:absolute;left:0;right:0;top:47px;bottom:0;overflow:hidden}
-#s4 .tc{position:absolute;left:40px;right:40px;top:22px;font:400 22px/1.45 var(--mono);color:#D8D4C8;white-space:pre-wrap;word-break:break-all}
-#s4 .you{color:var(--paper)} #s4 .gt{color:var(--mute-d)}
-#s4 .tool{margin-top:26px;color:#A9A59A} #s4 .tool i{font-style:normal;color:var(--green-d)} #s4 .tool .bul{color:var(--green-d)}
-#s4 .res{margin-top:6px;padding-left:44px;position:relative}
-#s4 .res .el{position:absolute;left:8px;top:0;color:var(--mute-d)}
-#s4 .rl{display:block}
-#s4 .k{color:#7d7b72}
-#s4 .hchip{display:inline-block;font:700 21px/1 var(--mono);padding:5px 10px 4px;border-radius:3px;background:var(--red-d);color:var(--ink);margin-right:14px;transform-origin:50% 50%}
-#s4 .del{background:var(--redbg-d);color:var(--red-d)} #s4 .add{background:var(--greenbg-d);color:var(--green-d)} #s4 .add b{font-weight:800;color:#8FF0B8}
-#s4 .ed{font:italic 400 21px/1.4 var(--sans);color:#C9B46A}
-#s4 .ans{margin-top:28px;position:relative;padding-left:44px}
-#s4 .ans .bul{position:absolute;left:8px;top:0;color:var(--paper)}
-#s4 .ans b{color:#fff;font-weight:700} #s4 .ans code{color:#E3C98A} #s4 .ans .al{display:block} #s4 .ans .cb{display:block;margin:6px 0;padding:6px 16px;background:rgba(238,234,223,.05);border-left:2px solid rgba(238,234,223,.2)}
-#s4 .ans .cb .m{color:var(--red-d)} #s4 .ans .cb .p{color:var(--green-d)}
-#s4 .wait{position:absolute;left:84px;font:500 22px/1 var(--sans);letter-spacing:.06em;color:var(--ink);background:#C9B46A;padding:9px 14px 8px;border-radius:3px;white-space:nowrap}
-#s4 .real{z-index:5;position:absolute;left:150px;right:130px;top:40px;display:flex;justify-content:space-between;font:500 21px/1.2 var(--sans);letter-spacing:.02em;color:#C9B46A} #s4 .real span+span{color:var(--mute-d)}
-#s4 .lower{position:absolute;left:150px;bottom:96px;background:var(--paper);color:var(--ink);padding:16px 26px;font:400 40px/1.15 var(--serif);border-radius:4px;box-shadow:0 10px 30px rgba(0,0,0,.4);white-space:nowrap}
+#s4 .win{position:absolute;left:160px;top:86px;width:1600px;height:900px;background:#212121;border:1.5px solid rgba(238,234,223,.18);border-radius:12px;overflow:hidden;transform-origin:50% 50%;box-shadow:0 40px 80px rgba(0,0,0,.55)}
+#s4 .win img{display:block;width:100%;height:100%;object-fit:cover}
+#s4 .wait{z-index:6;position:absolute;right:192px;top:310px;font:500 22px/1 var(--sans);letter-spacing:.05em;color:var(--ink);background:#C9B46A;padding:10px 16px 9px;border-radius:4px;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+#s4 .real{z-index:5;position:absolute;left:160px;right:160px;top:34px;display:flex;justify-content:space-between;font:500 22px/1.2 var(--sans);letter-spacing:.02em;color:#C9B46A} #s4 .real span+span{color:var(--mute-d)}
+#s4 .lower{z-index:6;position:absolute;left:160px;bottom:112px;background:var(--paper);color:var(--ink);padding:16px 26px;font:400 40px/1.15 var(--serif);border-radius:4px;box-shadow:0 10px 30px rgba(0,0,0,.45);white-space:nowrap}
 #s4 .lower small{font:400 26px/1 var(--sans);color:#4a4943;margin-left:16px}
-#s4 .slate{position:absolute;inset:180px 260px;border:3px dashed #C9B46A;border-radius:10px;display:grid;place-items:center;text-align:center;font:600 64px/1.2 var(--sans);color:#C9B46A;letter-spacing:.04em}
-#s4 .slate small{display:block;font:400 26px/1.4 var(--mono);color:var(--mute-d);margin-top:20px}
 /* ---------- s5 land ---------- */
 #s5 .card{position:absolute;left:168px;top:130px;width:900px;background:#F7F4EC;border:2px solid rgba(18,19,16,.16);border-radius:10px;box-shadow:0 30px 60px rgba(18,19,16,.12);padding:48px 60px 54px}
 #s5 .title{font:400 56px/1.08 var(--serif)}
@@ -159,14 +141,11 @@ html,body{background:#000}
 
 <!-- S4 TURN -->
 <div class="scene ink" id="s4"><div class="stage" id="s4stage">
- <div class="win" id="s4win">
-  <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span style="margin-left:14px" id="s4bar"></span></div>
-  <div class="vp"><div class="tc" id="s4tc"></div></div>
- </div>
- <div class="wait" id="s4wait"></div>
- <div class="real" id="s4real"></div>
+ <div class="win" id="s4win"><img id="s4img" alt=""></div>
+ <div class="wait" id="s4wait">Wait shortened &middot; 19 s real</div>
+ <div class="real" id="s4real"><span>Real claude.ai session &middot; wait shortened, 19 s real</span><span>Foresight MCP connector &middot; test proposal pkg_approvers_add</span></div>
  <div class="lower" id="s4low"><span id="s4l1">So you ask your own agent.</span><small id="s4l2">It runs the proposal on a copy of mainnet, and reads you what changes.</small></div>
- <div class="foot2"><span>04 &middot; turn &middot; video/v2/capture/take-good.jsonl (prompt: capture/capture2.sh)</span><span>Test proposal &middot; local copy &middot; no mainnet transaction</span></div>
+ <div class="foot2"><span>04 &middot; turn &middot; real claude.ai session (video/v2/claude-ui/final.webm)</span><span>Test proposal &middot; local copy &middot; no mainnet transaction</span></div>
 </div></div>
 
 <!-- S5 LAND -->
