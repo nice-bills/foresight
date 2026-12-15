@@ -33,19 +33,20 @@ Length: 39 characters. Public as of 2026-12-12. **Push the README first** (3 loc
 ## 5. Demo video
 
 ```
-TODO: unlisted YouTube link
+https://youtu.be/2Lj1cjG3ZEY
 ```
-File: `video/out/foresight-demo.mp4` (87 s). Copy: `video/YOUTUBE.md`. Thumbnail: `video/out/thumbnail.png`. The owner uploads it.
+File: `video/v2/out/foresight-v2.mp4` (82 s). Copy: `video/YOUTUBE.md`. Thumbnail: `video/out/thumbnail.png`. The owner uploads it.
 
 ## 6. Details (markdown body)
 
 Fill the two TODO lines after the mainnet deploy, then delete this note. **Do not submit with "TODO" in them.** If mainnet is not deployed, the submission is missing a required item; say so to the owner rather than faking the lines.
 
 ```
-Mainnet deployment link: TODO (add after the mainnet deploy, e.g. https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1)
-Mainnet realm or package path: TODO (add after the mainnet deploy, e.g. gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1)
+Mainnet deployment link: pending. Will be https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1, deployed with the same key once mainnet GNOT arrives (before Dec 18).
+Mainnet realm or package path: gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1 (pending mainnet deploy)
 
 Website: https://foresight-gno.onrender.com
+Demo video: https://youtu.be/2Lj1cjG3ZEY
 Try it with no install: `claude mcp add --transport http foresight https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp`, then ask "Should I vote yes on GovDAO proposal 22?"
 
 ## In plain words
@@ -98,13 +99,13 @@ On gno.land, GovDAO (the group that votes on the network's rules) decides by pro
 
 - Genuine Gno component: the `notes` realm and the `pagediff` package (source: `gno/r/notes`, `gno/p/pagediff`).
 - Testnet (onyx-1): `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` (height 1813780) and `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1` (height 1860809). Both passed the testnet package check and are live. The v1 realm imports pagediff and computes page diffs on chain; two notes were posted on 2026-12-14.
-- Mainnet: TODO (same key, same paths).
+- Mainnet: pending GNOT; same key, same paths, before Dec 18.
 - Public repo: https://github.com/nice-bills/foresight
-- README, demo video (unlisted YouTube): TODO link.
+- README, demo video: https://youtu.be/2Lj1cjG3ZEY
 
 ## Limits, said plainly
 
-No web UI yet. No outside users yet. The notes realm holds no notes yet. Setup needs Linux with systemd and a heavy first build. Next: a hosted note viewer, and the watcher posting notes automatically.
+No outside users yet. The hosted server previews only real mainnet proposals and a fixed set of test proposals, capped per day. A local install needs Linux with systemd and a heavy first build (up to an hour). Next: the watcher posting notes on chain automatically.
 ```
 Length: 4214 characters. (This block starts with the two mainnet lines, as the rules ask.)
 

@@ -27,4 +27,4 @@ In the demo run, "Set validator moul to voting power 1" succeeds, raises 2 HIGH 
 
 **Limits.** The local copy is close, not exact: it replaces GovDAO's real members with local keys, and values like validator power are the copy's. There is no web UI yet. No outside users yet.
 
-**Links.** Code: https://github.com/nice-bills/foresight. Demo film (87 s): TODO, unlisted YouTube link.
+**Links.** Code: https://github.com/nice-bills/foresight. Demo film (82 s): https://youtu.be/2Lj1cjG3ZEY. Website: https://foresight-gno.onrender.com.

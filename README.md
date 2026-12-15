@@ -4,7 +4,7 @@
 
 Built for the Gnome Tavern hackathon on gno.land.
 
-Website: https://foresight-gno.onrender.com
+Website: https://foresight-gno.onrender.com · Demo video (82 s): https://youtu.be/2Lj1cjG3ZEY
 
 ## In plain words
 
