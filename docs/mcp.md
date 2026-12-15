@@ -127,8 +127,8 @@ Example JSON entry:
 - `publish_note` simulates by default. `confirm: true` can broadcast only to
   `onyx-1`; it refuses mainnet by construction. Never place key material in a
   prompt or tool argument.
-- Preview operations share `.cache/fork/heavy.lock` and fail fast if another
-  heavy run holds it.
+- Preview operations share `.cache/fork/heavy.lock`; local previews wait their
+  turn, while hosted public mode fails fast instead of queuing.
 
 For the rules behind warning flags call `explain_flags`. For the complete
 technical limits, read [mainnet-judge.md](mainnet-judge.md) and

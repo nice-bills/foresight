@@ -23,6 +23,7 @@ func cmdPreviewNote(args []string) error {
 	notesDir := fs.String("notes-dir", "", "directory for cached proposal notes (default <root>/.cache/notes)")
 	proposalID := fs.Int("proposal", 0, "GovDAO proposal id (positive)")
 	timeout := fs.Duration("timeout", mcpserver.PublicPreviewTimeout, "maximum time for this preview")
+	force := fs.Bool("force", false, "recompute even when an older cached note exists")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -51,7 +52,7 @@ func cmdPreviewNote(args []string) error {
 		Public:     true,
 		NotesDir:   *notesDir,
 	})
-	out, err := srv.PreviewNoteWorker(ctx, *proposalID)
+	out, err := srv.PreviewNoteWorkerForce(ctx, *proposalID, *force)
 	if err != nil {
 		return err
 	}

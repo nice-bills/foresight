@@ -296,3 +296,65 @@ seconds and `modal container list` at 05:50:48 UTC showed no
   added about `$0.0313`)
 
 Total hosted Foresight spend remains `$0.1835`, well under the `$1.50` budget.
+
+## 2026-12-15: confirm-round fixes (N1, N2, N4, N5, N3 async previews)
+
+Branch `t3/foresight-modal-cost-fixes` fixes the open review items:
+
+- Successful cached notes no longer expire in the reader. Finished proposals
+  (ACCEPTED, DENIED/REJECTED, EXECUTED, REPLACED) are served forever. Old notes
+  for still-active proposals are served with a `previewed at <time>` label and
+  refreshed at most once per day through the heavy worker only when the daily
+  cap allows; cap and refresh errors never fail the cached read.
+- Not-found cache TTL is 10 minutes in both Go and Python (`failed` stays 6 h).
+- Local non-public previews wait on `.cache/fork/heavy.lock` and the in-process
+  mutex again; only public mode fails fast with `ErrPreviewBusy`.
+- Cold public previews are spawned asynchronously through Modal's server-side
+  `spawn`. `GET /api/note/{id}` returns HTTP 202
+  `{"status":"running","retry_after":30}` until the cached note is ready, and
+  MCP `preview_proposal` returns "proposal #N: preview started, ask again in
+  about a minute".
+
+Local verification:
+
+```text
+go build ./...      ok
+go vet ./...        ok
+go test ./...       all packages ok (new tests cover stale/finished notes,
+                    not-found TTL, local waiting lock, public fail-fast,
+                    202 spawn response)
+bash scripts/e2e.sh 56 passed, 0 failed, 56 total
+```
+
+Redeployed with `modal deploy deploy/modal/modal_app.py` to
+https://nice-bills--foresight-hosted-serve.us-east.modal.run.
+
+Live proof (2026-12-15):
+
+```text
+GET /healthz
+200 4.92s {"ok":true,"service":"foresight"}
+
+GET /api/note/22
+200 1.06s
+proposal_id=22 cached=true
+digest=a7581afd7ba48d68b8d92e2ef409305f58cf58dac9b0b7af941cca3fbf28d00f
+title=GovDAO proposal #22 (GovDAO #33 on fork)
+created_at=2026-12-15T05:15:59.54405767Z
+
+GET /api/note/998877
+404 1.06s
+{"error":"proposal not found: GovDAO proposal #998877 does not exist on mainnet"}
+
+POST /mcp tools/list
+7 tools: compare_notes,explain_flags,latest_notes,list_recent_proposals,preview_proposal,read_note,status
+
+POST /mcp batch body
+400 {"error":"JSON-RPC batch requests are not allowed; send one request at a time"}
+```
+
+The fake id was rejected by the mainnet existence check and did not start a
+heavy preview.
+
+Spend after redeploy and proof: `modal billing report --for today --json`,
+`foresight-hosted` entries sum to `$0.18616079` (under the `$1.50` budget).

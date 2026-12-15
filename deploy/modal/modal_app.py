@@ -45,6 +45,8 @@ BRIDGE_PORT = 8090
 CONTAINER_REPO = "/app/foresight"
 HEAVY_DAILY_CAP = 5
 HEAVY_TIMEOUT_SECONDS = 300
+NOT_FOUND_CACHE_TTL_SECONDS = 10 * 60
+FAILED_CACHE_TTL_SECONDS = 6 * 3600
 MAINNET_RPC = "https://rpc.gno.land/"
 _HERE = Path(__file__).resolve()
 # Locally this file is deploy/modal/modal_app.py inside the repo; in a Modal
@@ -218,28 +220,34 @@ def _reload_volume(label: str) -> None:
 
 
 def _cached_outcome(proposal_id: int) -> dict | None:
-    """Return an existing fresh cache outcome without starting a preview."""
+    """Return an existing cache outcome without starting a preview.
+
+    Successful notes are kept until explicitly refreshed (force=True). Only
+    failures expire (6 h) and not-found ids expire quickly (10 min).
+    """
     now = time.time()
     ok_path = Path(f"{DATA_ROOT}/notes/proposal-{proposal_id}.json")
     try:
-        if ok_path.exists() and now - ok_path.stat().st_mtime < 24 * 3600:
+        if ok_path.exists():
             return {"status": "ok", "proposal_id": proposal_id, "cached": True}
     except OSError:
         pass
     err_path = Path(f"{DATA_ROOT}/notes/proposal-{proposal_id}.err.json")
     try:
-        if err_path.exists() and now - err_path.stat().st_mtime < 6 * 3600:
+        if err_path.exists():
             data = json.loads(err_path.read_text(encoding="utf-8"))
             outcome = data.get("outcome") or "failed"
-            status = "not_found" if outcome == "not_found" else "failed"
-            return {"status": status, "proposal_id": proposal_id, "cached": True,
-                    "message": data.get("error") or ""}
+            ttl = NOT_FOUND_CACHE_TTL_SECONDS if outcome == "not_found" else FAILED_CACHE_TTL_SECONDS
+            if now - err_path.stat().st_mtime < ttl:
+                status = "not_found" if outcome == "not_found" else "failed"
+                return {"status": status, "proposal_id": proposal_id, "cached": True,
+                        "message": data.get("error") or ""}
     except Exception:
         pass
     return None
 
 
-def _run_preview_cli(proposal_id: int) -> dict:
+def _run_preview_cli(proposal_id: int, force: bool = False) -> dict:
     """Run the Go heavy worker CLI for one proposal and commit the volume."""
     env = os.environ.copy()
     env["PATH"] = PATH_ENV
@@ -257,6 +265,8 @@ def _run_preview_cli(proposal_id: int) -> dict:
         "-timeout",
         "120s",
     ]
+    if force:
+        cmd.append("-force")
     try:
         proc = subprocess.run(
             cmd,
@@ -384,16 +394,17 @@ def build_fork() -> str:
     retries=0,
     env=HEAVY_ENV,
 )
-def preview_proposal_heavy(proposal_id: int, bypass_limit: bool = False) -> dict:
+def preview_proposal_heavy(proposal_id: int, bypass_limit: bool = False, force: bool = False) -> dict:
     """Run one cold preview on the fork. max_containers=1 serialises runs."""
     if proposal_id <= 0:
         return {"status": "error", "message": "proposal id must be positive"}
     _prepare_heavy_layout()
     _check_volume_ready()
     _reload_volume("heavy")
-    cached = _cached_outcome(proposal_id)
-    if cached is not None:
-        return cached
+    if not force:
+        cached = _cached_outcome(proposal_id)
+        if cached is not None:
+            return cached
     if not bypass_limit:
         day = _utc_day()
         count = _daily_count()
@@ -401,7 +412,7 @@ def preview_proposal_heavy(proposal_id: int, bypass_limit: bool = False) -> dict
             return {"status": "limit",
                     "message": "daily preview limit reached, cached notes still available"}
         usage[day] = count + 1
-    return _run_preview_cli(proposal_id)
+    return _run_preview_cli(proposal_id, force=force)
 
 
 @app.function(
@@ -452,12 +463,12 @@ def precompute_notes() -> dict:
     return summary
 
 
-def _run_heavy_from_light(proposal_id: int) -> dict:
+def _run_heavy_from_light(proposal_id: int, force: bool = False) -> dict:
     if _daily_count() >= HEAVY_DAILY_CAP:
         return {"status": "limit",
                 "message": "daily preview limit reached, cached notes still available"}
     try:
-        result = preview_proposal_heavy.remote(proposal_id)
+        result = preview_proposal_heavy.remote(proposal_id, force=force)
     except Exception as exc:
         print(f"heavy preview #{proposal_id} failed to start: {exc}", flush=True)
         return {"status": "error", "message": "preview service unavailable; try again shortly"}
@@ -465,6 +476,45 @@ def _run_heavy_from_light(proposal_id: int) -> dict:
     if not isinstance(result, dict):
         return {"status": "error", "message": "preview failed"}
     return result
+
+
+_INFLIGHT_LOCK = threading.Lock()
+_INFLIGHT: set[int] = set()
+
+
+def _spawn_heavy_from_light(proposal_id: int, force: bool) -> dict:
+    """Start a heavy preview in the background and return immediately.
+
+    Uses Modal's server-side spawn so the preview keeps running even if the
+    light web container scales down before the preview finishes.
+    """
+    with _INFLIGHT_LOCK:
+        if proposal_id in _INFLIGHT:
+            return {"status": "running", "proposal_id": proposal_id, "retry_after": 30}
+        if _daily_count() >= HEAVY_DAILY_CAP:
+            return {"status": "limit",
+                    "message": "daily preview limit reached, cached notes still available"}
+        try:
+            call = preview_proposal_heavy.spawn(proposal_id, force=force)
+        except Exception as exc:
+            print(f"heavy preview #{proposal_id} failed to start: {exc}", flush=True)
+            return {"status": "error", "message": "preview service unavailable; try again shortly"}
+        _INFLIGHT.add(proposal_id)
+
+    def waiter() -> None:
+        try:
+            out = call.get()
+            status = out.get("status") if isinstance(out, dict) else "error"
+            print(f"preview bridge #{proposal_id}: {status}", flush=True)
+        except Exception as exc:  # pragma: no cover - best effort logging
+            print(f"preview bridge #{proposal_id} error: {exc}", flush=True)
+        finally:
+            _reload_volume("light")
+            with _INFLIGHT_LOCK:
+                _INFLIGHT.discard(proposal_id)
+
+    threading.Thread(target=waiter, daemon=True).start()
+    return {"status": "running", "proposal_id": proposal_id, "retry_after": 30}
 
 
 class _PreviewBridge(http.server.BaseHTTPRequestHandler):
@@ -490,13 +540,14 @@ class _PreviewBridge(http.server.BaseHTTPRequestHandler):
         try:
             req = json.loads(self.rfile.read(length))
             proposal_id = int(req.get("proposal_id", 0))
+            force = bool(req.get("force", False))
         except Exception:
             self._send(400, {"status": "error", "message": "bad request"})
             return
         if proposal_id <= 0:
             self._send(400, {"status": "error", "message": "bad request"})
             return
-        out = _run_heavy_from_light(proposal_id)
+        out = _spawn_heavy_from_light(proposal_id, force)
         self._send(200, out)
 
     def log_message(self, fmt: str, *args) -> None:
