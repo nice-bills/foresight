@@ -4,6 +4,8 @@
 
 Built for the Gnome Tavern hackathon on gno.land.
 
+Website: https://foresight-gno.onrender.com
+
 ## In plain words
 
 Foresight helps people who vote on changes to the Gno network (a public blockchain) see what a change will really do. Today they read a short title and trust it. With Foresight they read a one-page "fiscal note" that says what moves, what changes and what looks dangerous. Think of it as a test drive for a vote.
