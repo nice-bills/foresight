@@ -18,6 +18,14 @@ Foresight helps people who vote on changes to the Gno network (a public blockcha
 
 Foresight is built for your agent: ask a question and it can preview a proposal, transaction or realm call through MCP.
 
+**Try it in one line, no install.** A hosted copy answers for every GovDAO proposal on mainnet:
+
+```sh
+claude mcp add --transport http foresight https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp
+```
+
+Then ask: "Should I vote yes on GovDAO proposal 22?" The hosted copy is read-only and limited to real proposals; new previews are capped per day. For transactions and realm calls, install it locally:
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nice-bills/foresight/main/scripts/install.sh | sh -s -- --client claude
 ```

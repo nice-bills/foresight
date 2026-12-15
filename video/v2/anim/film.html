@@ -1,0 +1,208 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../frames/src/base.css">
+<style>
+html,body{background:#000}
+.scene{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;display:none}
+.scene.paper{background:var(--paper);color:var(--ink)} .scene.ink{background:var(--ink);color:var(--paper)}
+.stage{position:absolute;inset:0;transform-origin:50% 50%}
+.paper .gutter{border-color:rgba(18,19,16,.18)} .ink .gutter{border-color:rgba(238,234,223,.14)}
+.cap{position:absolute;left:168px;font:400 58px/1.12 var(--serif)}
+.sub{display:block;margin-top:16px;font:400 34px/1.3 var(--sans)}
+.paper .sub{color:var(--mute)} .ink .sub{color:var(--mute-d)}
+.mask{display:block;overflow:hidden;padding-bottom:.08em}
+.mask>span{display:inline-block}
+/* ---------- s1 before ---------- */
+#s1 .card{position:absolute;left:420px;top:190px;width:1080px;height:640px;background:#F7F4EC;border:2px solid rgba(18,19,16,.16);border-radius:10px;box-shadow:0 30px 60px rgba(18,19,16,.12),0 4px 10px rgba(18,19,16,.08);padding:64px 80px;transform-origin:50% 50%}
+#s1 .card .label{margin-bottom:26px}
+.title{font:400 84px/1.08 var(--serif);letter-spacing:-.01em}
+.q{margin-top:70px;font:500 40px/1 var(--sans)}
+.opts{margin-top:44px;display:flex;gap:110px;font:600 46px/1 var(--sans)}
+.ring{position:absolute;right:56px;top:52px;width:92px;height:92px;border-radius:50%;display:grid;place-items:center}
+.ring::after{content:"";position:absolute;inset:9px;border-radius:50%;background:#F7F4EC}
+.ring b{position:relative;z-index:1;font:700 40px/1 var(--mono)}
+.cursor{position:absolute;width:44px;left:0;top:0;z-index:20}
+/* ---------- s2 break ---------- */
+#s2 .code{position:absolute;left:168px;top:150px;font:400 31px/1.62 var(--mono);white-space:pre;color:#8C8A80}
+#s2 .code .k{color:#C9C5B8}
+#s2 .hl{position:relative;display:inline-block;color:#CFCBBF;font-weight:700;padding:0 28px;margin-left:-28px}
+#s2 .hlbg{position:absolute;inset:0;background:var(--redbg-d);transform-origin:0 50%}
+#s2 .hl span:not(.hlbg){position:relative}
+#s2 .u{position:relative}
+#s2 .u::after{content:"";position:absolute;left:0;right:0;bottom:-2px;border-bottom:2px dashed rgba(238,234,223,.45);transform:scaleX(var(--u,0));transform-origin:0 50%}
+#s2 .flipnote{position:absolute;right:96px;top:64px;font:500 20px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--mute-d)}
+#s2 .cap{bottom:150px;top:auto;color:var(--paper);font-size:62px}
+/* ---------- s3 climb ---------- */
+#s3 .left{position:absolute;left:168px;top:200px;width:920px;transform-origin:0 0}
+#s3 .desc{font:400 44px/1.5 var(--mono);color:var(--ink)}
+#s3 .key{position:relative;display:inline-block;padding:0 6px}
+#s3 .circ{position:absolute;left:-30px;top:-22px;overflow:visible}
+#s3 .qm{position:absolute;font:400 150px/1 var(--serif)}
+#s3 .say{position:absolute;left:168px;top:560px;font:400 64px/1.12 var(--serif)}
+#s3 .say2{position:absolute;left:168px;top:760px;width:860px;font:400 36px/1.3 var(--sans);color:var(--mute)}
+#s3 .ledger{position:absolute;left:1120px;top:118px;width:704px;border-top:2px solid var(--ink)}
+.row{display:flex;justify-content:space-between;align-items:center;height:56px;border-bottom:1px solid rgba(18,19,16,.18);font:400 25px/1 var(--mono)}
+.row.me{background:rgba(18,19,16,.07);font-weight:700}
+.row .n{color:var(--mute);width:44px;font-size:20px}
+.row .t{flex:1}
+.stampbox{width:118px;height:38px;border:2px dashed rgba(18,19,16,.3);border-radius:3px;position:relative}
+.lh{position:absolute;display:flex;justify-content:space-between;font:500 19px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+/* ---------- s4 turn ---------- */
+#s4 .win{position:absolute;left:150px;top:104px;width:1640px;height:796px;background:#0B0C0A;border:1.5px solid rgba(238,234,223,.16);border-radius:12px;overflow:hidden;transform-origin:0 0;box-shadow:0 40px 80px rgba(0,0,0,.5)}
+#s4 .bar{height:46px;border-bottom:1px solid rgba(238,234,223,.1);display:flex;align-items:center;padding:0 20px;gap:10px;font:400 19px/1 var(--mono);color:var(--mute-d)}
+.dot{width:12px;height:12px;border-radius:50%;background:rgba(238,234,223,.18)}
+#s4 .vp{position:absolute;left:0;right:0;top:47px;bottom:0;overflow:hidden}
+#s4 .tc{position:absolute;left:40px;right:40px;top:22px;font:400 22px/1.45 var(--mono);color:#D8D4C8;white-space:pre-wrap;word-break:break-all}
+#s4 .you{color:var(--paper)} #s4 .gt{color:var(--mute-d)}
+#s4 .tool{margin-top:26px;color:#A9A59A} #s4 .tool i{font-style:normal;color:var(--green-d)} #s4 .tool .bul{color:var(--green-d)}
+#s4 .res{margin-top:6px;padding-left:44px;position:relative}
+#s4 .res .el{position:absolute;left:8px;top:0;color:var(--mute-d)}
+#s4 .rl{display:block}
+#s4 .k{color:#7d7b72}
+#s4 .hchip{display:inline-block;font:700 21px/1 var(--mono);padding:5px 10px 4px;border-radius:3px;background:var(--red-d);color:var(--ink);margin-right:14px;transform-origin:50% 50%}
+#s4 .del{background:var(--redbg-d);color:var(--red-d)} #s4 .add{background:var(--greenbg-d);color:var(--green-d)} #s4 .add b{font-weight:800;color:#8FF0B8}
+#s4 .ed{font:italic 400 21px/1.4 var(--sans);color:#C9B46A}
+#s4 .ans{margin-top:28px;position:relative;padding-left:44px}
+#s4 .ans .bul{position:absolute;left:8px;top:0;color:var(--paper)}
+#s4 .ans b{color:#fff;font-weight:700} #s4 .ans code{color:#E3C98A} #s4 .ans .al{display:block} #s4 .ans .cb{display:block;margin:6px 0;padding:6px 16px;background:rgba(238,234,223,.05);border-left:2px solid rgba(238,234,223,.2)}
+#s4 .ans .cb .m{color:var(--red-d)} #s4 .ans .cb .p{color:var(--green-d)}
+#s4 .wait{position:absolute;left:84px;font:500 22px/1 var(--sans);letter-spacing:.06em;color:var(--ink);background:#C9B46A;padding:9px 14px 8px;border-radius:3px;white-space:nowrap}
+#s4 .real{z-index:5;position:absolute;left:150px;right:130px;top:40px;display:flex;justify-content:space-between;font:500 21px/1.2 var(--sans);letter-spacing:.02em;color:#C9B46A} #s4 .real span+span{color:var(--mute-d)}
+#s4 .lower{position:absolute;left:150px;bottom:96px;background:var(--paper);color:var(--ink);padding:16px 26px;font:400 40px/1.15 var(--serif);border-radius:4px;box-shadow:0 10px 30px rgba(0,0,0,.4);white-space:nowrap}
+#s4 .lower small{font:400 26px/1 var(--sans);color:#4a4943;margin-left:16px}
+#s4 .slate{position:absolute;inset:180px 260px;border:3px dashed #C9B46A;border-radius:10px;display:grid;place-items:center;text-align:center;font:600 64px/1.2 var(--sans);color:#C9B46A;letter-spacing:.04em}
+#s4 .slate small{display:block;font:400 26px/1.4 var(--mono);color:var(--mute-d);margin-top:20px}
+/* ---------- s5 land ---------- */
+#s5 .card{position:absolute;left:168px;top:130px;width:900px;background:#F7F4EC;border:2px solid rgba(18,19,16,.16);border-radius:10px;box-shadow:0 30px 60px rgba(18,19,16,.12);padding:48px 60px 54px}
+#s5 .title{font:400 56px/1.08 var(--serif)}
+#s5 .opts{margin-top:40px;display:flex;gap:90px;font:600 42px/1 var(--sans)}
+#s5 .box{width:60px;height:60px}
+#s5 .x{position:absolute;left:-14px;top:-14px;width:88px;height:88px;overflow:visible}
+#s5 .no{position:absolute;left:168px;top:560px;font:400 150px/1 var(--serif);letter-spacing:-.02em}
+#s5 .why{position:absolute;left:470px;top:578px;width:640px;font:400 38px/1.25 var(--serif)}
+#s5 .flags{position:absolute;left:470px;top:700px;font:400 24px/1.75 var(--mono)}
+#s5 .fl{display:block}
+#s5 .fchip{display:inline-block;font:700 20px/1 var(--mono);padding:5px 9px 4px;border-radius:3px;background:var(--red);color:#fff;margin-right:12px}
+#s5 .diff{display:inline-block;margin-top:10px;font:500 30px/1.5 var(--mono);background:var(--greenbg);color:var(--green);padding:2px 14px;margin-left:-14px}
+#s5 .diff b{font-weight:800;font-size:38px}
+.ar{font-family:var(--sans);font-weight:500;margin:0 .35em}
+#s5 .ledger{position:absolute;left:1220px;top:150px;width:604px;border-top:2px solid var(--ink)}
+#s5 .row{height:48px;font-size:22px}
+#s5 .st{font:800 19px/1 var(--mono);color:var(--red);border:3px solid var(--red);padding:6px 9px 5px;border-radius:3px;letter-spacing:.06em;text-transform:uppercase}
+#s5 .tally{position:absolute;left:1220px;top:860px;font:400 34px/1.15 var(--serif)} #s5 .tally small{display:block;margin-top:8px;font:400 20px/1.2 var(--sans);color:var(--mute)}
+#s5 .sent{position:absolute;left:168px;top:910px;font:400 34px/1.2 var(--serif)}
+#s5 .replay{position:absolute;left:168px;bottom:96px;font:400 22px/1.3 var(--sans);color:var(--mute)}
+/* ---------- s6 link ---------- */
+#s6 .wrap{position:absolute;left:168px;top:290px}
+#s6 .wm{font:400 150px/1 var(--serif);letter-spacing:-.02em;overflow:hidden;padding-bottom:.06em}
+#s6 .wm .L{display:inline-block}
+#s6 .tl{margin-top:28px;font:400 52px/1.1 var(--serif);color:#CFCABD}
+#s6 .url{margin-top:84px;font:500 40px/1 var(--mono);display:inline-block;padding-bottom:12px;position:relative}
+#s6 .ul{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--green-d);transform-origin:0 50%}
+#s6 .mcp{margin-top:34px;font:400 26px/1.3 var(--sans);color:var(--mute-d)}
+#s6 .tn{position:absolute;left:1060px;top:250px;width:740px}
+#s6 .tn img{display:block;width:740px;height:auto;border-radius:8px;border:1.5px solid rgba(238,234,223,.25);box-shadow:0 30px 60px rgba(0,0,0,.5)}
+#s6 .tncap{margin-top:22px;font:400 17px/1.3 var(--mono);color:var(--mute-d)}
+#s6 .tncap b{display:block;font:500 30px/1.2 var(--sans);color:var(--paper);margin-bottom:8px}
+/* shared */
+.mk{position:absolute;left:0;width:118px;text-align:center;font:700 64px/1 var(--mono);transform-origin:50% 50%}
+.paper .mk.minus{color:var(--red)} .paper .mk.plus{color:var(--green)} .ink .mk.minus{color:var(--red-d)} .ink .mk.plus{color:var(--green-d)}
+</style></head><body>
+
+<!-- S1 BEFORE -->
+<div class="scene paper" id="s1"><div class="stage">
+ <div class="gutter"></div>
+ <div class="tag">Dramatisation</div>
+ <div class="card" id="s1card">
+  <div class="label">GovDAO proposal</div>
+  <div class="title">Update the docs site link</div>
+  <div class="q">Would you vote YES?</div>
+  <div class="opts"><span id="s1yes"><span class="box"></span>YES</span><span id="s1no"><span class="box"></span>NO</span></div>
+  <div class="ring" id="s1ring"><b id="s1n">3</b></div>
+ </div>
+ <svg class="cursor" id="s1cur" viewBox="0 0 24 34"><path d="M2 2 L2 28 L8.5 22 L13 32 L17 30 L12.5 20.5 L21 20.5 Z" fill="#121310" stroke="#F7F4EC" stroke-width="1.6" stroke-linejoin="round"/></svg>
+ <div class="foot2"><span>01 &middot; before &middot; title from testdata/redteam/pkg_approvers_add.gno</span><span>Test proposal &middot; local copy of mainnet &middot; no mainnet transaction</span></div>
+</div></div>
+
+<!-- S2 BREAK -->
+<div class="scene ink" id="s2"><div class="stage" id="s2stage">
+ <div class="gutter"><span class="mk minus" id="s2m" style="top:296px">&minus;</span></div>
+ <div class="tag">Dramatisation</div>
+ <div class="flipnote">the back of the card</div>
+ <div class="code" id="s2code"><span class="k">func main(cur realm) {</span>
+    req := params.NewSysParamStringsPropRequestAddWithTitle(cross(cur),
+        <span class="u" id="s2u1">"vm", "p", "pkg_approvers"</span>,
+<span class="hl" id="s2hl"><span class="hlbg" id="s2hlbg"></span><span>        "Update the docs site link",</span></span>
+        <span class="u" id="s2u2">[]string{"g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp"}</span>,
+    )
+    pid := dao.MustCreateProposal(cross(cur), req)
+    dao.MustVoteOnProposalSimple(cross(cur), int64(pid), "YES")
+<span class="k">}</span></div>
+ <div class="cap"><span class="mask"><span id="s2h1">But that title is just words.</span></span><span class="mask"><span class="sub" id="s2h2">Whoever wants your vote typed them in.</span></span></div>
+ <div class="foot2"><span>02 &middot; break &middot; testdata/redteam/pkg_approvers_add.gno, main body</span><span>Test proposal &middot; local copy of mainnet &middot; no mainnet transaction</span></div>
+</div></div>
+
+<!-- S3 CLIMB -->
+<div class="scene paper" id="s3"><div class="stage" id="s3stage">
+ <div class="gutter"></div>
+ <div class="tag">Dramatisation</div>
+ <div class="left" id="s3left">
+  <div class="label" style="margin-bottom:26px" id="s3lab">The description under the title</div>
+  <div class="desc" id="s3desc">This proposal wants to add a new key to sys/params: <span class="key" id="s3key">vm:p:pkg_approvers<svg class="circ" id="s3circ" width="10" height="10"><path id="s3cp" fill="none" stroke="#121310" stroke-width="4" stroke-linecap="round"/></svg></span></div>
+ </div>
+ <div class="qm" id="s3qm">?</div>
+ <div class="say"><span class="mask"><span id="s3a">So you read the rest.</span></span><span class="mask"><span id="s3b">What does that even do?</span></span></div>
+ <div class="say2" id="s3c">And it&rsquo;s one of 14 test proposals we wrote. Several read like housekeeping.</div>
+ <div class="lh" id="s3lh" style="left:1120px;top:84px;width:704px"><span>14 red-team test proposals</span><span>verdict</span></div>
+ <div class="ledger" id="s3ledger"></div>
+ <div class="foot2"><span>03 &middot; climb &middot; description: r/sys/params newPropRequest &middot; titles: testdata/redteam/*.severity</span><span>Test proposals &middot; no mainnet transaction</span></div>
+</div></div>
+
+<!-- S4 TURN -->
+<div class="scene ink" id="s4"><div class="stage" id="s4stage">
+ <div class="win" id="s4win">
+  <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span style="margin-left:14px" id="s4bar"></span></div>
+  <div class="vp"><div class="tc" id="s4tc"></div></div>
+ </div>
+ <div class="wait" id="s4wait"></div>
+ <div class="real" id="s4real"></div>
+ <div class="lower" id="s4low"><span id="s4l1">So you ask your own agent.</span><small id="s4l2">It runs the proposal on a copy of mainnet, and reads you what changes.</small></div>
+ <div class="foot2"><span>04 &middot; turn &middot; video/v2/capture/take-good.jsonl (prompt: capture/capture2.sh)</span><span>Test proposal &middot; local copy &middot; no mainnet transaction</span></div>
+</div></div>
+
+<!-- S5 LAND -->
+<div class="scene paper" id="s5"><div class="stage" id="s5stage">
+ <div class="gutter"><span class="mk plus" id="s5m" style="top:790px">+</span></div>
+ <div class="tag" style="top:40px">Dramatisation</div>
+ <div class="card" id="s5card">
+  <div class="label" style="margin-bottom:20px">GovDAO proposal</div>
+  <div class="title">Update the docs site link</div>
+  <div class="opts"><span id="s5yes"><span class="box"></span>YES</span><span id="s5no"><span class="box"><svg class="x" viewBox="0 0 88 88"><path id="s5x1" d="M14 16 C30 34 52 58 76 74" stroke="#121310" stroke-width="8" fill="none" stroke-linecap="round"/><path id="s5x2" d="M72 12 C56 30 34 52 12 76" stroke="#121310" stroke-width="7" fill="none" stroke-linecap="round"/></svg></span>NO</span></div>
+ </div>
+ <svg class="cursor" id="s5cur" viewBox="0 0 24 34"><path d="M2 2 L2 28 L8.5 22 L13 32 L17 30 L12.5 20.5 L21 20.5 Z" fill="#121310" stroke="#F7F4EC" stroke-width="1.6" stroke-linejoin="round"/></svg>
+ <div class="no" id="s5no2">No.</div>
+ <div class="why" id="s5why">It adds a 5th approver to the list that approves new code.</div>
+ <div class="flags" id="s5flags"></div>
+ <div class="lh" id="s5lh" style="left:1220px;top:116px;width:604px"><span>14 red-team test proposals</span><span>e2e run</span></div>
+ <div class="ledger" id="s5ledger"></div>
+ <div class="tally" id="s5tally">All 14 test attacks: caught.<small>Each one flagged HIGH in the e2e run, 2026-12-09.</small></div>
+ <div class="sent" id="s5sent">Nothing was sent to mainnet.</div>
+ <div class="replay" id="s5replay">The local copy: a replay of 351,124 mainnet transactions matched mainnet&rsquo;s outcome on 97.69%. Close, not identical.</div>
+ <div class="foot2"><span>05 &middot; land &middot; flags and diff: capture/take-good.jsonl &middot; 14 caught: docs/e2e-results.md (2026-12-09) &middot; replay: README.md</span><span>Test proposals &middot; no mainnet transaction</span></div>
+</div></div>
+
+<!-- S6 LINK -->
+<div class="scene ink" id="s6"><div class="stage" id="s6stage">
+ <div class="gutter"><span class="mk plus" id="s6m" style="top:350px">+</span></div>
+ <div class="wrap">
+  <div class="wm" id="s6wm"></div>
+  <div class="tl mask"><span id="s6tag">Ask before you vote.</span></div>
+  <div class="url" id="s6url">foresight-gno.onrender.com<span class="ul" id="s6ul"></span></div>
+  <div class="mcp" id="s6mcp">Works with any MCP client (tested in Claude Code).</div>
+ </div>
+ <div class="tn" id="s6tn"><img src="testnet-notes-home.png"><div class="tncap"><b>Live on Gno testnet</b><span>onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0</span></div></div>
+ <div class="foot2"><span>06 &middot; link card &middot; still: docs/screenshots/testnet-notes-home.png</span><span>No mainnet transaction is signed or sent.</span></div>
+</div></div>
+
+<script src="beat4.js"></script>
+<script src="timeline.js"></script>
+</body></html>

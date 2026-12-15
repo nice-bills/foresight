@@ -46,6 +46,7 @@ Mainnet deployment link: TODO (add after the mainnet deploy, e.g. https://gno.la
 Mainnet realm or package path: TODO (add after the mainnet deploy, e.g. gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1)
 
 Website: https://foresight-gno.onrender.com
+Try it with no install: `claude mcp add --transport http foresight https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp`, then ask "Should I vote yes on GovDAO proposal 22?"
 
 ## In plain words
 
