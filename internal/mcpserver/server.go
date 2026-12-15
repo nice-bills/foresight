@@ -103,6 +103,9 @@ type Server struct {
 	corsOrigin       string
 	previewBridgeURL string
 
+	testProposals      []TestProposal
+	testProposalByName map[string]TestProposal
+
 	previewMu sync.Mutex // serialises previews in this process
 
 	listCacheMu sync.Mutex
@@ -146,7 +149,27 @@ func New(o Options) *Server {
 	if s.corsOrigin == "" {
 		s.corsOrigin = "https://foresight-gno.onrender.com"
 	}
+	if tps, err := loadTestProposals(s.root); err == nil {
+		s.testProposals = tps
+		s.testProposalByName = make(map[string]TestProposal, len(tps))
+		for _, tp := range tps {
+			s.testProposalByName[tp.Name] = tp
+		}
+	} else if !os.IsNotExist(err) {
+		s.logf("test proposal allowlist: %v", err)
+		s.testProposalByName = map[string]TestProposal{}
+	} else {
+		s.testProposalByName = map[string]TestProposal{}
+	}
 	return s
+}
+
+// TestProposals returns a copy of the startup-built red-team test-proposal
+// allowlist.
+func (s *Server) TestProposals() []TestProposal {
+	out := make([]TestProposal, len(s.testProposals))
+	copy(out, s.testProposals)
+	return out
 }
 
 // Root returns the repo root the server was built with.

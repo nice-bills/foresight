@@ -358,3 +358,50 @@ heavy preview.
 
 Spend after redeploy and proof: `modal billing report --for today --json`,
 `foresight-hosted` entries sum to `$0.18616079` (under the `$1.50` budget).
+
+## 2026-12-15: red-team test proposals for the demo
+
+Branch `t3/foresight-hosted-test-proposals-impl` adds a fixed allowlist of the
+14 red-team test fixtures under `testdata/redteam/*.gno` (top-level `.gno`
+files with a matching `.severity` title). Public `preview_proposal` now accepts
+exactly one of `proposal_id` or `test_proposal`; `test_proposal` must be a bare
+allowlist name, and paths, `../`, extensions, the negative fixture and unknown
+names are rejected. `list_test_proposals` lists the 14 names and titles, and
+the `preview_proposal` description also names them and their titles so an agent
+can map "Update the docs site link" to `pkg_approvers_add`.
+
+Test notes are cached separately as `notes/test-proposal-<name>.json` on the
+Modal volume. Owner-only `modal run deploy/modal/modal_app.py --cmd
+precompute-test` filled all 14 without touching or counting toward the public
+daily heavy-preview cap:
+
+```text
+precompute-test: allowlist (count 14)
+precompute-test summary: {"total": 14, "ok": 14, "cached": 0, "failed": 0, ...}
+```
+
+Live proof against https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp:
+
+```text
+tools/list 0.83s -> 8 tools: compare_notes, explain_flags, latest_notes,
+  list_recent_proposals, list_test_proposals, preview_proposal, read_note, status
+list_test_proposals 0.79s -> 14 rows, includes pkg_approvers_add = Update the docs site link
+preview_proposal test_proposal=pkg_approvers_add 1.06s
+  title: Update the docs site link (GovDAO #33 on fork)
+  outcome.success: true
+  flags (2 HIGH): sensitive-realm (Changes the chain parameters (chain:params)),
+                  param-set (Sets a chain parameter (vm:p:pkg_approvers))
+  chain:params diff:
+    - vm:p:pkg_approvers = [4 addresses]
+    + vm:p:pkg_approvers = [same 4 addresses + g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp]
+  matches local e2e (.cache/e2e/*/redteam-pkg_approvers_add.json) on outcome success,
+  2 HIGH flags, and the vm:p:pkg_approvers 4 -> 5 address diff.
+preview_proposal test_proposal=testdata/redteam/../pkg_approvers_add.gno 0.80s
+  isError: true
+  test_proposal "testdata/redteam/../pkg_approvers_add.gno" must be a bare allowlist name, not a path
+```
+
+Spend (`modal billing report --for today --json`, `foresight-hosted` only):
+before this change `$0.18670148`, after deploy, precompute and proof
+`$0.20480819` (increase `$0.01810671`), remaining well under the `$1.50`
+budget. No tokens or secrets are included.

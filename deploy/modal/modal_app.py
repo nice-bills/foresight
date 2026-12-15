@@ -14,6 +14,9 @@ Functions share one Modal Volume at /data:
   * precompute_notes - run ONCE after deploy to fill the note cache for every
     existing mainnet GovDAO proposal (`--cmd precompute`), bypassing the daily
     public cap because only the owner can invoke it.
+  * precompute_test_proposals - run ONCE after deploy to fill the note cache
+    for the 14 fixed red-team test fixtures (`--cmd precompute-test`), also
+    bypassing the daily public cap and never counting toward it.
 
 The container-safe code paths are selected with FORESIGHT_NO_SYSTEMD=1:
 fork.sh/Go fork.Node launch fsnode as a child process instead of a systemd
@@ -308,6 +311,82 @@ def _run_preview_cli(proposal_id: int, force: bool = False) -> dict:
             "message": f"preview failed for proposal #{proposal_id}; cached result saved"}
 
 
+def _run_test_preview_cli(name: str, force: bool = False) -> dict:
+    """Run the Go heavy worker CLI for one allowlisted test proposal and commit."""
+    env = os.environ.copy()
+    env["PATH"] = PATH_ENV
+    env["FORESIGHT_NO_SYSTEMD"] = "1"
+    env["FORESIGHT_NODE_LOG"] = "warn"
+    cmd = [
+        f"{CONTAINER_REPO}/bin/foresight",
+        "preview-note",
+        "-root",
+        CONTAINER_REPO,
+        "-notes-dir",
+        f"{DATA_ROOT}/notes",
+        "-test-proposal",
+        name,
+        "-timeout",
+        "120s",
+    ]
+    if force:
+        cmd.append("-force")
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=CONTAINER_REPO,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+    except subprocess.TimeoutExpired:
+        print(f"preview-note test {name}: timed out", flush=True)
+        return {"status": "failed", "test_proposal": name, "message": "preview timed out"}
+    if proc.stdout.strip():
+        print(proc.stdout.strip(), flush=True)
+    if proc.stderr.strip():
+        print(proc.stderr.strip(), flush=True)
+    try:
+        volume.commit()
+    except Exception as exc:  # pragma: no cover - best effort logging
+        print(f"preview-note test {name}: volume commit failed: {exc}", flush=True)
+    if proc.returncode != 0:
+        return {"status": "error", "test_proposal": name, "message": "preview failed"}
+    outcome = None
+    for line in reversed(proc.stdout.strip().splitlines()):
+        try:
+            outcome = json.loads(line)
+            break
+        except Exception:
+            continue
+    if not isinstance(outcome, dict):
+        return {"status": "error", "test_proposal": name, "message": "preview finished"}
+    if outcome.get("outcome") == "ok":
+        return {"status": "ok", "test_proposal": name}
+    return {"status": "failed", "test_proposal": name,
+            "message": f"preview failed for test proposal {name}; cached result saved"}
+
+
+def _list_test_proposal_entries() -> list[dict]:
+    """Ask the Go binary for its startup-built fixed test-proposal allowlist."""
+    env = os.environ.copy()
+    env["PATH"] = PATH_ENV
+    cmd = [
+        f"{CONTAINER_REPO}/bin/foresight",
+        "preview-note",
+        "-root",
+        CONTAINER_REPO,
+        "-list-test-proposals",
+    ]
+    proc = subprocess.run(cmd, cwd=CONTAINER_REPO, env=env,
+                          capture_output=True, text=True, timeout=60, check=True)
+    entries = json.loads(proc.stdout)
+    if not isinstance(entries, list):
+        raise RuntimeError("unexpected test proposal allowlist output")
+    return entries
+
+
 def _list_mainnet_proposal_ids() -> list[int]:
     """Read every positive GovDAO proposal id from mainnet list pages."""
     ids: set[int] = set()
@@ -460,6 +539,55 @@ def precompute_notes() -> dict:
     except Exception as exc:  # pragma: no cover
         print(f"precompute final commit failed: {exc}", flush=True)
     print("precompute summary: " + json.dumps(summary), flush=True)
+    return summary
+
+
+@app.function(
+    image=image,
+    volumes={DATA_ROOT: volume},
+    cpu=2,
+    memory=4096,
+    timeout=3600,
+    max_containers=1,
+    scaledown_window=5,
+    retries=0,
+    env=HEAVY_ENV,
+)
+def precompute_test_proposals(force: bool = False) -> dict:
+    """Fill the cache for all fixed red-team test proposals once.
+
+    Owner-only heavy job: it bypasses and never increments the public daily
+    heavy-preview cap.
+    """
+    _prepare_heavy_layout()
+    _check_volume_ready()
+    _reload_volume("precompute-test")
+    entries = _list_test_proposal_entries()
+    names = [e["name"] for e in entries]
+    print(f"precompute-test: allowlist {names} (count {len(names)})", flush=True)
+    summary = {"total": len(names), "ok": 0, "cached": 0, "failed": 0, "results": {}}
+    for name in names:
+        ok_path = Path(f"{DATA_ROOT}/notes/test-proposal-{name}.json")
+        if not force and ok_path.exists():
+            status = "ok"
+            print(f"precompute-test {name}: cached", flush=True)
+            summary["cached"] += 1
+        else:
+            print(f"precompute-test {name}: running...", flush=True)
+            out = _run_test_preview_cli(name, force=force)
+            status = out.get("status", "error")
+            print(f"precompute-test {name}: {status}", flush=True)
+            if status == "ok":
+                summary["ok"] += 1
+            else:
+                summary["failed"] += 1
+        summary["results"][name] = status
+    _reload_volume("precompute-test")
+    try:
+        volume.commit()
+    except Exception as exc:  # pragma: no cover
+        print(f"precompute-test final commit failed: {exc}", flush=True)
+    print("precompute-test summary: " + json.dumps(summary), flush=True)
     return summary
 
 
@@ -621,5 +749,7 @@ def main(cmd: str = "build") -> None:
         print(build_fork.remote())
     elif cmd == "precompute":
         print(json.dumps(precompute_notes.remote(), indent=2))
+    elif cmd == "precompute-test":
+        print(json.dumps(precompute_test_proposals.remote(), indent=2))
     else:
-        raise SystemExit(f"unknown command {cmd!r}; use build or precompute (deploy with `modal deploy`)")
+        raise SystemExit(f"unknown command {cmd!r}; use build, precompute or precompute-test (deploy with `modal deploy`)")

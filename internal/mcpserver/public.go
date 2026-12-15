@@ -45,15 +45,17 @@ var errCacheExpired = errors.New("cache entry expired")
 
 const publicServerInstructions = "Foresight previews gno.land GovDAO proposals on a local copy of mainnet. " +
 	"Use list_recent_proposals to find proposal ids and preview_proposal with a real mainnet proposal id " +
-	"to see what executing it would change. Results are cached, so repeating the same preview is instant. " +
-	"Previews are read-only, take about 20-30 seconds cold, and never send a mainnet transaction. " +
-	"Always repeat the note's caveats: the copy is close to mainnet, not exact, and GovDAO member tiers " +
-	"and validator powers are the copy's values."
+	"to see what executing it would change. For demo red-team test fixtures, use preview_proposal with a " +
+	"test_proposal bare name from list_test_proposals (for example pkg_approvers_add). Results are cached, " +
+	"so repeating the same preview is instant. Previews are read-only, take about 20-30 seconds cold, and " +
+	"never send a mainnet transaction. Always repeat the note's caveats: the copy is close to mainnet, not " +
+	"exact, and GovDAO member tiers and validator powers are the copy's values."
 
 // publicToolNames is the complete tool set exposed by the hosted public server.
 var publicToolNames = []string{
 	"status",
 	"list_recent_proposals",
+	"list_test_proposals",
 	"latest_notes",
 	"read_note",
 	"explain_flags",
@@ -63,29 +65,38 @@ var publicToolNames = []string{
 
 // registerPublicTools advertises only the safe read/preview tools. There is no
 // preview_tx, preview_call, publish_note, snapshot, watch_once, predict_tx,
-// backtest or shadow tool, and preview_proposal accepts only proposal_id.
+// backtest or shadow tool, and preview_proposal accepts only a mainnet
+// proposal_id or a bare test_proposal name from the fixed startup allowlist.
 func (s *Server) registerPublicTools(srv *mcp.Server) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "status", Title: "Check Foresight setup", Description: "Report whether the hosted public server is ready. Read-only; no file paths or host details."}, s.publicStatus)
 	mcp.AddTool(srv, &mcp.Tool{Name: "explain_flags", Title: "Explain Foresight red flags", Description: "Explain every built-in red flag rule in plain language."}, s.explainFlags)
 	mcp.AddTool(srv, &mcp.Tool{Name: "list_recent_proposals", Title: "List recent GovDAO proposals", Description: "List recent GovDAO proposals on mainnet with their id, title and status. This is read-only and cheap. Use it to find the id to pass to preview_proposal."}, s.publicListRecentProposals)
+	mcp.AddTool(srv, &mcp.Tool{Name: "list_test_proposals", Title: "List red-team test proposals", Description: "List the fixed red-team demo proposals available as test_proposal to preview_proposal, with their bare names and titles. Read-only and cheap."}, s.publicListTestProposals)
 	mcp.AddTool(srv, &mcp.Tool{Name: "latest_notes", Title: "Show cached recent previews", Description: "Find recent GovDAO proposals and return their cached previews. Missing previews are listed with the preview_proposal id to run; this tool never starts a cold preview."}, s.latestNotes)
 	mcp.AddTool(srv, &mcp.Tool{Name: "read_note", Title: "Read a published Foresight note", Description: "Read a fiscal note that someone published to the Foresight notes realm. Give note_id from a Foresight note page; version is optional (0 or omitted means latest). A note is a claim: re-run preview_proposal and compare digests before trusting it."}, s.publicReadNote)
 	mcp.AddTool(srv, &mcp.Tool{Name: "compare_notes", Title: "Compare published notes", Description: "Read the testnet proposal page and report whether publisher report digests agree."}, s.publicCompareNotes)
 	srv.AddTool(&mcp.Tool{
 		Name:  "preview_proposal",
-		Title: "Preview a mainnet GovDAO proposal",
-		Description: "See what a real mainnet GovDAO proposal would change if it executed now, without voting or " +
-			"sending anything. Give proposal_id for an existing mainnet GovDAO proposal. The preview is cached, so " +
-			"a repeat costs nothing. It never sends a mainnet transaction and accepts no code or file path.",
+		Title: "Preview a GovDAO proposal or red-team test proposal",
+		Description: "See what a GovDAO proposal would change if it executed now, without voting or " +
+			"sending anything. Give proposal_id for an existing mainnet GovDAO proposal. For a fixed red-team " +
+			"test fixture, give test_proposal as a bare allowlist name (for example pkg_approvers_add, titled " +
+			"\"Update the docs site link\"); call list_test_proposals for the full list. " +
+			s.testProposalDescription() + " Give exactly one of proposal_id or test_proposal. " +
+			"The preview is cached, so a repeat costs nothing. It never sends a mainnet transaction and accepts " +
+			"no code, file path or unknown fields.",
 		InputSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"proposal_id": map[string]any{
 					"type":        "integer",
-					"description": "Existing mainnet GovDAO proposal number. Required.",
+					"description": "Existing mainnet GovDAO proposal number. Give either proposal_id or test_proposal, not both.",
+				},
+				"test_proposal": map[string]any{
+					"type":        "string",
+					"description": "Bare name of a fixed red-team test proposal from list_test_proposals, for example pkg_approvers_add. No paths or files. Give either proposal_id or test_proposal, not both.",
 				},
 			},
-			"required":             []string{"proposal_id"},
 			"additionalProperties": false,
 		},
 	}, s.publicPreviewProposalTool)
@@ -127,11 +138,16 @@ func (s *Server) publicCompareNotes(ctx context.Context, req *mcp.CallToolReques
 	return s.compareNotes(ctx, req, proposalInput{ProposalID: in.ProposalID})
 }
 
+func (s *Server) publicListTestProposals(_ context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, any, error) {
+	return textResult(s.testProposalMarkdown()), nil, nil
+}
+
 // publicPreviewInput is the only argument shape public preview_proposal
 // accepts. Unknown fields (proposal_file, code, tx_file, realm, ...) are
 // rejected by the strict decoder in publicPreviewProposalTool.
 type publicPreviewInput struct {
-	ProposalID int `json:"proposal_id"`
+	ProposalID   int    `json:"proposal_id"`
+	TestProposal string `json:"test_proposal"`
 }
 
 func toolError(msg string) *mcp.CallToolResult {
@@ -143,51 +159,65 @@ func toolError(msg string) *mcp.CallToolResult {
 
 func (s *Server) publicPreviewProposalTool(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	if req == nil || req.Params == nil {
-		return toolError("proposal_id is required"), nil
+		return toolError("proposal_id or test_proposal is required; give exactly one"), nil
 	}
 	var in publicPreviewInput
 	raw := bytes.TrimSpace(req.Params.Arguments)
 	if len(raw) == 0 {
-		return toolError("proposal_id is required"), nil
+		return toolError("proposal_id or test_proposal is required; give exactly one"), nil
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {
-		return toolError(fmt.Sprintf("invalid arguments: %v. Give an object with proposal_id only", err)), nil
+		return toolError(fmt.Sprintf("invalid arguments: %v. Give an object with proposal_id or test_proposal", err)), nil
 	}
 	for k := range fields {
-		if k != "proposal_id" {
-			return toolError(fmt.Sprintf("invalid arguments: json: unknown field %q. In hosted public mode preview_proposal accepts only proposal_id (an existing mainnet GovDAO proposal number); user-supplied code and file paths are not accepted", k)), nil
+		if k != "proposal_id" && k != "test_proposal" {
+			return toolError(fmt.Sprintf("invalid arguments: json: unknown field %q. In hosted public mode preview_proposal accepts only proposal_id (an existing mainnet GovDAO proposal number) or test_proposal (a bare allowlist name from list_test_proposals); user-supplied code and file paths are not accepted", k)), nil
 		}
 	}
-	if _, ok := fields["proposal_id"]; !ok {
-		return toolError("proposal_id is required"), nil
+	_, hasID := fields["proposal_id"]
+	_, hasTest := fields["test_proposal"]
+	if hasID == hasTest {
+		return toolError("proposal_id or test_proposal is required; give exactly one (not both or neither)"), nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&in); err != nil {
-		return toolError(fmt.Sprintf("invalid arguments: %v. In hosted public mode preview_proposal accepts only proposal_id (an existing mainnet GovDAO proposal number); user-supplied code and file paths are not accepted", err)), nil
+		return toolError(fmt.Sprintf("invalid arguments: %v. In hosted public mode preview_proposal accepts only proposal_id or test_proposal; user-supplied code and file paths are not accepted", err)), nil
 	}
-	if in.ProposalID <= 0 {
-		return toolError(fmt.Sprintf("proposal_id must be a positive mainnet GovDAO proposal number, got %d", in.ProposalID)), nil
+	if hasID {
+		if in.ProposalID <= 0 {
+			return toolError(fmt.Sprintf("proposal_id must be a positive mainnet GovDAO proposal number, got %d", in.ProposalID)), nil
+		}
+		res, err := s.publicPreviewProposal(ctx, in.ProposalID)
+		if err != nil {
+			return toolError(err.Error()), nil
+		}
+		return res, nil
 	}
-	res, err := s.publicPreviewProposal(ctx, in.ProposalID)
+	tp, err := s.requireTestProposal(in.TestProposal)
 	if err != nil {
 		return toolError(err.Error()), nil
 	}
-	return res, nil
+	c, err := s.publicTestProposalNote(tp.Name)
+	if err != nil {
+		return toolError(err.Error()), nil
+	}
+	return cachedPreviewResult(c), nil
 }
 
 // cachedNoteFile is the on-disk cache entry for one proposal preview or one
 // cached failure outcome.
 type cachedNoteFile struct {
-	ProposalID int          `json:"proposal_id"`
-	Note       *report.Note `json:"note,omitempty"`
-	Digest     string       `json:"digest,omitempty"`
-	Markdown   string       `json:"markdown,omitempty"`
-	CreatedAt  time.Time    `json:"created_at"`
-	Outcome    string       `json:"outcome,omitempty"`
-	Error      string       `json:"error,omitempty"`
-	ForkHeight int64        `json:"fork_height,omitempty"`
+	ProposalID   int          `json:"proposal_id"`
+	TestProposal string       `json:"test_proposal,omitempty"`
+	Note         *report.Note `json:"note,omitempty"`
+	Digest       string       `json:"digest,omitempty"`
+	Markdown     string       `json:"markdown,omitempty"`
+	CreatedAt    time.Time    `json:"created_at"`
+	Outcome      string       `json:"outcome,omitempty"`
+	Error        string       `json:"error,omitempty"`
+	ForkHeight   int64        `json:"fork_height,omitempty"`
 }
 
 func (c *cachedNoteFile) outcome() string {
@@ -203,6 +233,10 @@ func (s *Server) noteCachePath(id int) string {
 
 func (s *Server) errorCachePath(id int) string {
 	return filepath.Join(s.notesDir, fmt.Sprintf("proposal-%d.err.json", id))
+}
+
+func (s *Server) testProposalCachePath(name string) string {
+	return filepath.Join(s.notesDir, fmt.Sprintf("test-proposal-%s.json", name))
 }
 
 func readCacheFile(path string) (*cachedNoteFile, error) {
@@ -403,13 +437,37 @@ func (s *Server) loadPublicCacheEntry(id int) (*cachedNoteFile, bool, error) {
 }
 
 func (s *Server) saveCachedNote(c *cachedNoteFile) error {
-	if c == nil || c.ProposalID <= 0 {
+	if c == nil {
 		return errors.New("refusing to save an empty cached note")
+	}
+	var path, tmpPattern string
+	if c.TestProposal != "" {
+		tp, err := s.requireTestProposal(c.TestProposal)
+		if err != nil {
+			return err
+		}
+		if c.Outcome != "" && c.Outcome != OutcomeOK {
+			return errors.New("refusing to save a non-success outcome for a test proposal")
+		}
+		c.Outcome = OutcomeOK
+		path = s.testProposalCachePath(tp.Name)
+		tmpPattern = fmt.Sprintf(".test-proposal-%s-*.tmp", tp.Name)
+	} else {
+		if c.ProposalID <= 0 {
+			return errors.New("refusing to save an empty cached note")
+		}
+		path = s.noteCachePath(c.ProposalID)
+		tmpPattern = fmt.Sprintf(".proposal-%d-*.tmp", c.ProposalID)
+		if c.Outcome != "" && c.Outcome != OutcomeOK {
+			if c.Error == "" {
+				return errors.New("refusing to save a cached failure without an error message")
+			}
+			path = s.errorCachePath(c.ProposalID)
+		}
 	}
 	if c.Outcome == "" {
 		c.Outcome = OutcomeOK
 	}
-	path := s.noteCachePath(c.ProposalID)
 	if c.Outcome == OutcomeOK {
 		if c.Note == nil {
 			return errors.New("refusing to save a cached note without a note")
@@ -423,11 +481,6 @@ func (s *Server) saveCachedNote(c *cachedNoteFile) error {
 		if c.Markdown == "" {
 			c.Markdown = cachedMarkdown(c)
 		}
-	} else {
-		if c.Error == "" {
-			return errors.New("refusing to save a cached failure without an error message")
-		}
-		path = s.errorCachePath(c.ProposalID)
 	}
 	if err := os.MkdirAll(s.notesDir, 0o755); err != nil {
 		return err
@@ -436,7 +489,7 @@ func (s *Server) saveCachedNote(c *cachedNoteFile) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(s.notesDir, fmt.Sprintf(".proposal-%d-*.tmp", c.ProposalID))
+	tmp, err := os.CreateTemp(s.notesDir, tmpPattern)
 	if err != nil {
 		return err
 	}
@@ -812,13 +865,53 @@ func (s *Server) publicPreviewProposal(ctx context.Context, id int) (*mcp.CallTo
 	return cachedPreviewResult(c), nil
 }
 
+func (s *Server) loadTestProposalCacheEntry(name string) (*cachedNoteFile, error) {
+	tp, err := s.requireTestProposal(name)
+	if err != nil {
+		return nil, err
+	}
+	c, err := readCacheFile(s.testProposalCachePath(tp.Name))
+	if err != nil {
+		return nil, err
+	}
+	if c.TestProposal == "" {
+		c.TestProposal = tp.Name
+	}
+	if c.TestProposal != tp.Name {
+		return nil, fmt.Errorf("corrupt cached note %s: test_proposal mismatch", filepath.Base(s.testProposalCachePath(tp.Name)))
+	}
+	return s.prepareCacheEntry(c, 0)
+}
+
+// publicTestProposalNote serves a precomputed red-team test-proposal note from
+// the cache only. Test proposals never start a heavy preview from the public
+// server and never touch the mainnet daily cap.
+func (s *Server) publicTestProposalNote(name string) (*cachedNoteFile, error) {
+	tp, err := s.requireTestProposal(name)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.loadTestProposalCacheEntry(tp.Name)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, errCacheExpired) {
+			return nil, fmt.Errorf("test proposal %q is not cached yet; the hosted server precomputes its note", tp.Name)
+		}
+		return nil, err
+	}
+	if c.outcome() != OutcomeOK {
+		return nil, fmt.Errorf("cached test proposal note for %q is not a success note", tp.Name)
+	}
+	return c, nil
+}
+
 // PublicPreviewOutcome is the JSON result printed by the Modal heavy worker
 // CLI. It never includes internal paths or host details.
 type PublicPreviewOutcome struct {
-	ProposalID int    `json:"proposal_id"`
-	Outcome    string `json:"outcome"`
-	Error      string `json:"error,omitempty"`
-	Cached     bool   `json:"cached"`
+	ProposalID   int    `json:"proposal_id,omitempty"`
+	TestProposal string `json:"test_proposal,omitempty"`
+	Outcome      string `json:"outcome"`
+	Error        string `json:"error,omitempty"`
+	Cached       bool   `json:"cached"`
 }
 
 // PreviewNoteWorker computes one public proposal note and caches success or
@@ -881,4 +974,60 @@ func (s *Server) PreviewNoteWorkerForce(ctx context.Context, id int, force bool)
 		return PublicPreviewOutcome{}, err
 	}
 	return PublicPreviewOutcome{ProposalID: id, Outcome: c.Outcome, Error: c.Error}, nil
+}
+
+// PreviewTestNoteWorkerForce computes and caches one allowlisted red-team test
+// proposal note from its repo-owned testdata/redteam/<name>.gno file. It is
+// called only by the owner-run Modal precompute job; public traffic serves the
+// precomputed cache.
+func (s *Server) PreviewTestNoteWorkerForce(ctx context.Context, name string, force bool) (PublicPreviewOutcome, error) {
+	tp, err := s.requireTestProposal(name)
+	if err != nil {
+		return PublicPreviewOutcome{}, err
+	}
+	if !force {
+		if c, err := s.loadTestProposalCacheEntry(tp.Name); err == nil && c.outcome() == OutcomeOK {
+			return PublicPreviewOutcome{TestProposal: tp.Name, Outcome: c.outcome(), Error: c.Error, Cached: true}, nil
+		} else if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errCacheExpired) {
+			s.logf("test cache load %q: %v", tp.Name, err)
+		}
+	}
+	if err := s.cacheReady(); err != nil {
+		return PublicPreviewOutcome{}, err
+	}
+	bodyFile := s.testProposalFile(tp)
+	if _, err := os.Stat(bodyFile); err != nil {
+		return PublicPreviewOutcome{}, fmt.Errorf("test proposal file for %q: %w", tp.Name, err)
+	}
+	unlock, err := s.lockPreview()
+	if err != nil {
+		return PublicPreviewOutcome{}, err
+	}
+	defer unlock()
+	if !force {
+		if c, err := s.loadTestProposalCacheEntry(tp.Name); err == nil && c.outcome() == OutcomeOK {
+			return PublicPreviewOutcome{TestProposal: tp.Name, Outcome: c.outcome(), Error: c.Error, Cached: true}, nil
+		}
+	}
+	workCtx, cancel := context.WithTimeout(ctx, PublicPreviewTimeout)
+	defer cancel()
+	r := preview.DefaultRunner(s.root, s.logf)
+	n, tm, err := r.ProposalCtx(workCtx, tp.Title, bodyFile)
+	if err != nil {
+		return PublicPreviewOutcome{}, fmt.Errorf("preview test proposal %q: %w", tp.Name, err)
+	}
+	s.logf("preview_test_proposal %s: %s", tp.Name, tm.String())
+	c := &cachedNoteFile{
+		TestProposal: tp.Name,
+		Note:         n,
+		Digest:       n.Digest(),
+		CreatedAt:    time.Now().UTC(),
+		Outcome:      OutcomeOK,
+		ForkHeight:   n.Height,
+	}
+	c.Markdown = cachedMarkdown(c)
+	if err := s.saveCachedNote(c); err != nil {
+		return PublicPreviewOutcome{}, fmt.Errorf("save cached test note %q: %w", tp.Name, err)
+	}
+	return PublicPreviewOutcome{TestProposal: tp.Name, Outcome: c.Outcome}, nil
 }

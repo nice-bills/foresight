@@ -87,11 +87,14 @@ func TestPublicModeToolFiltering(t *testing.T) {
 		t.Fatalf("preview_proposal schema = %T", got["preview_proposal"].InputSchema)
 	}
 	props, _ := schema["properties"].(map[string]any)
-	if len(props) != 1 {
-		t.Fatalf("preview_proposal properties = %v, want only proposal_id", props)
+	if len(props) != 2 {
+		t.Fatalf("preview_proposal properties = %v, want proposal_id and test_proposal", props)
 	}
 	if _, ok := props["proposal_id"]; !ok {
 		t.Fatalf("preview_proposal has no proposal_id: %v", props)
+	}
+	if _, ok := props["test_proposal"]; !ok {
+		t.Fatalf("preview_proposal has no test_proposal: %v", props)
 	}
 	if _, ok := props["proposal_file"]; ok {
 		t.Fatal("preview_proposal exposes proposal_file in public mode")
