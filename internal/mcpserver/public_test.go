@@ -10,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -176,7 +178,7 @@ func TestPublicJSONAPICORSAndCache(t *testing.T) {
 	c := &cachedNoteFile{
 		ProposalID: 7, Note: n, Digest: n.Digest(),
 		Markdown:  n.Markdown() + "\n_Report digest: `" + n.Digest() + "`_\n",
-		CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+		CreatedAt: time.Now().UTC(),
 	}
 	if err := s.saveCachedNote(c); err != nil {
 		t.Fatal(err)
@@ -280,5 +282,180 @@ func TestPublicNoteCachePathStaysInNotesDir(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "notes", "proposal-42.json")); !os.IsNotExist(err) {
 		t.Fatalf("unexpected cache file: %v", err)
+	}
+}
+
+func TestRejectsJSONRPCBatchBody(t *testing.T) {
+	dir := t.TempDir()
+	s := New(Options{Root: dir, Public: true, NotesDir: filepath.Join(dir, "notes")})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	body := `[{"jsonrpc":"2.0","id":1,"method":"tools/list"},{"jsonrpc":"2.0","id":2,"method":"tools/list"}]`
+	resp, err := http.Post(ts.URL+"/mcp", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(raw), "batch") {
+		t.Fatalf("batch status=%d body=%s, want 400 batch rejection", resp.StatusCode, raw)
+	}
+}
+
+func TestClientIPUsesOnlyProxyAppendedEntry(t *testing.T) {
+	req, _ := http.NewRequest(http.MethodGet, "http://example.test/", nil)
+	req.RemoteAddr = "127.0.0.1:4567"
+	req.Header.Set("X-Forwarded-For", "1.2.3.4, 5.6.7.8")
+	req.Header.Set("Fly-Client-IP", "9.9.9.9")
+	req.Header.Set("X-Modal-Client-IP", "8.8.8.8")
+	req.Header.Set("X-Real-IP", "7.7.7.7")
+	if got := clientIP(req); got != "5.6.7.8" {
+		t.Fatalf("clientIP = %q, want rightmost X-Forwarded-For 5.6.7.8", got)
+	}
+	req.Header.Del("X-Forwarded-For")
+	if got := clientIP(req); got != "127.0.0.1" {
+		t.Fatalf("clientIP fallback = %q, want RemoteAddr host 127.0.0.1", got)
+	}
+}
+
+func TestRateLimiterBucketMapIsBounded(t *testing.T) {
+	now := time.Unix(1000, 0)
+	l := newRateLimiter(60, 2)
+	l.now = func() time.Time { return now }
+	for i := 0; i < maxRateLimitBuckets; i++ {
+		key := "10.0." + strconv.Itoa(i/256) + "." + strconv.Itoa(i%256)
+		l.buckets[key] = &rateBucket{tokens: 1, last: now}
+	}
+	if l.allow("198.51.100.1") {
+		t.Fatal("new key should be refused when the bucket map is full")
+	}
+	if !l.allow("10.0.0.0") {
+		t.Fatal("existing key should still pass when map is full")
+	}
+}
+
+func TestPublicNotFoundCachedWithoutSecondRPC(t *testing.T) {
+	var calls atomic.Int32
+	page := "# Proposal not found\n\nProposal 999 does not exist.\n"
+	rpcSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		resp := map[string]any{"result": map[string]any{"response": map[string]any{
+			"ResponseBase": map[string]any{"Data": base64.StdEncoding.EncodeToString([]byte(page))},
+		}}}
+		_ = json.NewEncoder(w).Encode(resp)
+	}))
+	defer rpcSrv.Close()
+	notes := filepath.Join(t.TempDir(), "notes")
+	s := New(Options{Root: t.TempDir(), Public: true, RPCURL: rpcSrv.URL, NotesDir: notes})
+	if _, _, err := s.publicProposalNote(context.Background(), 999); !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("first err = %v, want not found", err)
+	}
+	if _, _, err := s.publicProposalNote(context.Background(), 999); !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("second err = %v, want cached not found", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("RPC calls = %d, want 1 (negative cache should avoid rerun)", got)
+	}
+	b, err := os.ReadFile(s.errorCachePath(999))
+	if err != nil {
+		t.Fatalf("negative cache file: %v", err)
+	}
+	if !strings.Contains(string(b), `"outcome": "not_found"`) {
+		t.Fatalf("negative cache missing outcome marker: %s", b)
+	}
+}
+
+func listPageRPC(t *testing.T, page string, calls *atomic.Int32) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls != nil {
+			calls.Add(1)
+		}
+		resp := map[string]any{"result": map[string]any{"response": map[string]any{
+			"ResponseBase": map[string]any{"Data": base64.StdEncoding.EncodeToString([]byte(page))},
+		}}}
+		_ = json.NewEncoder(w).Encode(resp)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestPublicListPagesCappedAndCached(t *testing.T) {
+	var calls atomic.Int32
+	page := "# GovDAO\n### [Prop #22 - Set node halt height](/r/gov/dao:22)\nStatus: ACCEPTED\n"
+	rpcSrv := listPageRPC(t, page, &calls)
+	dir := t.TempDir()
+	s := New(Options{Root: dir, Public: true, RPCURL: rpcSrv.URL, NotesDir: filepath.Join(dir, "notes")})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	resp, err := http.Get(ts.URL + "/api/proposals?pages=4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("pages=4 status = %d, want 400 in public mode", resp.StatusCode)
+	}
+	for i := 0; i < 2; i++ {
+		resp, err = http.Get(ts.URL + "/api/proposals?pages=1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || !strings.Contains(string(raw), `"id":22`) {
+			t.Fatalf("proposals status=%d body=%s", resp.StatusCode, raw)
+		}
+	}
+	// One list render plus one height query on the first request; the second
+	// request is served from the 60s cache.
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("RPC calls = %d, want 2 (one uncached list+height, then cache hit)", got)
+	}
+}
+
+func TestPublicLatestNotesNeverStartsColdPreview(t *testing.T) {
+	page := "# GovDAO\n### [Prop #22 - Set node halt height](/r/gov/dao:22)\nStatus: ACCEPTED\n"
+	rpcSrv := listPageRPC(t, page, nil)
+	dir := t.TempDir()
+	s := New(Options{Root: dir, Public: true, RPCURL: rpcSrv.URL, NotesDir: filepath.Join(dir, "notes")})
+	res, _, err := s.latestNotes(context.Background(), nil, emptyInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := res.Content[0].(*mcp.TextContent).Text
+	if !strings.Contains(text, "Not cached yet") || !strings.Contains(text, "proposal_id=22") {
+		t.Fatalf("latest_notes public text = %q, want cached-only guidance", text)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "notes")); !os.IsNotExist(err) {
+		t.Fatalf("latest_notes created cache/started fork work: %v", err)
+	}
+}
+
+func TestPublicStatusHidesInternals(t *testing.T) {
+	dir := t.TempDir()
+	notes := filepath.Join(dir, "notes")
+	if err := os.MkdirAll(notes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := New(Options{Root: dir, Public: true, NotesDir: notes})
+	res, _, err := s.publicStatus(context.Background(), nil, emptyInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := res.Content[0].(*mcp.TextContent).Text
+	if !strings.Contains(text, "ready") {
+		t.Fatalf("status = %q, want ready", text)
+	}
+	for _, leak := range []string{dir, "Go:", "127.0.0.1", ".cache/fork"} {
+		if strings.Contains(text, leak) {
+			t.Fatalf("public status leaks %q: %q", leak, text)
+		}
+	}
+}
+
+func TestPublicPreviewTimeoutIsCapped(t *testing.T) {
+	if PublicPreviewTimeout > 2*time.Minute {
+		t.Fatalf("PublicPreviewTimeout = %s, want at most 2m", PublicPreviewTimeout)
 	}
 }

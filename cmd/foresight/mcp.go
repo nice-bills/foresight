@@ -28,6 +28,7 @@ func cmdMCP(args []string) error {
 	publicMode := fs.Bool("public", false, "hosted public mode: safe tools only, real mainnet proposal ids only, cached notes")
 	notesDir := fs.String("notes-dir", "", "directory for cached proposal notes (default <root>/.cache/notes)")
 	corsOrigin := fs.String("cors-origin", "", "browser origin allowed by the JSON API (default https://foresight-gno.onrender.com)")
+	previewBridge := fs.String("preview-bridge", "", "local HTTP bridge URL for cold public previews (hosted Modal light mode)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -44,21 +45,28 @@ func cmdMCP(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	srv := mcpserver.New(mcpserver.Options{
-		Root:       abs,
-		RPCURL:     *rpcURL,
-		IndexerURL: *indexerURL,
-		Log:        logf,
-		Public:     *publicMode,
-		NotesDir:   *notesDir,
-		CORSOrigin: *corsOrigin,
+		Root:             abs,
+		RPCURL:           *rpcURL,
+		IndexerURL:       *indexerURL,
+		Log:              logf,
+		Public:           *publicMode,
+		NotesDir:         *notesDir,
+		CORSOrigin:       *corsOrigin,
+		PreviewBridgeURL: *previewBridge,
 	})
 	if *httpAddr == "" {
 		return srv.Run(ctx)
+	}
+	writeTimeout := 15 * time.Minute
+	if *publicMode {
+		writeTimeout = mcpserver.PublicPreviewTimeout + 15*time.Second
 	}
 	httpSrv := &http.Server{
 		Addr:              *httpAddr,
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      writeTimeout,
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}

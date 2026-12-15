@@ -112,22 +112,53 @@ type proposalInput struct {
 }
 
 func (s *Server) latestNotes(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, any, error) {
-	ps, err := watch.List(rpc.New(s.rpcURL), 1)
+	ps, err := s.fetchRecentProposalsCached(ctx, 1, s.rpcURL)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list GovDAO proposals: %w", err)
 	}
-	if s.public && len(ps) > 2 {
-		// The hosted server is single-container and previews are slow; keep the
-		// two newest proposals so one call cannot start ten cold previews.
-		ps = ps[len(ps)-2:]
+	proposals := ps.Proposals
+	if s.public && len(proposals) > 2 {
+		// The hosted server shows the two newest proposals; public mode never
+		// starts a cold preview from latest_notes.
+		proposals = proposals[len(proposals)-2:]
 	}
 	var b strings.Builder
 	b.WriteString("# Latest GovDAO proposal previews\n\n")
-	if len(ps) == 0 {
+	if len(proposals) == 0 {
 		b.WriteString("No proposals were found.\n")
 		return textResult(b.String()), nil, nil
 	}
-	for _, p := range ps {
+	if s.public {
+		for _, p := range proposals {
+			c, ok, e := s.loadPublicCacheEntry(p.ID)
+			if !ok {
+				fmt.Fprintf(&b, "## Proposal #%d: %s\n\nNot cached yet. Run preview_proposal with proposal_id=%d to compute it (heavy previews are capped per day).\n\n", p.ID, p.Title, p.ID)
+				continue
+			}
+			if c.Outcome != "" && c.Outcome != OutcomeOK {
+				reason := "preview failed for this proposal; cached result will not rerun soon"
+				if c.Outcome == OutcomeNotFound {
+					reason = "proposal does not exist on mainnet"
+				}
+				fmt.Fprintf(&b, "## Proposal #%d: preview unavailable\n\n%s\n\n", p.ID, reason)
+				continue
+			}
+			if e != nil {
+				fmt.Fprintf(&b, "## Proposal #%d: preview unavailable\n\n%s\n\n", p.ID, e)
+				continue
+			}
+			res := cachedPreviewResult(c)
+			fmt.Fprintf(&b, "## Proposal #%d: %s\n\n", p.ID, p.Title)
+			if len(res.Content) > 0 {
+				if t, ok := res.Content[0].(*mcp.TextContent); ok {
+					b.WriteString(t.Text)
+					b.WriteString("\n")
+				}
+			}
+		}
+		return textResult(b.String()), nil, nil
+	}
+	for _, p := range proposals {
 		res, _, e := s.previewProposal(ctx, nil, previewProposalInput{ProposalID: p.ID})
 		if e != nil {
 			fmt.Fprintf(&b, "## Proposal #%d: preview unavailable\n\n%s\n\n", p.ID, e)

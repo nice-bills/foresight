@@ -43,6 +43,18 @@ const (
 	DefaultListPages = 2
 	// MaxListPages caps the pages a single list call may read.
 	MaxListPages = 10
+	// PublicMaxListPages caps list pages in hosted public mode.
+	PublicMaxListPages = 3
+	// PublicPreviewTimeout caps one hosted public cold preview. A stuck or
+	// failing preview must not hold the server (or a paid container) for long.
+	PublicPreviewTimeout = 2 * time.Minute
+	// PublicNotesTTL expires cached successful notes so stale fork heights are
+	// not served as current forever.
+	PublicNotesTTL = 24 * time.Hour
+	// NegativeCacheTTL expires cached failure and not-found outcomes.
+	NegativeCacheTTL = 6 * time.Hour
+	// ProposalListCacheTTL keeps /api/proposals and list tool calls cheap.
+	ProposalListCacheTTL = 60 * time.Second
 )
 
 // Options configures the MCP server.
@@ -68,33 +80,43 @@ type Options struct {
 	// CORSOrigin is the browser origin allowed to call the JSON API. Empty
 	// means https://foresight-gno.onrender.com.
 	CORSOrigin string
+	// PreviewBridgeURL, when set, makes cold public previews call this local
+	// HTTP bridge (the Modal light container's bridge to the heavy Modal
+	// function) instead of running the fork in this process.
+	PreviewBridgeURL string
 }
 
 // Server holds one MCP server's configuration and the in-process preview
 // mutex. The mutex keeps this process from starting two fork nodes at once;
 // fork.AcquireRunLock keeps it from colliding with another checkout's guard.
 type Server struct {
-	root       string
-	rpcURL     string
-	indexerURL string
-	logf       func(format string, a ...any)
-	public     bool
-	notesDir   string
-	corsOrigin string
+	root             string
+	rpcURL           string
+	indexerURL       string
+	logf             func(format string, a ...any)
+	public           bool
+	notesDir         string
+	corsOrigin       string
+	previewBridgeURL string
 
 	previewMu sync.Mutex // serialises previews in this process
+
+	listCacheMu sync.Mutex
+	listCache   map[int]proposalListCacheEntry
 }
 
 // New returns a server. Empty option values fall back to the defaults above.
 func New(o Options) *Server {
 	s := &Server{
-		root:       o.Root,
-		rpcURL:     o.RPCURL,
-		indexerURL: o.IndexerURL,
-		logf:       o.Log,
-		public:     o.Public,
-		notesDir:   o.NotesDir,
-		corsOrigin: o.CORSOrigin,
+		root:             o.Root,
+		rpcURL:           o.RPCURL,
+		indexerURL:       o.IndexerURL,
+		logf:             o.Log,
+		public:           o.Public,
+		notesDir:         o.NotesDir,
+		corsOrigin:       o.CORSOrigin,
+		previewBridgeURL: o.PreviewBridgeURL,
+		listCache:        map[int]proposalListCacheEntry{},
 	}
 	if s.root == "" {
 		s.root = "."
@@ -532,12 +554,22 @@ func cacheError(root string) error {
 	return nil
 }
 
+// ErrPreviewBusy is returned when another preview is already running in this
+// server. Callers get a fast 503 instead of piling up behind a multi-minute run.
+var ErrPreviewBusy = errors.New("a preview is already running, retry in a minute")
+
+// ErrDailyPreviewLimit is returned when the global daily heavy-preview cap is
+// reached. Cached notes remain available.
+var ErrDailyPreviewLimit = errors.New("daily preview limit reached, cached notes still available")
+
 // lockPreview serialises previews in this process and takes the shared
 // heavy-run lock (.cache/fork/heavy.lock), the same flock the end-to-end suite
 // and exact replay use. It fails fast when another process holds it instead of
 // making an agent wait behind a multi-minute run.
 func (s *Server) lockPreview() (func(), error) {
-	s.previewMu.Lock()
+	if !s.previewMu.TryLock() {
+		return nil, ErrPreviewBusy
+	}
 	l, err := fork.AcquireRunLock(filepath.Join(s.root, ".cache/fork/heavy.lock"), 0)
 	if err != nil {
 		s.previewMu.Unlock()
@@ -547,6 +579,15 @@ func (s *Server) lockPreview() (func(), error) {
 		l.Release()
 		s.previewMu.Unlock()
 	}, nil
+}
+
+// lockBridgePreview serialises cold preview requests in the light server. The
+// actual fork lock lives in the separate heavy Modal function.
+func (s *Server) lockBridgePreview() (func(), error) {
+	if !s.previewMu.TryLock() {
+		return nil, ErrPreviewBusy
+	}
+	return s.previewMu.Unlock, nil
 }
 
 // resolve resolves a user-supplied path against the configured repo root,
@@ -648,6 +689,37 @@ type proposalItem struct {
 	URL    string `json:"url"`
 }
 
+type proposalListCacheEntry struct {
+	out     listResult
+	expires time.Time
+}
+
+// fetchRecentProposalsCached keeps the public GovDAO list cheap: one upstream
+// fetch per pages value per minute, not one per visitor request.
+func (s *Server) fetchRecentProposalsCached(ctx context.Context, pages int, url string) (listResult, error) {
+	if !s.public || url != s.rpcURL {
+		return s.fetchRecentProposals(ctx, pages, url)
+	}
+	s.listCacheMu.Lock()
+	if e, ok := s.listCache[pages]; ok && time.Now().Before(e.expires) {
+		out := e.out
+		s.listCacheMu.Unlock()
+		return out, nil
+	}
+	s.listCacheMu.Unlock()
+	out, err := s.fetchRecentProposals(ctx, pages, url)
+	if err != nil {
+		return listResult{}, err
+	}
+	s.listCacheMu.Lock()
+	if s.listCache == nil {
+		s.listCache = map[int]proposalListCacheEntry{}
+	}
+	s.listCache[pages] = proposalListCacheEntry{out: out, expires: time.Now().Add(ProposalListCacheTTL)}
+	s.listCacheMu.Unlock()
+	return out, nil
+}
+
 // fetchRecentProposals reads mainnet's GovDAO list pages into the structured
 // shape shared by the MCP tool and GET /api/proposals.
 func (s *Server) fetchRecentProposals(ctx context.Context, pages int, url string) (listResult, error) {
@@ -675,15 +747,15 @@ func (s *Server) fetchRecentProposals(ctx context.Context, pages int, url string
 
 // listRecentProposals reads the public GovDAO list pages. It needs no fork.
 func (s *Server) listRecentProposals(ctx context.Context, _ *mcp.CallToolRequest, in listProposalsInput) (*mcp.CallToolResult, any, error) {
-	pages, err := listPageCount(in.Pages)
+	pages, err := listPageCountFor(in.Pages, s.public)
 	if err != nil {
 		return nil, nil, err
 	}
 	url := s.rpcURL
-	if strings.TrimSpace(in.RPC) != "" {
+	if !s.public && strings.TrimSpace(in.RPC) != "" {
 		url = strings.TrimSpace(in.RPC)
 	}
-	out, err := s.fetchRecentProposals(ctx, pages, url)
+	out, err := s.fetchRecentProposalsCached(ctx, pages, url)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -758,14 +830,23 @@ func notePath(id, version int) string {
 
 // listPageCount applies the default and the bounds to pages.
 func listPageCount(pages int) (int, error) {
+	return listPageCountFor(pages, false)
+}
+
+// listPageCountFor applies the hosted public cap (3 pages) when public is set.
+func listPageCountFor(pages int, public bool) (int, error) {
+	max := MaxListPages
+	if public {
+		max = PublicMaxListPages
+	}
 	if pages == 0 {
 		return DefaultListPages, nil
 	}
 	if pages < 0 {
 		return 0, fmt.Errorf("pages must be positive, got %d", pages)
 	}
-	if pages > MaxListPages {
-		return 0, fmt.Errorf("pages must be at most %d (10 proposals per page), got %d", MaxListPages, pages)
+	if pages > max {
+		return 0, fmt.Errorf("pages must be at most %d (10 proposals per page), got %d", max, pages)
 	}
 	return pages, nil
 }

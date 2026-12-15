@@ -120,6 +120,8 @@ curl -fsSL https://raw.githubusercontent.com/nice-bills/foresight/main/scripts/i
 
 The fork base is about 153 MB and is built from public sources; see [docs/rebuild-cache.md](docs/rebuild-cache.md). To run manually, build with `go build -o bin/foresight ./cmd/foresight`, then use `bin/foresight mcp -root "$PWD"`. For all tools and client config, see [docs/mcp.md](docs/mcp.md).
 
+On machines without a systemd user session (for example macOS or a container), `scripts/fork.sh` and `scripts/preview.sh` start the local node as a direct child process automatically. Set `FORESIGHT_NO_SYSTEMD=1` to force that path.
+
 ### Limits: read before trusting a note
 
 - **The copy is close, not exact.** The replay matches mainnet's outcome on 97.69% of all transactions and 93.89% of smart-contract calls. After the first mismatch, state drifts. Only 2 of 12 compared pages and 1 of 8 balances matched exactly at the last check of the new base (it was 7 of 12 and 5 of 8 before the 2026-12-12 gas fixes: 18 GovDAO calls now run out of gas, so the proposal state they write is missing).

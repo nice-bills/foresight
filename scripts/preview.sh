@@ -78,6 +78,10 @@ node_stop() {
 if [ "$USE_DIRECT" = 1 ]; then trap node_stop EXIT; fi
 node_stop
 BASE_SRC="$F/base"; [ -L "$BASE_SRC" ] && BASE_SRC="$(readlink -f "$BASE_SRC")"
+FSTYPE=$(stat -f -c %T "$BASE_SRC" 2>/dev/null || true)
+if [ -n "$FSTYPE" ] && [ "$FSTYPE" != "btrfs" ] && [ "$FSTYPE" != "xfs" ]; then
+  echo "note: $BASE_SRC is on $FSTYPE, which may not support reflinks; copying the fork base (slow)" >&2
+fi
 rm -rf .cache/fork/run; cp -a --reflink=auto "$BASE_SRC" .cache/fork/run
 lap reset
 if [ "$USE_DIRECT" = 1 ]; then
@@ -99,7 +103,7 @@ until curl -s -m1 $RPC/status >/dev/null; do
     echo "preview node died; see $OUT/node.log" >&2; tail -20 "$OUT/node.log" >&2 || true; exit 1
   fi
   TRIES=$((TRIES + 1))
-  [ "$TRIES" -gt 300 ] && { echo "preview node did not answer in 90s; see $OUT/node.log" >&2; exit 1; }
+  [ "$TRIES" -gt 300 ] && { echo "preview node did not answer in 90s; see $OUT/node.log" >&2; node_stop; exit 1; }
   sleep 0.3
 done
 lap node_up

@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,12 +11,15 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/nice-bills/foresight/internal/report"
 )
+
+var httpRequestCounter atomic.Uint64
 
 const (
 	// MaxHTTPRequestBody caps every HTTP request body (MCP JSON-RPC messages
@@ -51,19 +55,24 @@ func newRateLimiter(perMinute, burst int) *rateLimiter {
 	}
 }
 
+const maxRateLimitBuckets = 10000
+
 func (l *rateLimiter) allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
 	b := l.buckets[key]
 	if b == nil {
-		// Keep the map bounded if many addresses ever hit the server.
-		if len(l.buckets) > 10000 {
+		// Keep the map hard-bounded if many addresses ever hit the server.
+		if len(l.buckets) >= maxRateLimitBuckets {
 			for k, old := range l.buckets {
 				if now.Sub(old.last) > 10*time.Minute {
 					delete(l.buckets, k)
 				}
 			}
+		}
+		if len(l.buckets) >= maxRateLimitBuckets {
+			return false
 		}
 		b = &rateBucket{tokens: l.burst, last: now}
 		l.buckets[key] = b
@@ -80,16 +89,21 @@ func (l *rateLimiter) allow(key string) bool {
 	return true
 }
 
+// clientIP returns the peer address Modal's proxy appended. A client can set
+// the left entries of X-Forwarded-For, so only the rightmost entry is trusted;
+// if no proxy header is present, RemoteAddr is used. Client-supplied
+// Fly-Client-IP, X-Modal-Client-IP and X-Real-IP are never trusted.
 func clientIP(r *http.Request) string {
-	for _, h := range []string{"X-Modal-Client-IP", "Fly-Client-IP", "X-Forwarded-For", "X-Real-IP"} {
-		if v := strings.TrimSpace(r.Header.Get(h)); v != "" {
-			if i := strings.IndexByte(v, ','); i >= 0 {
-				v = strings.TrimSpace(v[:i])
-			}
-			if v != "" {
-				return v
+	var last string
+	for _, v := range r.Header.Values("X-Forwarded-For") {
+		for _, part := range strings.Split(v, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				last = p
 			}
 		}
+	}
+	if last != "" {
+		return last
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err == nil && host != "" {
@@ -131,10 +145,19 @@ func (s *Server) Handler() http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		if !limiter.allow(clientIP(r)) {
+		peer := clientIP(r)
+		if !limiter.allow(peer) {
+			s.logf("rate limit hit client=%s %s %s", peer, r.Method, r.URL.Path)
 			w.Header().Set("Retry-After", "60")
 			writeJSONError(w, http.StatusTooManyRequests, "rate limit exceeded; retry in a minute")
 			return
+		}
+		if s.public {
+			xff := r.Header.Get("X-Forwarded-For")
+			if len(xff) > 200 {
+				xff = xff[:200]
+			}
+			s.logf("http %s %s client=%s remote=%s xff=%q", r.Method, r.URL.Path, peer, r.RemoteAddr, xff)
 		}
 		if r.ContentLength > MaxHTTPRequestBody {
 			writeJSONError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("request body exceeds %d bytes", MaxHTTPRequestBody))
@@ -142,6 +165,26 @@ func (s *Server) Handler() http.Handler {
 		}
 		if r.Body != nil {
 			r.Body = http.MaxBytesReader(w, r.Body, MaxHTTPRequestBody)
+		}
+		// The MCP SDK accepts JSON-RPC batches when the protocol version header
+		// is missing or old. One HTTP request must carry one JSON-RPC call.
+		if r.Method == http.MethodPost && r.URL.Path == "/mcp" && r.Body != nil {
+			buf, err := io.ReadAll(r.Body)
+			if err != nil {
+				var maxErr *http.MaxBytesError
+				if errors.As(err, &maxErr) {
+					writeJSONError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("request body exceeds %d bytes", MaxHTTPRequestBody))
+					return
+				}
+				writeJSONError(w, http.StatusBadRequest, "could not read request body")
+				return
+			}
+			trimmed := bytes.TrimSpace(buf)
+			if len(trimmed) > 0 && trimmed[0] == '[' {
+				writeJSONError(w, http.StatusBadRequest, "JSON-RPC batch requests are not allowed; send one request at a time")
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(buf))
 		}
 		mux.ServeHTTP(w, r)
 	})
@@ -191,14 +234,15 @@ func (s *Server) handleAPIProposals(w http.ResponseWriter, r *http.Request) {
 		}
 		pages = n
 	}
-	pages, err := listPageCount(pages)
+	pages, err := listPageCountFor(pages, s.public)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	out, err := s.fetchRecentProposals(r.Context(), pages, s.rpcURL)
+	out, err := s.fetchRecentProposalsCached(r.Context(), pages, s.rpcURL)
 	if err != nil {
-		writeJSONError(w, http.StatusBadGateway, err.Error())
+		s.logf("api proposals: %v", err)
+		writeJSONError(w, http.StatusBadGateway, "could not read GovDAO proposals from mainnet; try again shortly")
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -231,17 +275,23 @@ func (s *Server) handleAPINote(w http.ResponseWriter, r *http.Request) {
 	}
 	c, cached, err := s.publicProposalNote(r.Context(), id)
 	if err != nil {
+		reqID := fmt.Sprintf("%d", httpRequestCounter.Add(1))
 		switch {
 		case errors.Is(err, ErrProposalNotFound):
 			writeJSONError(w, http.StatusNotFound, err.Error())
-		case strings.Contains(err.Error(), "fork cache is missing"), strings.Contains(err.Error(), "fork cache is incomplete"):
+		case errors.Is(err, ErrPreviewBusy):
+			w.Header().Set("Retry-After", "60")
 			writeJSONError(w, http.StatusServiceUnavailable, err.Error())
+		case errors.Is(err, ErrDailyPreviewLimit):
+			writeJSONError(w, http.StatusTooManyRequests, err.Error())
+		case errors.Is(err, io.ErrUnexpectedEOF):
+			writeJSONError(w, http.StatusBadRequest, "request failed; try again")
+		case strings.Contains(err.Error(), "fork cache is missing"), strings.Contains(err.Error(), "fork cache is incomplete"):
+			s.logf("request %s: api note %d: %v", reqID, id, err)
+			writeJSONError(w, http.StatusServiceUnavailable, "preview service is not ready; request id "+reqID)
 		default:
-			if errors.Is(err, io.ErrUnexpectedEOF) {
-				writeJSONError(w, http.StatusBadRequest, "request failed: "+err.Error())
-				return
-			}
-			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			s.logf("request %s: api note %d: %v", reqID, id, err)
+			writeJSONError(w, http.StatusInternalServerError, "internal error; request id "+reqID)
 		}
 		return
 	}

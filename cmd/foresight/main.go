@@ -70,6 +70,8 @@ func main() {
 		} else {
 			err = cmdMCP(os.Args[2:])
 		}
+	case "preview-note":
+		err = cmdPreviewNote(os.Args[2:])
 	case "setup":
 		err = cmdSetup(os.Args[2:])
 	default:
@@ -82,7 +84,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|publish|predict|backtest|warm|watch|shadow|mcp [flags]")
+	fmt.Fprintln(os.Stderr, "usage: foresight snapshot|note|preview|preview-note|publish|predict|backtest|warm|watch|shadow|mcp [flags]")
 	os.Exit(2)
 }
 

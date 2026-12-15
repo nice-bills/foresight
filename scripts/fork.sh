@@ -103,7 +103,11 @@ SWAP_MAX="${FSNODE_MEMORY_SWAP_MAX:-8G}"
 NPROC="${FSNODE_GOMAXPROCS:-4}"
 INITCHAIN_WAIT="${FSNODE_INITCHAIN_WAIT:-1800}"  # seconds until RPC must answer
 BLOCK_WAIT="${FSNODE_BLOCK_WAIT:-900}"          # seconds until the first block must commit
-rss() { ps -o rss= -p "$(pgrep -x fsnode | head -1)" 2>/dev/null | awk '{printf "%.0f MiB", $1/1024}'; }
+rss() {
+  local pid
+  if [ "${USE_DIRECT:-0}" = 1 ] && [ -n "${NODE_PID:-}" ]; then pid="$NODE_PID"; else pid="$(pgrep -x fsnode | head -1)"; fi
+  [ -n "$pid" ] && ps -o rss= -p "$pid" 2>/dev/null | awk '{printf "%.0f MiB", $1/1024}'
+}
 
 # --- 0. test keys (addresses of fs1..fs3 in data/local/keys) -----------------------------------
 KEYHOME="$ROOT/data/local/keys"

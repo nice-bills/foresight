@@ -222,3 +222,77 @@ content-length: 297
 
 {"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"invalid arguments: json: unknown field \"code\". In hosted public mode preview_proposal accepts only proposal_id (an existing mainnet GovDAO proposal number); user-supplied code and file paths are not accepted"}],"isError":true}}
 ```
+
+## 2026-12-15: cost and money-risk hardening (light/heavy split)
+
+The hosted app was redeployed with the money-risk fixes from
+`docs/review-modal.md`:
+
+- `serve` is now a light web function: `cpu=0.125`, `memory=256`, no fork
+  files, `@modal.concurrent(max_inputs=20)`, `scaledown_window=30`. It answers
+  from cached notes on the Modal Volume and cheap mainnet RPC calls.
+- `preview_proposal_heavy` is the heavy fork worker: `cpu=2`, `memory=4096`,
+  `max_containers=1`, `timeout=300`, called from the light server's local
+  Python bridge with `.remote` only for a real, uncached proposal id.
+- A Modal Dict (`foresight-heavy-usage`) caps global public heavy runs at 5
+  per UTC day. Past the cap the server returns "daily preview limit reached,
+  cached notes still available". Cached reads stay available.
+- Failures and not-found ids are cached as `notes/proposal-<id>.err.json`
+  with an `outcome` marker (`failed` or `not_found`, 6 hour TTL). Successful
+  notes carry `outcome: "ok"`, `fork_height`, and expire after 24 hours.
+- JSON-RPC batch bodies are rejected with HTTP 400. Unknown proposal ids are
+  checked against mainnet before any heavy call. The rate limiter uses the
+  rightmost `X-Forwarded-For` entry (Modal's proxy appends the real peer;
+  its observed `RemoteAddr` is an internal container IP) and the bucket map
+  is hard-capped. `/api/proposals` is cached for 60 seconds and public
+  `pages` is capped at 3. `latest_notes` in public mode is cached-only.
+  Public `status` returns only ready/not ready. Server logs go to Modal logs.
+
+### Precompute all existing mainnet GovDAO proposals
+
+`modal run deploy/modal/modal_app.py --cmd precompute` listed the mainnet
+list pages and found 22 positive proposal ids (1 through 22). Result:
+`total: 22, ok: 21, cached: 1, failed: 0, not_found: 0` (proposal #22 was
+already cached from the earlier run). `modal volume ls foresight-modal-data
+notes` shows `proposal-1.json` through `proposal-22.json`.
+
+### Redeploy and live proof
+
+Deployed app: https://nice-bills--foresight-hosted-serve.us-east.modal.run
+
+```text
+ENDPOINT https://nice-bills--foresight-hosted-serve.us-east.modal.run
+initialize 200 5.16s
+tools/list 200 1.02s 7 compare_notes,explain_flags,latest_notes,list_recent_proposals,preview_proposal,read_note,status
+list_recent_proposals 200 1.69s (proposals 18-22 from mainnet at height 2297259)
+preview_proposal cached 22 200 1.17s (digest a7581afd... from cache)
+batch body 400 0.91s {"error":"JSON-RPC batch requests are not allowed; send one request at a time"}
+fake id MCP 200 1.02s isError:true "proposal not found: GovDAO proposal #999999 does not exist on mainnet"
+fake id API 404 0.81s
+cached API 22 200 0.94s
+```
+
+Fake id #999999 created `notes/proposal-999999.err.json` and did not wake
+the heavy function: `modal container list` during the proof showed only the
+single light `foresight-hosted` container (no heavy container), the Modal
+logs show only light HTTP requests, and no heavy preview cost was added.
+
+Client IP check: a request sent with a spoofed `X-Forwarded-For` was logged
+as `client=154.161.112.194 remote=172.20.52.74:... xff="154.161.112.194"`.
+Modal's proxy replaced the client-supplied header with the real peer address
+and the server's internal `RemoteAddr` is not usable as the peer, so the
+rightmost `X-Forwarded-For` entry is the correct source.
+
+Idle scale-to-zero: after the proof requests stopped, a wait of about 90
+seconds and `modal container list` at 05:50:48 UTC showed no
+`foresight-hosted` container running (only the unrelated `bonded` app).
+
+### Spend
+
+`modal billing report --for today --json`, `foresight-hosted` only:
+
+- Before precompute: `$0.14872156` (8 app billing entries, includes earlier work)
+- After precompute and live proof: `$0.18353715` (9 entries; precompute run
+  added about `$0.0313`)
+
+Total hosted Foresight spend remains `$0.1835`, well under the `$1.50` budget.
