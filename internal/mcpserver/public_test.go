@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/nice-bills/foresight/internal/fork"
 	"github.com/nice-bills/foresight/internal/report"
 )
 
@@ -457,5 +459,285 @@ func TestPublicStatusHidesInternals(t *testing.T) {
 func TestPublicPreviewTimeoutIsCapped(t *testing.T) {
 	if PublicPreviewTimeout > 2*time.Minute {
 		t.Fatalf("PublicPreviewTimeout = %s, want at most 2m", PublicPreviewTimeout)
+	}
+}
+
+func saveTestCachedNote(t *testing.T, s *Server, id int, age time.Duration) *cachedNoteFile {
+	t.Helper()
+	n := &report.Note{Title: "GovDAO proposal note", Outcome: report.Outcome{Success: true}}
+	c := &cachedNoteFile{
+		ProposalID: id,
+		Note:       n,
+		Digest:     n.Digest(),
+		Markdown:   n.Markdown() + "\n_Report digest: `" + n.Digest() + "`_\n",
+		CreatedAt:  time.Now().UTC().Add(-age).Truncate(time.Second),
+		Outcome:    OutcomeOK,
+		ForkHeight: n.Height,
+	}
+	if err := s.saveCachedNote(c); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestOldFinishedProposalNotesNeverExpire(t *testing.T) {
+	cases := []struct {
+		name string
+		page string
+	}{
+		{"accepted", "### Stats\n- **PROPOSAL HAS BEEN ACCEPTED**\n"},
+		{"denied", "### Stats\n- **PROPOSAL HAS BEEN DENIED**\n"},
+		{"executed list status", "Status: EXECUTED\n"},
+		{"rejected list status", "Status: REJECTED\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rpcSrv := fakeRenderRPC(t, tc.page)
+			var bridgeCalls atomic.Int32
+			bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				bridgeCalls.Add(1)
+				_ = json.NewEncoder(w).Encode(map[string]any{"status": "running", "retry_after": 30})
+			}))
+			defer bridge.Close()
+			dir := t.TempDir()
+			s := New(Options{Root: dir, Public: true, RPCURL: rpcSrv.URL, NotesDir: filepath.Join(dir, "notes"), PreviewBridgeURL: bridge.URL})
+			saveTestCachedNote(t, s, 7, 72*time.Hour)
+			got, cached, err := s.publicProposalNote(context.Background(), 7)
+			if err != nil {
+				t.Fatalf("old finished note failed: %v", err)
+			}
+			if !cached || got == nil || got.Note == nil {
+				t.Fatalf("got = %+v cached=%v, want cached note", got, cached)
+			}
+			if strings.Contains(got.Markdown, "previewed at") {
+				t.Fatalf("finished note should not be labelled stale: %q", got.Markdown)
+			}
+			if got := bridgeCalls.Load(); got != 0 {
+				t.Fatalf("refresh bridge calls = %d, want 0 for a finished proposal", got)
+			}
+		})
+	}
+}
+
+func TestOldActiveNoteServedWithAgeAndRefreshedOncePerDay(t *testing.T) {
+	rpcSrv := fakeRenderRPC(t, "### Stats\n- **Proposal is open for votes**\n")
+	var bridgeCalls atomic.Int32
+	var lastForce atomic.Bool
+	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req previewBridgeRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		lastForce.Store(req.Force)
+		bridgeCalls.Add(1)
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "running", "retry_after": 30})
+	}))
+	defer bridge.Close()
+	dir := t.TempDir()
+	s := New(Options{Root: dir, Public: true, RPCURL: rpcSrv.URL, NotesDir: filepath.Join(dir, "notes"), PreviewBridgeURL: bridge.URL})
+	old := saveTestCachedNote(t, s, 8, 48*time.Hour)
+	for i := 0; i < 2; i++ {
+		got, cached, err := s.publicProposalNote(context.Background(), 8)
+		if err != nil {
+			t.Fatalf("stale active note request %d failed: %v", i+1, err)
+		}
+		if !cached || got == nil {
+			t.Fatalf("request %d: got=%+v cached=%v", i+1, got, cached)
+		}
+		wantAge := "previewed at " + old.CreatedAt.UTC().Format(time.RFC3339)
+		if !strings.Contains(got.Markdown, wantAge) {
+			t.Fatalf("request %d markdown = %q, want %q", i+1, got.Markdown, wantAge)
+		}
+	}
+	if got := bridgeCalls.Load(); got != 1 {
+		t.Fatalf("refresh bridge calls = %d, want 1 per day", got)
+	}
+	if !lastForce.Load() {
+		t.Fatal("active refresh did not ask the heavy worker to force recompute")
+	}
+}
+
+func TestStaleActiveNoteStillServedWhenRefreshCapReachedOrStatusFails(t *testing.T) {
+	t.Run("cap reached", func(t *testing.T) {
+		rpcSrv := fakeRenderRPC(t, "### Stats\n- **Proposal is open for votes**\n")
+		bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "limit", "message": "daily preview limit reached, cached notes still available"})
+		}))
+		defer bridge.Close()
+		dir := t.TempDir()
+		s := New(Options{Root: dir, Public: true, RPCURL: rpcSrv.URL, NotesDir: filepath.Join(dir, "notes"), PreviewBridgeURL: bridge.URL})
+		old := saveTestCachedNote(t, s, 9, 48*time.Hour)
+		got, _, err := s.publicProposalNote(context.Background(), 9)
+		if err != nil {
+			t.Fatalf("stale note failed when cap reached: %v", err)
+		}
+		if !strings.Contains(got.Markdown, "previewed at "+old.CreatedAt.UTC().Format(time.RFC3339)) {
+			t.Fatalf("markdown = %q, want age label", got.Markdown)
+		}
+	})
+	t.Run("status lookup fails", func(t *testing.T) {
+		dir := t.TempDir()
+		s := New(Options{Root: dir, Public: true, RPCURL: "http://127.0.0.1:1", NotesDir: filepath.Join(dir, "notes")})
+		old := saveTestCachedNote(t, s, 10, 48*time.Hour)
+		got, _, err := s.publicProposalNote(context.Background(), 10)
+		if err != nil {
+			t.Fatalf("stale note failed when status lookup failed: %v", err)
+		}
+		if !strings.Contains(got.Markdown, "previewed at "+old.CreatedAt.UTC().Format(time.RFC3339)) {
+			t.Fatalf("markdown = %q, want age label", got.Markdown)
+		}
+	})
+}
+
+func TestNotFoundCacheExpiresAfterAboutTenMinutes(t *testing.T) {
+	if NotFoundCacheTTL > 10*time.Minute {
+		t.Fatalf("NotFoundCacheTTL = %s, want at most 10m", NotFoundCacheTTL)
+	}
+	var calls atomic.Int32
+	page := "# Proposal not found\n\nProposal 999 does not exist.\n"
+	rpcSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		resp := map[string]any{"result": map[string]any{"response": map[string]any{
+			"ResponseBase": map[string]any{"Data": base64.StdEncoding.EncodeToString([]byte(page))},
+		}}}
+		_ = json.NewEncoder(w).Encode(resp)
+	}))
+	defer rpcSrv.Close()
+	dir := t.TempDir()
+	s := New(Options{Root: dir, Public: true, RPCURL: rpcSrv.URL, NotesDir: filepath.Join(dir, "notes")})
+	if err := s.saveCachedNote(&cachedNoteFile{
+		ProposalID: 999, Outcome: OutcomeNotFound,
+		Error:     "proposal not found: GovDAO proposal #999 does not exist on mainnet",
+		CreatedAt: time.Now().UTC().Add(-11 * time.Minute),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.publicProposalNote(context.Background(), 999); !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("expired not-found err = %v", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("RPC calls after 11m not-found = %d, want 1 (expired)", got)
+	}
+	if _, _, err := s.publicProposalNote(context.Background(), 999); !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("fresh cached not-found err = %v", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("RPC calls after fresh not-found = %d, want still 1", got)
+	}
+}
+
+func TestLocalPreviewLockWaitsForHeavyLock(t *testing.T) {
+	root := t.TempDir()
+	s := New(Options{Root: root})
+	lockPath := filepath.Join(root, ".cache/fork/heavy.lock")
+	held, err := fork.AcquireRunLock(lockPath, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		unlock, err := s.lockPreview()
+		if err != nil {
+			done <- err
+			return
+		}
+		unlock()
+		done <- nil
+	}()
+	select {
+	case err := <-done:
+		held.Release()
+		t.Fatalf("local lockPreview returned while heavy.lock was held: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	held.Release()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("local lockPreview after release: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("local lockPreview did not wake after heavy.lock release")
+	}
+}
+
+func TestLocalPreviewLockWaitsInProcessAndPublicFailsFast(t *testing.T) {
+	s := New(Options{Root: t.TempDir()})
+	unlock, err := s.lockPreview()
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		u, err := s.lockPreview()
+		if err == nil {
+			u()
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		unlock()
+		t.Fatalf("second local preview returned before first released: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	unlock()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("second local preview after release: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("second local preview did not wake")
+	}
+
+	pub := New(Options{Root: t.TempDir(), Public: true})
+	hold, err := pub.lockPreview()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hold()
+	if _, err := pub.lockPreview(); !errors.Is(err, ErrPreviewBusy) {
+		t.Fatalf("public parallel preview err = %v, want ErrPreviewBusy", err)
+	}
+}
+
+func TestUncachedPublicPreviewSpawnsAndReportsRunning(t *testing.T) {
+	rpcSrv := fakeRenderRPC(t, "### Stats\n- **Proposal is open for votes**\n")
+	var bridgeCalls atomic.Int32
+	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		bridgeCalls.Add(1)
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "running", "retry_after": 30})
+	}))
+	defer bridge.Close()
+	dir := t.TempDir()
+	s := New(Options{Root: dir, Public: true, RPCURL: rpcSrv.URL, NotesDir: filepath.Join(dir, "notes"), PreviewBridgeURL: bridge.URL})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	resp, err := http.Get(ts.URL + "/api/note/42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("uncached status = %d body = %s, want 202", resp.StatusCode, body)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("decode %s: %v", body, err)
+	}
+	if out["status"] != "running" || out["retry_after"] != float64(30) {
+		t.Fatalf("body = %s, want status running retry_after 30", body)
+	}
+	if got := bridgeCalls.Load(); got != 1 {
+		t.Fatalf("bridge spawn calls = %d, want 1", got)
+	}
+
+	cs := connectInMemory(t, s)
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "preview_proposal", Arguments: map[string]any{"proposal_id": 42}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.IsError || !strings.Contains(resultText(t, res), "preview started, ask again in about a minute") {
+		t.Fatalf("MCP running result = %+v text = %q", res, resultText(t, res))
 	}
 }

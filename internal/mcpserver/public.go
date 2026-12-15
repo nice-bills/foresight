@@ -26,6 +26,10 @@ import (
 // a GovDAO proposal that does not exist on mainnet.
 var ErrProposalNotFound = errors.New("proposal not found")
 
+// ErrPreviewRunning means a cold preview was started in the background; the
+// caller should ask again for the cached note.
+var ErrPreviewRunning = errors.New("preview started, ask again in about a minute")
+
 // Cache outcome markers. Successful notes are written as proposal-<id>.json;
 // failures and not-found results are written as proposal-<id>.err.json so a bad
 // id never reruns the heavy preview.
@@ -234,10 +238,17 @@ func (s *Server) prepareCacheEntry(c *cachedNoteFile, id int) (*cachedNoteFile, 
 		if c.Markdown == "" {
 			c.Markdown = cachedMarkdown(c)
 		}
-		if !c.CreatedAt.IsZero() && time.Since(c.CreatedAt) > PublicNotesTTL {
+		// Successful notes never expire here. publicCachedNote decides whether
+		// an old note belongs to a finished proposal or is labelled stale and
+		// refreshed only while the daily cap allows.
+	case OutcomeNotFound:
+		if c.Error == "" {
+			c.Error = fmt.Sprintf("preview unavailable for proposal #%d", id)
+		}
+		if c.CreatedAt.IsZero() || time.Since(c.CreatedAt) > NotFoundCacheTTL {
 			return nil, errCacheExpired
 		}
-	case OutcomeNotFound, OutcomeFailed:
+	case OutcomeFailed:
 		if c.Error == "" {
 			c.Error = fmt.Sprintf("preview unavailable for proposal #%d", id)
 		}
@@ -253,9 +264,81 @@ func (s *Server) prepareCacheEntry(c *cachedNoteFile, id int) (*cachedNoteFile, 
 func cachedMarkdown(c *cachedNoteFile) string {
 	md := c.Note.Markdown() + fmt.Sprintf("\n_Report digest: `%s`_\n", c.Digest)
 	if c.ForkHeight > 0 {
-		md += fmt.Sprintf("_Fork height: %d. Cached note expires after 24h._\n", c.ForkHeight)
+		md += fmt.Sprintf("_Fork height: %d._\n", c.ForkHeight)
 	}
 	return md
+}
+
+// refreshMarkerPath stores when the server last tried to refresh a stale
+// active proposal's note in the shared notes dir.
+func (s *Server) refreshMarkerPath(id int) string {
+	return filepath.Join(s.notesDir, fmt.Sprintf("proposal-%d.refresh.json", id))
+}
+
+type refreshMarker struct {
+	AttemptedAt time.Time `json:"attempted_at"`
+}
+
+func (s *Server) refreshAttemptedWithin(id int, d time.Duration) bool {
+	path := s.refreshMarkerPath(id)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var m refreshMarker
+	if json.Unmarshal(b, &m) == nil && !m.AttemptedAt.IsZero() {
+		return time.Since(m.AttemptedAt) < d
+	}
+	if st, err := os.Stat(path); err == nil {
+		return time.Since(st.ModTime()) < d
+	}
+	return false
+}
+
+func (s *Server) markRefreshAttempt(id int) {
+	if err := os.MkdirAll(s.notesDir, 0o755); err != nil {
+		s.logf("refresh marker mkdir #%d: %v", id, err)
+		return
+	}
+	b, err := json.Marshal(refreshMarker{AttemptedAt: time.Now().UTC()})
+	if err != nil {
+		return
+	}
+	if err := os.WriteFile(s.refreshMarkerPath(id), b, 0o644); err != nil {
+		s.logf("refresh marker write #%d: %v", id, err)
+	}
+}
+
+// finishedProposalStatus reports statuses that cannot change any more. Notes
+// for finished proposals are served forever; old active notes stay available
+// but are labelled with their age and refreshed at most once a day.
+func finishedProposalStatus(status string) bool {
+	switch strings.ToUpper(strings.TrimSpace(status)) {
+	case "ACCEPTED", "DENIED", "REJECTED", "EXECUTED", "REPLACED":
+		return true
+	}
+	return false
+}
+
+func (s *Server) proposalIsFinished(_ context.Context, id int) (bool, error) {
+	page, err := rpc.New(s.rpcURL).Render(watch.DAOPath, strconv.Itoa(id))
+	if err != nil {
+		return false, err
+	}
+	status, _ := preview.ProposalStatus(page)
+	return finishedProposalStatus(status), nil
+}
+
+func staleActiveNote(c *cachedNoteFile) *cachedNoteFile {
+	cc := *c
+	md := cc.Markdown
+	if md == "" {
+		md = cachedMarkdown(c)
+	}
+	at := c.CreatedAt.UTC().Format(time.RFC3339)
+	cc.Markdown = strings.TrimRight(md, "\n") +
+		fmt.Sprintf("\n\n_previewed at %s; this proposal is still active, so the fork state may be out of date._\n", at)
+	return &cc
 }
 
 // loadCacheEntry returns a fresh success, failure or not-found cache entry.
@@ -456,16 +539,17 @@ func (s *Server) resultFromCacheEntry(c *cachedNoteFile, cached bool) (*cachedNo
 	}
 }
 
-// publicProposalNote returns the cached or freshly computed note for one real
-// mainnet proposal. The bool reports whether the note came from cache. Cold
-// work is rejected for nonexistent ids, cached failures never rerun, and the
-// hosted public timeout is capped at PublicPreviewTimeout.
+// publicProposalNote returns the cached note for one real mainnet proposal,
+// or starts a cold preview in the background. The bool reports whether the note
+// came from cache. Cold work is rejected for nonexistent ids, cached failures
+// never rerun, and old notes stay available (finished proposals never expire;
+// active ones are labelled with their age and refreshed at most once a day).
 func (s *Server) publicProposalNote(ctx context.Context, id int) (*cachedNoteFile, bool, error) {
 	if id <= 0 {
 		return nil, false, fmt.Errorf("proposal_id must be a positive mainnet GovDAO proposal number, got %d", id)
 	}
 	if c, err := s.loadCacheEntry(id); err == nil {
-		return s.resultFromCacheEntry(c, true)
+		return s.publicCachedNote(ctx, c, true)
 	} else if !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errCacheExpired) {
 		s.logf("cache load #%d: %v", id, err)
 	}
@@ -478,6 +562,15 @@ func (s *Server) publicProposalNote(ctx context.Context, id int) (*cachedNoteFil
 	}
 	if s.previewBridgeURL != "" {
 		return s.publicProposalNoteViaBridge(ctx, id)
+	}
+	if s.public {
+		if err := s.cacheReady(); err != nil {
+			return nil, false, err
+		}
+		if err := s.startLocalPublicPreview(id, false); err != nil {
+			return nil, false, err
+		}
+		return nil, false, ErrPreviewRunning
 	}
 	if err := s.cacheReady(); err != nil {
 		return nil, false, err
@@ -497,55 +590,151 @@ func (s *Server) publicProposalNote(ctx context.Context, id int) (*cachedNoteFil
 	return s.resultFromCacheEntry(c, false)
 }
 
+// publicCachedNote serves a cached success, failure or not-found entry. Old
+// successful notes for finished proposals never expire. For still-active
+// proposals the old note is served with its age label, and a refresh is
+// started at most once a day without ever failing the request.
+func (s *Server) publicCachedNote(ctx context.Context, c *cachedNoteFile, cached bool) (*cachedNoteFile, bool, error) {
+	if c.outcome() != OutcomeOK || !s.public {
+		return s.resultFromCacheEntry(c, cached)
+	}
+	if c.CreatedAt.IsZero() || time.Since(c.CreatedAt) <= PublicNotesTTL {
+		return s.resultFromCacheEntry(c, cached)
+	}
+	finished, err := s.proposalIsFinished(ctx, c.ProposalID)
+	if err != nil {
+		s.logf("proposal #%d status lookup: %v", c.ProposalID, err)
+		return staleActiveNote(c), cached, nil
+	}
+	if finished {
+		return s.resultFromCacheEntry(c, cached)
+	}
+	s.maybeRefreshActiveNote(ctx, c.ProposalID)
+	return staleActiveNote(c), cached, nil
+}
+
+// maybeRefreshActiveNote asks the heavy worker to refresh a stale active
+// proposal at most once per day. Errors and the daily cap never fail the
+// caller, which already has the stale cached note to serve.
+func (s *Server) maybeRefreshActiveNote(ctx context.Context, id int) {
+	if s.refreshAttemptedWithin(id, PublicNotesTTL) {
+		return
+	}
+	s.markRefreshAttempt(id)
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	if s.previewBridgeURL != "" {
+		if br, err := s.callBridgePreview(rctx, id, true); err != nil {
+			if !errors.Is(err, ErrDailyPreviewLimit) && !errors.Is(err, ErrPreviewRunning) {
+				s.logf("refresh proposal #%d: %v", id, err)
+			}
+		} else if br.Status != "running" && br.Status != "ok" && br.Status != "" {
+			s.logf("refresh proposal #%d: status %s %s", id, br.Status, br.Message)
+		}
+		return
+	}
+	if s.public {
+		if err := s.startLocalPublicPreview(id, true); err != nil {
+			s.logf("refresh proposal #%d: %v", id, err)
+		}
+	}
+}
+
+// startLocalPublicPreview runs a public cold preview in the background when no
+// separate heavy bridge is configured (local public-mode use and tests).
+func (s *Server) startLocalPublicPreview(id int, force bool) error {
+	s.bgMu.Lock()
+	if s.previewRunning == nil {
+		s.previewRunning = map[int]bool{}
+	}
+	if s.previewRunning[id] {
+		s.bgMu.Unlock()
+		return nil
+	}
+	s.previewRunning[id] = true
+	s.bgMu.Unlock()
+	go func() {
+		defer func() {
+			s.bgMu.Lock()
+			delete(s.previewRunning, id)
+			s.bgMu.Unlock()
+		}()
+		unlock, err := s.lockPreview()
+		if err != nil {
+			s.logf("spawn preview #%d: %v", id, err)
+			return
+		}
+		defer unlock()
+		if !force {
+			if c, err := s.loadCacheEntry(id); err == nil {
+				if c.outcome() != OutcomeOK || c.CreatedAt.IsZero() || time.Since(c.CreatedAt) <= PublicNotesTTL {
+					return
+				}
+			}
+		}
+		if _, err := s.computeAndCacheProposalNote(context.Background(), id); err != nil {
+			s.logf("background preview #%d: %v", id, err)
+		}
+	}()
+	return nil
+}
+
 type previewBridgeRequest struct {
-	ProposalID int `json:"proposal_id"`
+	ProposalID int  `json:"proposal_id"`
+	Force      bool `json:"force,omitempty"`
 }
 
 type previewBridgeResponse struct {
-	Status  string `json:"status"`
-	Message string `json:"message,omitempty"`
+	Status     string `json:"status"`
+	Message    string `json:"message,omitempty"`
+	RetryAfter int    `json:"retry_after,omitempty"`
 }
 
-// publicProposalNoteViaBridge asks the light container's local Python bridge
-// to run the heavy Modal preview function, then reloads and reads the cache
-// entry the heavy function wrote.
-func (s *Server) publicProposalNoteViaBridge(ctx context.Context, id int) (*cachedNoteFile, bool, error) {
-	unlock, err := s.lockBridgePreview()
+func (s *Server) callBridgePreview(ctx context.Context, id int, force bool) (previewBridgeResponse, error) {
+	var br previewBridgeResponse
+	body, _ := json.Marshal(previewBridgeRequest{ProposalID: id, Force: force})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.previewBridgeURL, bytes.NewReader(body))
 	if err != nil {
-		return nil, false, err
-	}
-	defer unlock()
-	if c, err := s.loadCacheEntry(id); err == nil {
-		return s.resultFromCacheEntry(c, true)
-	}
-	body, _ := json.Marshal(previewBridgeRequest{ProposalID: id})
-	// Keep the heavy request alive if the browser/client disconnects so the
-	// result is still written to the cache.
-	reqCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), PublicPreviewTimeout+45*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, s.previewBridgeURL, bytes.NewReader(body))
-	if err != nil {
-		return nil, false, fmt.Errorf("preview bridge request: %w", err)
+		return br, fmt.Errorf("preview bridge request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	client := &http.Client{Timeout: PublicPreviewTimeout + 50*time.Second}
+	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, false, fmt.Errorf("preview bridge unavailable, try again in a minute")
+		return br, fmt.Errorf("preview bridge unavailable, try again in a minute")
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-	var br previewBridgeResponse
 	if len(raw) > 0 {
 		_ = json.Unmarshal(raw, &br)
 	}
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusAccepted {
 		if br.Message != "" {
-			return nil, false, errors.New(br.Message)
+			return br, errors.New(br.Message)
 		}
-		return nil, false, fmt.Errorf("preview bridge returned HTTP %d", resp.StatusCode)
+		return br, fmt.Errorf("preview bridge returned HTTP %d", resp.StatusCode)
+	}
+	return br, nil
+}
+
+// publicProposalNoteViaBridge asks the light container's local Python bridge
+// to spawn the heavy Modal preview function, then reports that the preview is
+// running. A later request finds the note the heavy function wrote (or sees
+// the same running state while it is still in flight).
+func (s *Server) publicProposalNoteViaBridge(ctx context.Context, id int) (*cachedNoteFile, bool, error) {
+	if c, err := s.loadCacheEntry(id); err == nil {
+		return s.publicCachedNote(ctx, c, true)
+	}
+	br, err := s.callBridgePreview(ctx, id, false)
+	if err != nil {
+		return nil, false, err
 	}
 	switch br.Status {
+	case "running":
+		if c, err := s.loadCacheEntry(id); err == nil {
+			return s.publicCachedNote(ctx, c, false)
+		}
+		return nil, false, ErrPreviewRunning
 	case "limit":
 		return nil, false, ErrDailyPreviewLimit
 	case "not_found":
@@ -555,7 +744,7 @@ func (s *Server) publicProposalNoteViaBridge(ctx context.Context, id int) (*cach
 		}
 		return nil, false, fmt.Errorf("%w: %s", ErrProposalNotFound, msg)
 	case "ok", "failed", "":
-		// Fall through and read the cache entry the heavy function wrote.
+		// Fall through and read the cache entry the bridge/heavy function wrote.
 	default:
 		if br.Message != "" {
 			return nil, false, errors.New(br.Message)
@@ -563,14 +752,14 @@ func (s *Server) publicProposalNoteViaBridge(ctx context.Context, id int) (*cach
 		return nil, false, fmt.Errorf("preview failed; try again later")
 	}
 	if c, err := s.loadCacheEntry(id); err == nil {
-		return s.resultFromCacheEntry(c, false)
+		return s.publicCachedNote(ctx, c, false)
 	} else {
 		s.logf("cache load after heavy preview #%d: %v", id, err)
 	}
 	if br.Message != "" {
 		return nil, false, errors.New(br.Message)
 	}
-	return nil, false, errors.New("preview finished but its cached note was not available yet; retry in a moment")
+	return nil, false, ErrPreviewRunning
 }
 
 // computeAndCacheProposalNote runs the fork preview on a detached context so a
@@ -614,6 +803,9 @@ func (s *Server) computeAndCacheProposalNote(ctx context.Context, id int) (*cach
 
 func (s *Server) publicPreviewProposal(ctx context.Context, id int) (*mcp.CallToolResult, error) {
 	c, _, err := s.publicProposalNote(ctx, id)
+	if errors.Is(err, ErrPreviewRunning) {
+		return textResult(fmt.Sprintf("proposal #%d: %s\n", id, ErrPreviewRunning.Error())), nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -633,13 +825,36 @@ type PublicPreviewOutcome struct {
 // failure. It is the heavy half of the hosted Modal split (called by the
 // `foresight preview-note` CLI inside the heavy function).
 func (s *Server) PreviewNoteWorker(ctx context.Context, id int) (PublicPreviewOutcome, error) {
+	return s.PreviewNoteWorkerForce(ctx, id, false)
+}
+
+// PreviewNoteWorkerForce is PreviewNoteWorker with force=true to recompute even
+// when an older cached note exists (used for the once-a-day active refresh).
+func (s *Server) PreviewNoteWorkerForce(ctx context.Context, id int, force bool) (PublicPreviewOutcome, error) {
 	if id <= 0 {
 		return PublicPreviewOutcome{}, fmt.Errorf("proposal_id must be a positive mainnet GovDAO proposal number, got %d", id)
 	}
-	if c, err := s.loadCacheEntry(id); err == nil {
-		return PublicPreviewOutcome{ProposalID: id, Outcome: c.outcome(), Error: c.Error, Cached: true}, nil
-	} else if !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errCacheExpired) {
-		s.logf("cache load #%d: %v", id, err)
+	usableCache := func(c *cachedNoteFile) bool {
+		if c.outcome() != OutcomeOK {
+			return true
+		}
+		if c.CreatedAt.IsZero() || time.Since(c.CreatedAt) <= PublicNotesTTL {
+			return true
+		}
+		// A finished proposal's note never expires. An old active one is
+		// recomputed unless force was not needed and the heavy run was asked
+		// directly.
+		if finished, err := s.proposalIsFinished(ctx, id); err == nil && finished {
+			return true
+		}
+		return false
+	}
+	if !force {
+		if c, err := s.loadCacheEntry(id); err == nil && usableCache(c) {
+			return PublicPreviewOutcome{ProposalID: id, Outcome: c.outcome(), Error: c.Error, Cached: true}, nil
+		} else if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errCacheExpired) {
+			s.logf("cache load #%d: %v", id, err)
+		}
 	}
 	if err := s.checkMainnetProposal(id); err != nil {
 		if errors.Is(err, ErrProposalNotFound) {
@@ -656,8 +871,10 @@ func (s *Server) PreviewNoteWorker(ctx context.Context, id int) (PublicPreviewOu
 		return PublicPreviewOutcome{}, err
 	}
 	defer unlock()
-	if c, err := s.loadCacheEntry(id); err == nil {
-		return PublicPreviewOutcome{ProposalID: id, Outcome: c.outcome(), Error: c.Error, Cached: true}, nil
+	if !force {
+		if c, err := s.loadCacheEntry(id); err == nil && usableCache(c) {
+			return PublicPreviewOutcome{ProposalID: id, Outcome: c.outcome(), Error: c.Error, Cached: true}, nil
+		}
 	}
 	c, err := s.computeAndCacheProposalNote(ctx, id)
 	if err != nil {

@@ -48,11 +48,15 @@ const (
 	// PublicPreviewTimeout caps one hosted public cold preview. A stuck or
 	// failing preview must not hold the server (or a paid container) for long.
 	PublicPreviewTimeout = 2 * time.Minute
-	// PublicNotesTTL expires cached successful notes so stale fork heights are
-	// not served as current forever.
+	// PublicNotesTTL is how old an active proposal's cached note may be before
+	// it is labelled with its age and refreshed once. Notes for finished
+	// proposals never expire.
 	PublicNotesTTL = 24 * time.Hour
-	// NegativeCacheTTL expires cached failure and not-found outcomes.
+	// NegativeCacheTTL expires cached failure outcomes.
 	NegativeCacheTTL = 6 * time.Hour
+	// NotFoundCacheTTL expires cached not-found outcomes quickly so a proposal
+	// that appears after an early request is not blocked for hours.
+	NotFoundCacheTTL = 10 * time.Minute
 	// ProposalListCacheTTL keeps /api/proposals and list tool calls cheap.
 	ProposalListCacheTTL = 60 * time.Second
 )
@@ -103,6 +107,9 @@ type Server struct {
 
 	listCacheMu sync.Mutex
 	listCache   map[int]proposalListCacheEntry
+
+	bgMu           sync.Mutex
+	previewRunning map[int]bool
 }
 
 // New returns a server. Empty option values fall back to the defaults above.
@@ -564,13 +571,27 @@ var ErrDailyPreviewLimit = errors.New("daily preview limit reached, cached notes
 
 // lockPreview serialises previews in this process and takes the shared
 // heavy-run lock (.cache/fork/heavy.lock), the same flock the end-to-end suite
-// and exact replay use. It fails fast when another process holds it instead of
-// making an agent wait behind a multi-minute run.
+// and exact replay use. Local stdio agents wait their turn, as before. Public
+// mode may fail fast with ErrPreviewBusy instead of piling requests behind a
+// multi-minute run.
 func (s *Server) lockPreview() (func(), error) {
-	if !s.previewMu.TryLock() {
-		return nil, ErrPreviewBusy
+	lockPath := filepath.Join(s.root, ".cache/fork/heavy.lock")
+	if s.public {
+		if !s.previewMu.TryLock() {
+			return nil, ErrPreviewBusy
+		}
+		l, err := fork.AcquireRunLock(lockPath, 0)
+		if err != nil {
+			s.previewMu.Unlock()
+			return nil, fmt.Errorf("another Foresight heavy run holds .cache/fork/heavy.lock; wait for it to finish and retry: %w", err)
+		}
+		return func() {
+			l.Release()
+			s.previewMu.Unlock()
+		}, nil
 	}
-	l, err := fork.AcquireRunLock(filepath.Join(s.root, ".cache/fork/heavy.lock"), 0)
+	s.previewMu.Lock()
+	l, err := fork.AcquireRunLock(lockPath, preview.ColdLockWait)
 	if err != nil {
 		s.previewMu.Unlock()
 		return nil, fmt.Errorf("another Foresight heavy run holds .cache/fork/heavy.lock; wait for it to finish and retry: %w", err)

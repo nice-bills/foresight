@@ -277,6 +277,9 @@ func (s *Server) handleAPINote(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		reqID := fmt.Sprintf("%d", httpRequestCounter.Add(1))
 		switch {
+		case errors.Is(err, ErrPreviewRunning):
+			w.Header().Set("Retry-After", "30")
+			writeJSON(w, http.StatusAccepted, map[string]any{"status": "running", "retry_after": 30})
 		case errors.Is(err, ErrProposalNotFound):
 			writeJSONError(w, http.StatusNotFound, err.Error())
 		case errors.Is(err, ErrPreviewBusy):
