@@ -17,6 +17,8 @@ const self = "/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1"
 
 const (
 	homeLimit        = 30
+	maxDAOScan       = 200 // highest GovDAO proposal id probed when listing live proposals
+	maxLiveRows      = 20  // live GovDAO rows shown on the home page
 	diffContextLines = 2
 	maxDiffRender    = 4     // max distinct publishers whose page diffs render on proposal/<id>
 	maxComparePairs  = 6     // max disagreeing publisher pairs shown on compare/<id>
@@ -82,6 +84,9 @@ func home() string {
 	b.WriteString("Admin: `" + Admin().String() + "` · Posters: " + strconv.Itoa(PosterCount()) +
 		" ([allowlist](" + self + ":posters)) · Proposals: " + strconv.Itoa(ProposalCount()) +
 		" · Note versions: " + strconv.Itoa(NoteCount()) + "\n\n")
+	if live := liveProposals(); len(live) > 0 {
+		writeLiveProposals(&b, live)
+	}
 	if len(recent) == 0 {
 		b.WriteString("_No notes yet._\n\n")
 		b.WriteString("Run Foresight on a proposal, then `Publish` it: the realm keeps every version.\n")
@@ -99,26 +104,121 @@ func home() string {
 		pid := strconv.FormatInt(n.Proposal, 10)
 		b.WriteString("| [#" + pid + " " + esc(n.Title) + "](" + self + ":proposal/" + pid + ") | " +
 			badge(n.Verdict) + " | " + strconv.Itoa(len(n.Flags)) + " | " +
-			strconv.FormatInt(n.SimHeight, 10) + " | " + n.Publisher.String() + " | " +
+			strconv.FormatInt(n.SimHeight, 10) + " | " + addrLink(n.Publisher) + " | " +
 			noteLink(n) + " |\n")
 	}
 	b.WriteString("\nEach row is one publisher's version. The proposal page shows the latest note from each publisher, whether they agree, and the on-chain page diffs.\n")
 	return b.String()
 }
 
+type liveRow struct {
+	ID   int64
+	Prop DAOProposal
+}
+
+// liveProposals probes GovDAO from #0 (mainnet starts there); two misses in a
+// row end the scan, and maxDAOScan bounds the work a Render may do.
+func liveProposals() []liveRow {
+	var out []liveRow
+	misses := 0
+	for id := int64(0); id < maxDAOScan; id++ {
+		p := lookupDAOProposal(id)
+		if !p.Exists {
+			misses++
+			if misses >= 2 {
+				break
+			}
+			continue
+		}
+		misses = 0
+		out = append(out, liveRow{ID: id, Prop: p})
+	}
+	return out
+}
+
+func writeLiveProposals(b *strings.Builder, live []liveRow) {
+	b.WriteString("## Live GovDAO proposals\n\n")
+	b.WriteString("Live on `gno.land/r/gov/dao` now, newest first. Each row links to this realm's page.\n\n")
+	b.WriteString("| Proposal | Executor | Audit | Flags | Verifiers |\n|---|---|---|---|---|\n")
+	shown := 0
+	for i := len(live) - 1; i >= 0 && shown < maxLiveRows; i-- {
+		shown++
+		row := live[i]
+		pid := strconv.FormatInt(row.ID, 10)
+		label := "#" + pid
+		if t := strings.TrimSpace(row.Prop.Title); t != "" {
+			label += " " + esc(t)
+		}
+		exec := "—"
+		if e := strings.TrimSpace(row.Prop.ExecutorRealm); e != "" {
+			exec = "`" + esc(strings.TrimPrefix(e, "gno.land/r/")) + "`"
+		}
+		audit, flags, verifiers := auditCells(row.ID, row.Prop)
+		b.WriteString("| [" + label + "](" + self + ":proposal/" + pid + ") | " + exec + " | " + audit + " | " +
+			flags + " | " + verifiers + " |\n")
+	}
+	b.WriteString("\n")
+	if len(live) > maxLiveRows {
+		b.WriteString("_Showing the newest " + strconv.Itoa(maxLiveRows) + " of " + strconv.Itoa(len(live)) + " live proposals._\n\n")
+	}
+}
+
+// auditCells summarises a live proposal: audit verdict, on-chain risk plus
+// flag count, and attesters matching the newest digest.
+func auditCells(id int64, live DAOProposal) (audit, flags, verifiers string) {
+	audit, flags, verifiers = "_not audited_", "—", "—"
+	risk := ""
+	if sev, _ := onchainExecutorRisk(live.ExecutorRealm); sev != "" {
+		risk = riskBadge(sev)
+	}
+	latest := ForProposal(id)
+	if len(latest) == 0 {
+		if risk != "" {
+			flags = risk
+		}
+		return audit, flags, verifiers
+	}
+	n, results := Agreement(id)
+	if results > 1 {
+		audit = "⚠️ " + strconv.Itoa(n) + " notes, " + strconv.Itoa(results) + " results"
+	} else {
+		audit = badge(latest[0].Verdict)
+	}
+	flags = strconv.Itoa(len(latest[0].Flags)) + " note"
+	if risk != "" {
+		flags = risk + " · " + flags
+	}
+	if p, ok := primaryNote(latest); ok {
+		verifiers = strconv.Itoa(AttestationCount(id, p.Digest)) + "/" + strconv.Itoa(AttesterCount(id))
+	}
+	return audit, flags, verifiers
+}
+
 func proposalPage(id int64) string {
-	if !proposalSeen[id] {
+	live := lookupDAOProposal(id)
+	if !proposalSeen[id] && !live.Exists {
 		return notFound("No notes for proposal #" + strconv.FormatInt(id, 10) + " yet.")
 	}
 	latest := ForProposal(id)
 	notes, results := Agreement(id)
 	pid := strconv.FormatInt(id, 10)
 	var b strings.Builder
-	b.WriteString("# Proposal #" + pid + "\n\n")
-	if len(latest) > 0 {
-		b.WriteString("**" + esc(latest[0].Title) + "**\n\n")
+	b.WriteString(allNotesLink())
+	if live.Exists {
+		b.WriteString(" · [View on GovDAO](/r/gov/dao:" + pid + ")")
 	}
-	if results == 1 {
+	b.WriteString("\n\n")
+	b.WriteString("# Proposal #" + pid + "\n\n")
+	title := live.Title
+	if len(latest) > 0 {
+		title = latest[0].Title
+	}
+	if t := strings.TrimSpace(title); t != "" {
+		b.WriteString("**" + esc(t) + "**\n\n")
+	}
+	if len(latest) == 0 {
+		b.WriteString("_No Foresight note has audited this proposal yet._\n\n")
+	} else if results == 1 {
 		if notes == 1 {
 			b.WriteString("1 publisher, 1 result so far: nothing to compare it with yet.\n\n")
 		} else {
@@ -129,19 +229,30 @@ func proposalPage(id int64) string {
 			" different results: re-run before trusting any of them. " +
 			"[Compare publishers](" + self + ":compare/" + pid + ").\n\n")
 	}
-	b.WriteString("| Publisher | Verdict | Flags | Sim height | Fork | Latest | History |\n|---|---|---|---|---|---|---|\n")
-	for _, n := range latest {
-		b.WriteString("| " + n.Publisher.String() + " | " + badge(n.Verdict) + " | " + strconv.Itoa(len(n.Flags)) +
-			" | " + strconv.FormatInt(n.SimHeight, 10) + " | `" + short(n.ForkDigest) + "` | " +
-			noteLink(n) + " | " + history(n) + " |\n")
+	if live.Exists {
+		writeOnchainMeta(&b, id, live)
 	}
-	b.WriteString("\n## Page diffs (computed on chain)\n\n")
-	if results == 1 && len(latest) > 0 {
+	writeRedFlags(&b, live, latest)
+	writeFailureSummary(&b, latest)
+	if len(latest) > 0 {
+		b.WriteString("| Publisher | Verdict | Flags | Sim height | Fork | Latest | History |\n|---|---|---|---|---|---|---|\n")
+		for _, n := range latest {
+			b.WriteString("| " + addrLink(n.Publisher) + " | " + badge(n.Verdict) + " | " + strconv.Itoa(len(n.Flags)) +
+				" | " + strconv.FormatInt(n.SimHeight, 10) + " | `" + short(n.ForkDigest) + "` | " +
+				noteLink(n) + " | " + history(n) + " |\n")
+		}
+		b.WriteString("\n")
+	}
+	writeAttestations(&b, id, latest)
+	b.WriteString("## Page diffs (computed on chain)\n\n")
+	if len(latest) == 0 {
+		b.WriteString("_No note yet, so no page diffs to compute._\n\n")
+	} else if results == 1 {
 		n := latest[0]
 		if len(n.Pages) == 0 {
 			b.WriteString("_No realm page changes recorded in the latest note._\n\n")
 		} else {
-			b.WriteString("Computed on chain with `pagediff` from " + noteLink(n) + " (" + n.Publisher.String() + ").\n\n")
+			b.WriteString("Computed on chain with `pagediff` from " + noteLink(n) + " (" + shortAddr(n.Publisher) + ").\n\n")
 			b.WriteString(renderPageDiffs(n.Pages))
 		}
 	} else if len(latest) > 0 {
@@ -159,7 +270,7 @@ func proposalPage(id int64) string {
 				break
 			}
 			shown++
-			b.WriteString("### Result `" + short(n.Digest) + "` — " + n.Publisher.String() + " (" + noteLink(n) + ")\n\n")
+			b.WriteString("### Result `" + short(n.Digest) + "` — " + shortAddr(n.Publisher) + " (" + noteLink(n) + ")\n\n")
 			if len(n.Pages) == 0 {
 				b.WriteString("_No realm page changes recorded._\n\n")
 			} else {
@@ -167,10 +278,124 @@ func proposalPage(id int64) string {
 			}
 		}
 	}
+	if live.Exists {
+		writeVoteBar(&b, id)
+	}
 	b.WriteString("Canonical link for this page: [`" + self + ":proposal/" + pid + "`](" + self + ":proposal/" + pid + ")\n\n")
 	b.WriteString("_A note is a claim about a copy of the chain. `forkDigest` identifies the base state, `digest` the report; " +
 		"re-running Foresight on the same fork must reproduce the same report digest._\n")
 	return b.String()
+}
+
+func writeOnchainMeta(b *strings.Builder, id int64, live DAOProposal) {
+	pid := strconv.FormatInt(id, 10)
+	b.WriteString("## On-chain metadata\n\n")
+	if t := strings.TrimSpace(live.Title); t != "" {
+		b.WriteString("- On-chain title: " + esc(t) + "\n")
+	}
+	b.WriteString("- Author: " + addrLink(live.Author) + "\n")
+	if e := strings.TrimSpace(live.ExecutorRealm); e != "" {
+		b.WriteString("- Executor creation realm: `" + esc(e) + "`")
+		if sev, why := onchainExecutorRisk(e); sev != "" {
+			b.WriteString(" · " + riskBadge(sev) + " " + esc(why))
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString("- GovDAO proposal: [/r/gov/dao:" + pid + "](/r/gov/dao:" + pid + ")\n\n")
+}
+
+// writeRedFlags shows on-chain executor risk plus every latest note flag
+// directly on the proposal page.
+func writeRedFlags(b *strings.Builder, live DAOProposal, latest []Note) {
+	b.WriteString("## Red flags\n\n")
+	found := false
+	if live.Exists {
+		if sev, why := onchainExecutorRisk(live.ExecutorRealm); sev != "" {
+			found = true
+			b.WriteString("- " + riskBadge(sev) + " on-chain executor `" + esc(live.ExecutorRealm) + "`: " + esc(why) + "\n")
+		}
+	}
+	for _, n := range latest {
+		for _, f := range n.Flags {
+			found = true
+			b.WriteString("- " + esc(f) + " (" + noteLink(n) + ")\n")
+		}
+	}
+	if !found {
+		b.WriteString("_No red flags found: no high-risk executor realm or note flag._\n")
+	}
+	b.WriteString("\n")
+}
+
+// writeFailureSummary makes a failed, page-less audit obvious.
+func writeFailureSummary(b *strings.Builder, latest []Note) {
+	for _, n := range latest {
+		if n.Verdict != Fails || len(n.Pages) != 0 {
+			continue
+		}
+		b.WriteString("**This proposal fails and changes no realm pages.** [Read full failure note →](" +
+			self + ":note/" + strconv.Itoa(n.ID) + "/" + strconv.Itoa(n.Version) + ")\n\n")
+		return
+	}
+}
+
+// writeAttestations lists independent re-runs and the attest action.
+func writeAttestations(b *strings.Builder, id int64, latest []Note) {
+	if len(latest) == 0 {
+		return
+	}
+	pid := strconv.FormatInt(id, 10)
+	b.WriteString("## Independent verifications\n\n")
+	primary, ok := primaryNote(latest)
+	all := Attestations(id)
+	if ok {
+		match := AttestationCount(id, primary.Digest)
+		disagree := len(all) - match
+		b.WriteString("Newest note digest `" + short(primary.Digest) + "`: **" + strconv.Itoa(match) +
+			"** independent attester(s) reproduce it, **" + strconv.Itoa(disagree) + "** disagree. " +
+			"Attesters are counted separately from the " + strconv.Itoa(len(latest)) + " publisher(s) above.\n\n")
+	}
+	if len(all) == 0 {
+		b.WriteString("_No independent attestations yet._\n\n")
+	} else {
+		b.WriteString("| Attester | Fork | Digest | Result |\n|---|---|---|---|\n")
+		for _, a := range all {
+			result := "❌ differs"
+			if ok && a.Digest == primary.Digest {
+				result = "✅ matches"
+			}
+			b.WriteString("| " + addrLink(a.Attester) + " | `" + short(a.ForkDigest) + "` | `" + short(a.Digest) +
+				"` | " + result + " |\n")
+		}
+		b.WriteString("\n")
+	}
+	if ok {
+		b.WriteString("[Attest this digest](" + self + "$help&func=Attest&proposal=" + pid +
+			"&forkDigest=" + primary.ForkDigest + "&digest=" + primary.Digest + ")\n\n")
+		b.WriteString("_Anyone may attest: re-run Foresight on the same fork, and post your own digest even if it disagrees._\n\n")
+	}
+}
+
+// primaryNote is the newest note by posted height.
+func primaryNote(latest []Note) (Note, bool) {
+	if len(latest) == 0 {
+		return Note{}, false
+	}
+	best := latest[0]
+	for _, n := range latest[1:] {
+		if n.PostedAt > best.PostedAt {
+			best = n
+		}
+	}
+	return best, true
+}
+
+func writeVoteBar(b *strings.Builder, id int64) {
+	pid := strconv.FormatInt(id, 10)
+	base := "/r/gov/dao$help&func=MustVoteOnProposalSimple&pid=" + pid + "&option="
+	b.WriteString("## Vote on GovDAO\n\n")
+	b.WriteString("[Vote YES](" + base + "YES) | [Vote NO](" + base + "NO) | [Vote ABSTAIN](" + base + "ABSTAIN)\n\n")
+	b.WriteString("_Opens gno.land/r/gov/dao's vote function; nothing here votes for you. A note simulates a copy of the chain, not a vote recommendation._\n\n")
 }
 
 func comparePage(id int64) string {
@@ -181,6 +406,7 @@ func comparePage(id int64) string {
 	notes, results := Agreement(id)
 	pid := strconv.FormatInt(id, 10)
 	var b strings.Builder
+	b.WriteString(allNotesLink() + " · [Back to proposal #" + pid + "](" + self + ":proposal/" + pid + ")\n\n")
 	b.WriteString("# Compare proposal #" + pid + "\n\n")
 	if len(latest) > 0 {
 		b.WriteString("**" + esc(latest[0].Title) + "**\n\n")
@@ -260,7 +486,7 @@ func comparePage(id int64) string {
 func writeCompareTable(b *strings.Builder, latest []Note) {
 	b.WriteString("| Publisher | Verdict | Flags | Sim height | Fork | Report digest | Note |\n|---|---|---|---|---|---|---|\n")
 	for _, n := range latest {
-		b.WriteString("| " + n.Publisher.String() + " | " + badge(n.Verdict) + " | " + strconv.Itoa(len(n.Flags)) +
+		b.WriteString("| " + addrLink(n.Publisher) + " | " + badge(n.Verdict) + " | " + strconv.Itoa(len(n.Flags)) +
 			" | " + strconv.FormatInt(n.SimHeight, 10) + " | `" + short(n.ForkDigest) + "` | `" +
 			short(n.Digest) + "` | " + noteLink(n) + " |\n")
 	}
@@ -269,6 +495,7 @@ func writeCompareTable(b *strings.Builder, latest []Note) {
 func notePage(n Note) string {
 	latest := Versions(n.ID)
 	var b strings.Builder
+	b.WriteString(allNotesLink() + "\n\n")
 	b.WriteString("# Foresight note #" + strconv.Itoa(n.ID) + " v" + strconv.Itoa(n.Version) + " — " + esc(n.Title) + "\n\n")
 	if n.Version < latest {
 		b.WriteString("_Superseded by [v" + strconv.Itoa(latest) + "](" + self + ":note/" +
@@ -366,6 +593,7 @@ func reportBody(body string) string {
 
 func postersPage() string {
 	var b strings.Builder
+	b.WriteString(allNotesLink() + "\n\n")
 	b.WriteString("# Poster allowlist\n\n")
 	b.WriteString("Only the admin and these addresses may publish a note. The admin transfers the realm with `AdminTransfer` " +
 		"and changes this list with `AdminAddPoster` / `AdminRemovePoster`.\n\n")
@@ -391,6 +619,39 @@ func noteLink(n Note) string {
 	return "[v" + strconv.Itoa(n.Version) + "](" + self + ":note/" + strconv.Itoa(n.ID) + "/" + strconv.Itoa(n.Version) + ")"
 }
 
+func allNotesLink() string {
+	return "[← All notes](" + self + ")"
+}
+
+// shortAddr abbreviates a g1 address for table cells, e.g. g15fy6…svvh.
+func shortAddr(a address) string {
+	s := a.String()
+	if len(s) <= 12 {
+		return s
+	}
+	return s[:6] + "…" + s[len(s)-4:]
+}
+
+// addrLink renders a short address link to its user page.
+func addrLink(a address) string {
+	s := a.String()
+	if s == "" {
+		return "—"
+	}
+	return "[`" + shortAddr(a) + "`](/u/" + s + ")"
+}
+
+func riskBadge(severity string) string {
+	switch severity {
+	case RiskHigh:
+		return "🔴 HIGH risk"
+	case RiskMed:
+		return "🟠 MED risk"
+	default:
+		return ""
+	}
+}
+
 // history links every version of one series, oldest first.
 func history(n Note) string {
 	var b strings.Builder
@@ -410,12 +671,19 @@ func badge(v Verdict) string {
 	return "✅ succeeds"
 }
 
+// parseID accepts 0 so live GovDAO proposal #0 (mainnet starts there) is
+// viewable; note/0 still finds no note. Negative ids and non-digits fail.
 func parseID(s string) (int, bool) {
 	if s == "" {
 		return 0, false
 	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return 0, false
+		}
+	}
 	n, err := strconv.Atoi(s)
-	if err != nil || n <= 0 {
+	if err != nil {
 		return 0, false
 	}
 	return n, true

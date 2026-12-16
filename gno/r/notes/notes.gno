@@ -18,6 +18,12 @@
 // Only the admin and the poster allowlist may publish. The admin is an
 // ownable address (transferable); posters are added and removed one at a
 // time. The admin is always allowed to publish, even when not in the list.
+//
+// The realm reads gno.land/r/gov/dao directly (a pure, non-crossing lookup),
+// so a proposal page exists as soon as GovDAO knows the proposal, even before
+// anyone audits it, and every page carries the on-chain executor risk. Anyone,
+// not just a poster, may Attest that an independent run of Foresight on a
+// given fork produced a given report digest.
 package notes
 
 import (
@@ -28,6 +34,7 @@ import (
 
 	"gno.land/p/moul/addrset/v0"
 	"gno.land/p/nt/ownable/v0"
+	"gno.land/r/gov/dao"
 )
 
 const (
@@ -48,6 +55,10 @@ const (
 	MaxPageText   = 8000  // max bytes for before or after Render text of one page
 	MaxPageLines  = 400   // max lines for before or after Render text of one page (fits inside pagediff.MaxCells)
 	MaxPagesBytes = 32000 // max total bytes of the encoded pages payload per note
+
+	// MaxAttestersPerProposal caps how many distinct addresses may attest one
+	// proposal, so the attestation list stays bounded and cheap to render.
+	MaxAttestersPerProposal = 200
 )
 
 // Verdict is what the preview predicts.
@@ -250,6 +261,162 @@ func seriesAt(key string) (*Series, bool) {
 		return nil, false
 	}
 	return series[i], true
+}
+
+// Risk levels reported for an executor realm on chain.
+const (
+	RiskHigh = "HIGH"
+	RiskMed  = "MED"
+)
+
+// DAOProposal is the lightweight view of a live gno.land/r/gov/dao proposal.
+type DAOProposal struct {
+	Exists        bool
+	Title         string
+	Author        address
+	ExecutorRealm string
+}
+
+// lookupDAOProposal is a package variable so tests can stub the live DAO,
+// which is uninitialized under `gno test`. On mainnet it is a pure,
+// non-crossing read of gno.land/r/gov/dao's own state.
+var lookupDAOProposal = defaultLookupDAOProposal
+
+func defaultLookupDAOProposal(id int64) DAOProposal {
+	if id < 0 {
+		return DAOProposal{}
+	}
+	// GetProposal errors (no panic) when the DAO is uninitialized or the id
+	// is unknown, so an unreadable DAO renders as "no live proposal".
+	p, err := dao.GetProposal(dao.ProposalID(id))
+	if err != nil || p == nil {
+		return DAOProposal{}
+	}
+	return DAOProposal{
+		Exists:        true,
+		Title:         p.Title(),
+		Author:        p.Author(),
+		ExecutorRealm: p.ExecutorCreationRealm(),
+	}
+}
+
+// onchainExecutorRisk scores the realm that created a proposal's executor:
+// HIGH can rewrite consensus, params, names, users or GovDAO itself; MED is a
+// third-party realm. Other core realms score empty (no flag).
+func onchainExecutorRisk(realmPath string) (severity, reason string) {
+	p := strings.TrimSpace(realmPath)
+	if i := strings.IndexByte(p, ':'); i >= 0 {
+		p = strings.TrimSpace(p[:i])
+	}
+	p = strings.TrimSuffix(p, "/")
+	if p == "" {
+		return "", ""
+	}
+	switch {
+	case p == "gno.land/r/sys/params":
+		return RiskHigh, "can change chain-wide parameters"
+	case p == "gno.land/r/sys/validators" || strings.HasPrefix(p, "gno.land/r/sys/validators/"):
+		return RiskHigh, "can change the validator set"
+	case p == "gno.land/r/gov/dao/impl":
+		return RiskHigh, "can replace the GovDAO implementation"
+	case p == "gno.land/r/gov/dao/memberstore":
+		return RiskHigh, "can rewrite GovDAO membership"
+	case p == "gno.land/r/gov/dao/treasury":
+		return RiskHigh, "can move treasury funds"
+	case p == "gno.land/r/sys/names":
+		return RiskHigh, "can change name registrations"
+	case p == "gno.land/r/sys/users":
+		return RiskHigh, "can change user registrations"
+	}
+	if p == "gno.land/r/sys" || strings.HasPrefix(p, "gno.land/r/sys/") ||
+		p == "gno.land/r/gov/dao" || strings.HasPrefix(p, "gno.land/r/gov/dao/") {
+		return "", ""
+	}
+	return RiskMed, "third-party executor realm: read its code before voting"
+}
+
+// Attestation is one address's claim that its own Foresight run on
+// forkDigest produced digest for proposal.
+type Attestation struct {
+	Proposal   int64
+	Attester   address
+	ForkDigest string
+	Digest     string
+	PostedAt   int64
+}
+
+var (
+	attestations = map[int64][]Attestation{} // proposal -> attesters, first-seen order
+	attestIndex  = map[string]int{}          // "<proposal>:<attester>" -> index in that slice
+)
+
+// Attest records that the caller's own Foresight run on forkDigest produced
+// digest for proposal. Anyone may attest (no allowlist); the proposal must
+// already have a note, so strangers cannot invent ids. Re-attesting replaces
+// the caller's own entry in place.
+func Attest(cur realm, proposal int64, forkDigest, digest string) {
+	caller := cur.Previous().Address()
+	if !caller.IsValid() {
+		panic("notes: invalid caller address")
+	}
+	if proposal <= 0 {
+		panic("notes: proposal id must be positive")
+	}
+	if !proposalSeen[proposal] {
+		panic("notes: no notes for this proposal yet")
+	}
+	checkDigest("forkDigest", forkDigest)
+	checkDigest("digest", digest)
+
+	key := strconv.FormatInt(proposal, 10) + ":" + caller.String()
+	list := attestations[proposal]
+	if i, ok := attestIndex[key]; ok {
+		list[i].ForkDigest = forkDigest
+		list[i].Digest = digest
+		list[i].PostedAt = runtime.ChainHeight()
+	} else {
+		if len(list) >= MaxAttestersPerProposal {
+			panic("notes: this proposal already has " + strconv.Itoa(MaxAttestersPerProposal) + " attesters")
+		}
+		list = append(list, Attestation{
+			Proposal: proposal, Attester: caller,
+			ForkDigest: forkDigest, Digest: digest, PostedAt: runtime.ChainHeight(),
+		})
+		attestIndex[key] = len(list) - 1
+		attestations[proposal] = list
+	}
+	chain.Emit("NoteAttested",
+		"proposal", strconv.FormatInt(proposal, 10),
+		"attester", caller.String(),
+		"forkDigest", forkDigest,
+		"digest", digest,
+	)
+}
+
+// Attestations returns a defensive copy on proposal, in first-attested order.
+func Attestations(proposal int64) []Attestation {
+	list := attestations[proposal]
+	if len(list) == 0 {
+		return nil
+	}
+	return append([]Attestation(nil), list...)
+}
+
+// AttestationCount returns how many attesters currently attest digest on
+// proposal; a publisher who attests is counted once, separately from notes.
+func AttestationCount(proposal int64, digest string) int {
+	n := 0
+	for _, a := range attestations[proposal] {
+		if a.Digest == digest {
+			n++
+		}
+	}
+	return n
+}
+
+// AttesterCount returns how many distinct addresses have attested proposal.
+func AttesterCount(proposal int64) int {
+	return len(attestations[proposal])
 }
 
 // Get returns a copy of one version of note id. version <= 0 means latest.
