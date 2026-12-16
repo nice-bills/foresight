@@ -48,8 +48,9 @@ Image: `docs/screenshots/mainnet-notes-home.png`
 
 **6/6**
 ```
-Honest limits: failure prediction is weak (8.07% precision vs 0.22% base rate), no outside users yet, and watcher auto-publishing isn't running on a schedule yet.
+Full error breakdowns and fork caveats live in docs/LIMITS.md.
 
+Try it right now (zero install):
 Mainnet: https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1
 Site: https://foresight-gno.onrender.com
 Code: https://github.com/nice-bills/foresight

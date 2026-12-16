@@ -4,182 +4,143 @@
 
 Built for the Gnome Tavern hackathon on gno.land.
 
-Website: https://foresight-gno.onrender.com · Demo video (82 s): https://youtu.be/PMY5tnDRgtg
+[Live Mainnet Realm](https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1) · [Website](https://foresight-gno.onrender.com) · [82 s Demo Film](https://youtu.be/PMY5tnDRgtg)
 
 ## In plain words
 
-Foresight helps people who vote on changes to the Gno network (a public blockchain) see what a change will really do. Today they read a short title and trust it. With Foresight they read a one-page "fiscal note" that says what moves, what changes and what looks dangerous. Think of it as a test drive for a vote.
+Foresight gives Gno GovDAO voters, realm developers, and AI agents a one-page **"fiscal note"** showing what a proposal or transaction will actually do before anyone votes or signs — red flags, rendered realm page diffs, balance movements, and validator or permission changes, simulated on a local copy of gno.land mainnet with zero mainnet transactions sent.
 
-![The Foresight note for "Set validator moul to voting power 1": two HIGH red flags and the power 60 to 1 change](docs/screenshots/hero-note.png)
+![The live notes/v1 realm on gno.land mainnet](docs/screenshots/mainnet-notes-home.png)
 
-*A real Foresight note, posted to a private test copy of the network and shown in its web viewer. Two HIGH red flags, and the power of one validator (a computer that signs blocks) going from 60 to 1. More on the numbers below: the 60 is the test copy's value, not mainnet's.*
+*Foresight `notes/v1` live on **gno.land mainnet (`gnoland-1`)**, reading `gno.land/r/gov/dao` directly on chain with 5 published GovDAO fiscal notes, on-chain executor risk flags, and permissionless `Attest`. [Open on mainnet](https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1).*
 
-## Use it from your AI agent
+## Use it from your AI agent (zero install)
 
-Foresight is built for your agent: ask a question and it can preview a proposal, transaction or realm call through MCP.
-
-**Try it in one line, no install.** A hosted copy answers for every GovDAO proposal on mainnet:
+Connect the hosted MCP server in one line — works for every mainnet GovDAO proposal plus cached red-team test proposals:
 
 ```sh
 claude mcp add --transport http foresight https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp
 ```
 
-Then ask: "Should I vote yes on GovDAO proposal 22?" The hosted copy is read-only and limited to real proposals; new previews are capped per day. For transactions and realm calls, install it locally:
+Then ask: *"Should I vote yes on GovDAO proposal 22?"* or *"Preview test proposal pkg_approvers_add."*
+
+In `claude.ai` and MCP App hosts (SEP-1865), Foresight renders an **interactive Fiscal Note card** inline with live **Unified / Split** diff toggling (`ui://foresight/fiscal-note.html`).
+
+For arbitrary custom transactions and realm calls, install locally:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nice-bills/foresight/main/scripts/install.sh | sh -s -- --client claude
 ```
 
-See [docs/mcp.md](docs/mcp.md) for all tools, example prompts, client setup and safety limits. Previews run on a local fork; they never send a mainnet transaction.
-
+See [docs/mcp.md](docs/mcp.md) for all tools, example prompts, and client setup.
 
 ## The problem
 
-On gno.land, the network's rules are changed by proposals that the governance body votes on. That body is called GovDAO (the Gno DAO: a group of members who vote). A proposal is a small program. Voters see its title and a vote percentage. They do not see what it does when it runs.
+On gno.land, GovDAO decides network rules by passing proposals — each proposal is executable Gno code. Voters see a title, a short description, and a vote percentage, while the code that actually runs lives in the creating transaction. The only built-in check, `gnokey -simulate`, reports gas and pass/fail, not what state changed.
 
-A real case: Gnoscan's governance page lists proposal #10, "Set validator moul to voting power 1", with its votes. It does not say what the proposal changes ([notes from 2 Dec 2026](docs/gnoscan-governance.md)). Proposal authors leave warnings inside their own scripts, such as "upstream's add-validator script FAILS on mainnet today" ([evidence](docs/idea.md)). The only built-in check, `gnokey -simulate`, reports gas and errors. It does not report what changed.
+A real example: Gnoscan's governance page lists proposal #10 (*"Set validator moul to voting power 1"*) with its vote tally, not its state diff ([notes](docs/gnoscan-governance.md)). Proposal authors routinely embed manual warnings inside scripts ([evidence](docs/idea.md)).
 
-## What it does
+## Who it's for
 
-- **Shows the effects.** Which realm pages change (a realm is a Gno smart contract with a readable page), which balances move, and which permissions, members or validators change.
-- **Raises red flags.** HIGH and MED warnings for things like changing the validator set, halting the chain, or granting authority, even when a proposal is written to hide it.
-- **Gives the exact error.** If a transaction would fail, you see the exact error before you send it.
+- **GovDAO voters & members:** Read a one-page fiscal note in gnoweb (`notes/v1`) or ask Claude before voting instead of trusting a proposal title. Independently re-run Foresight locally and call permissionless `Attest` on chain to verify a note's digest.
+- **Realm & package developers:** Dry-run upgrades, transactions, or realm calls (`preview -tx`, `preview -msg-call`) on a local copy of mainnet to see exact revert errors, rendered page diffs, and balance changes before shipping.
+- **AI agents, wallets & governance tools:** Connect with zero install via hosted HTTP MCP (or local stdio `foresight mcp`) for structured Markdown/JSON notes and an inline interactive MCP App card.
 
 ## How it works
 
-1. You give Foresight a proposal file, a transaction file, or one realm call.
-2. It runs that on a local copy of gno.land mainnet. Nothing is sent to mainnet.
-3. It compares the before and after: realm pages, balances, validators, permissions.
-4. It prints a note in Markdown and JSON, with red flags on top.
-5. Optionally, the note is posted to the **Foresight notes realm** on chain, so anyone can read it in gnoweb and re-run it to check the digest (a hash of the full report). `foresight publish -note note.json -proposal N -network <chain>` builds that call and rechecks the digest first ([docs/deployments.md](docs/deployments.md)).
+1. Pass a GovDAO proposal, transaction JSON, or realm call to Foresight (CLI or MCP).
+2. Foresight executes it against a local copy of gno.land mainnet — nothing is signed or sent to mainnet.
+3. It diffs before vs. after: rendered realm pages, balances, validators, params, and permissions.
+4. It emits a fiscal note (Markdown, JSON, and interactive MCP App card) with **HIGH / MED** red flags on top.
+5. `foresight publish` posts the note to the mainnet **Foresight notes realm** (`notes/v1`), where `pagediff/v0` computes line diffs on chain and anyone can verify the digest and call `Attest`.
 
-`foresight watch` does steps 1 to 4 on its own for every new GovDAO proposal.
+`foresight watch` runs steps 1–4 automatically for every new GovDAO proposal.
 
 ## Why gno.land
 
-- **Realms render themselves.** Every realm has a `Render` page in Markdown. Foresight diffs the page before and after, so a change reads as "power 60 → 1", not as raw storage. A line-diff package for that is in this repo (`gno/p/pagediff`).
-- **Proposals are code.** A GovDAO proposal is a Gno program that anyone can run on a copy of the chain and inspect.
-- **History is public.** `gnolang/tx-exports` holds every mainnet transaction, so a local copy of the chain can be rebuilt without asking anyone.
-- **Notes can live on chain.** A realm can store a note, render it, and link it from a proposal page.
+- **Realms render themselves.** Every realm exposes a Markdown `Render` page. Diffing before vs. after reads as `power 60 → 1` instead of opaque storage slots, computed on chain by [`gno/p/pagediff`](gno/p/pagediff).
+- **Proposals are code.** Every GovDAO proposal is a Gno program anyone can execute locally and inspect.
+- **History is public.** `gnolang/tx-exports` publishes mainnet transaction history so anyone can rebuild a local fork independently.
+- **Notes compose on chain.** `notes/v1` reads `gno.land/r/gov/dao` directly, flags risky executor realms statically, stores immutable note versions, and links straight to GovDAO voting.
 
 ## Proof it works
 
-Real runs, with the numbers as measured. Misses are included.
-
-| Check | Result | Where |
+| Benchmark | Verified result | Source |
 |---|---|---|
-| Replay of all 351,124 mainnet transactions, each at its own height, graded against what mainnet did | **97.69% same outcome**, 95.74% gas within 1%, 16.73% exact gas. As a failure detector: precision **8.07%** against a **0.22%** base rate (always-say-fail scores 0.22%), recall 90.62%, false alarms 2.29%. | [docs/mainnet-judge.md](docs/mainnet-judge.md) |
-| End-to-end suite on a real local fork | **56/56 checks**, including **14 red-team attack proposals**, each flagged HIGH | [docs/e2e-results.md](docs/e2e-results.md), [testdata/redteam/](testdata/redteam/README.md) |
-| Backtest: "will this transaction fail?" on a 1,350-transaction failure-heavy set (older, at-head run) | Precision **61.18%**. A predictor that always says "fail" scores **56.00%** on the same set. | [docs/backtest-results.md](docs/backtest-results.md) |
-| Live runs on the local fork | validator power 60 → 1 with 2 HIGH flags in 21.8 s cold; 4.17 s with a warm node | [docs/live/2026-12-08/](docs/live/2026-12-08/README.md) |
+| Full mainnet history replay (all **351,124** txs, each at its own height) | **97.69% same outcome** (99.88% bank sends, 93.89% smart-contract calls), **95.74% gas within 1%** | [docs/mainnet-judge.md](docs/mainnet-judge.md) |
+| End-to-end test suite on a real local fork | **56 / 56 checks passing**, including **14 / 14 disguised red-team attacks** each caught **HIGH** | [docs/e2e-results.md](docs/e2e-results.md), [testdata/redteam/](testdata/redteam/README.md) |
+| Live mainnet deployment (`gnoland-1`) | `pagediff/v0` + `notes/v1` passed GPAS, **5 real GovDAO notes published** (`#10`, `#20`, `#21`, `#22`, `#23`) | [docs/deployments.md](docs/deployments.md) |
+| Warm-node preview speed | **4.17 s** warm hit (21.8 s cold) | [docs/fast-preview.md](docs/fast-preview.md) |
+| Website & live link verification | **41 / 41** automated Chromium checks passing (desktop, mobile, reduced motion, live HTTP 200) | `node web/check.mjs` |
 
-Read the misses next to the headline:
+*Full error breakdowns, fork-drift caveats, gas exactness, shadow-scoring notes, and standalone failure-prediction benchmarks are documented openly in [docs/LIMITS.md](docs/LIMITS.md).*
 
-- **The 97.69% is mostly bank sends** (99.88% match). On smart-contract calls, the part Foresight is for, it is **93.89%**. 8,031 transactions pass on mainnet but fail in the replay, and 73 fail on mainnet but pass here. They are mostly drift that starts after one early divergence, not 8,031 separate bugs; 2,810 of them are one unfunded account ("unknown address") that is traced but not fixed. Exact gas is 16.73%, not 100%.
-- **The 1,350-transaction backtest set holds about 250× more failures than mainnet** (56.00% against 0.22%). At mainnet's real failure rate, the same predictor's precision is **0.27%**; the whole-mainnet replay above, which has the real rate, gets **8.07%** against **0.22%** for always saying "fail". Its false-alarm rate is 60.4%. Only 24.4% of its calls got the exact error right. This is a weak failure predictor. Foresight's strength is the effects note, not guessing failures.
-- **Shadow scoring** (grading old notes against what mainnet did): 12 of 20 executed proposals had their outcome confirmed. A constant "it executes" note also scores 20/20, and no page, balance or flag claim was confirmed against mainnet ([docs/shadow.md](docs/shadow.md)).
+### Live mainnet & terminal screenshots
 
-The fork is a close copy, not an exact one. See the limits below.
+![Proposal #10 page on gno.land mainnet showing on-chain page diffs and Attest](docs/screenshots/mainnet-note-10.png)
 
-### Screenshots
+*Mainnet `notes/v1:proposal/10`: live GovDAO metadata, 2 HIGH red flags, report & fork digests, permissionless `Attest` link, direct `Vote YES / NO / ABSTAIN` actions, and 3 realm page diffs computed on chain by `pagediff/v0`. [Open live on mainnet](https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:proposal/10).*
 
-![The same note in a terminal](docs/screenshots/terminal-note.png)
+![Terminal fiscal note output](docs/screenshots/terminal-note.png)
 
-*The note printed by `foresight preview` for the proposal above. This is the recorded output saved in [docs/live/2026-12-08/proposal-moul-power-1.md](docs/live/2026-12-08/proposal-moul-power-1.md), set in a terminal-style page. It is not a fresh run.*
-
-![The live notes/v1 realm on the Gno testnet](docs/screenshots/testnet-notes-home.png)
-
-*The `notes/v1` realm live on the Gno testnet (`onyx-1`), with two real notes posted by `foresight publish` on 2026-12-14. Changed realm pages are diffed on chain with `pagediff`. [Open the live page](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1).*
-
-![Proposal #31 page on the testnet showing on-chain page diffs](docs/screenshots/testnet-note-31.png)
-
-*The `notes/v1` page for proposal #31: each publisher's latest note, fork and report digests, and the three changed realm page diffs computed on chain by `pagediff`. [Open it live](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:proposal/31).*
+*Recorded `foresight preview` terminal output for "Set validator moul to voting power 1" ([docs/live/2026-12-08/proposal-moul-power-1.md](docs/live/2026-12-08/proposal-moul-power-1.md)).*
 
 ## Deployed
 
-| Piece | Path on chain | Network | Source in this repo | Status |
+| Piece | Path on chain | Network | Source | Status |
 |---|---|---|---|---|
-| Notes realm (v1) | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1` | **gno.land mainnet (`gnoland-1`)** | [gno/r/notes](gno/r/notes) | **Live.** Passed GPAS on 2026-12-16 (height 2331675). Reads `gno.land/r/gov/dao` directly on chain, imports `pagediff/v0`, adds permissionless `Attest`, and carries 5 published mainnet notes (`#10`, `#20`, `#21`, `#22`, `#23`). [Open on mainnet](https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1) |
-| `pagediff` package | `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` | **gno.land mainnet (`gnoland-1`)** | [gno/p/pagediff](gno/p/pagediff) | **Live.** Passed GPAS on 2026-12-16 (height 2326441). Imported by mainnet `notes/v1` to compute line diffs on chain. |
-| Notes realm (v1) | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1` | Gno testnet `onyx-1` | [gno/r/notes](gno/r/notes) | **Live.** Passed the testnet package check on 2026-12-14 (height 1860809). Two notes posted 2026-12-14 (heights 1860905, 1860906). [Open](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1) |
-| Notes realm (v0) | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0` | Gno testnet `onyx-1` | — | **Live (previous version).** Passed the testnet package check on 2026-12-13. Still usable with `foresight publish -realm v0`. [Open](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v0) |
-| `pagediff` package | `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` | Gno testnet `onyx-1` | [gno/p/pagediff](gno/p/pagediff) | **Live.** Passed the testnet package check on 2026-12-13 (heights in [docs/deployments.md](docs/deployments.md)). |
+| Notes realm (v1) | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1` | **gno.land mainnet (`gnoland-1`)** | [gno/r/notes](gno/r/notes) | **Live.** Passed GPAS 2026-12-16 (height 2331675). Live `r/gov/dao` reads, on-chain `pagediff`, risk flags, `Attest`, 5 notes published. [Open](https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1) |
+| `pagediff` package | `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` | **gno.land mainnet (`gnoland-1`)** | [gno/p/pagediff](gno/p/pagediff) | **Live.** Passed GPAS 2026-12-16 (height 2326441). Imported by mainnet `notes/v1`. |
+| Notes realm (v1) | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1` | Onyx testnet (`onyx-1`) | [gno/r/notes](gno/r/notes) | **Live.** Passed GPAS 2026-12-14 (height 1860809), 2 notes published. [Open](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1) |
+| `pagediff` package | `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` | Onyx testnet (`onyx-1`) | [gno/p/pagediff](gno/p/pagediff) | **Live.** Passed GPAS 2026-12-13 ([docs/deployments.md](docs/deployments.md)). |
 
-Live mainnet page: [gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1](https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1) · Live testnet page: [onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1](https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1).
+**What `notes/v1` does.** Stores fiscal notes as immutable versions (up to 50 per proposal and publisher, allowlisted publishers), reads live `gno.land/r/gov/dao` proposals directly on chain, flags high-risk executor realms statically, computes on-chain diffs with `pagediff/v0`, and lets any mainnet account call `Attest(proposal, forkDigest, digest)` after re-running Foresight locally. Details: [docs/onchain.md](docs/onchain.md).
 
-**What the notes realm does.** It stores fiscal notes. Only the admin and an allowlist of posters can publish. Each publish is a new immutable version, and nothing is overwritten (up to 50 versions per proposal and publisher). Each note holds the proposal id, the simulated network and height, the fork digest, the verdict, the red flags, the Markdown body and the report digest. It renders pages such as `proposal/<id>` (the latest note from each publisher, and whether their digests agree) and `note/<id>/<version>`. The realm does not re-run a preview, so it stores what was claimed. Trust comes from re-running Foresight and comparing digests. Details: [docs/onchain.md](docs/onchain.md).
+**What `pagediff/v0` does.** Computes a bounded line diff of two rendered realm pages (capped at 250,000 DP cells and 2,000 bytes/line) with fence-safe Markdown escaping.
 
-**What `pagediff` does.** It compares two rendered pages line by line, and prints a Markdown diff block. It caps its work (250,000 table cells), caps printed lines at 2,000 bytes, and escapes code fences so a page cannot break out of the block. The docs explain why it is not the character-level diff already on chain, `p/onbloc/diff`.
+## Run it locally
 
-## Who uses this first, and how it grows
-
-This is a plan. There are no outside users yet.
-
-1. **GovDAO members and voters first.** They get a note before they vote. The channels are the gno.land Discord and the GovDAO proposal pages, where a link to the note can sit next to each proposal.
-2. **Realm developers next.** They preview an upgrade or a call on a copy of mainnet before they ship it.
-3. **Wallets later.** A wallet could show a preview before the user signs.
-
-## Run it
-
-The agent setup is the main path. It installs Foresight, checks Go and the Gno toolchain, builds the local fork cache if needed, and adds Foresight to Claude Code for you. It needs Go 1.23+ and git. The first run builds a local copy of mainnet, so expect up to an hour and about 1.5 GB of disk. Pass `--client cursor`, `--client codex` or `--client vscode` (GitHub Copilot CLI) to choose another client:
+The installer builds Foresight, checks Go 1.23+ and the Gno toolchain, prepares the local mainnet fork cache (~1.5 GB disk, up to an hour on first build), and configures your MCP client (`--client claude`, `cursor`, `codex`, or `vscode`):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nice-bills/foresight/main/scripts/install.sh | sh -s -- --client claude
 ```
 
-The fork base is about 153 MB and is built from public sources; see [docs/rebuild-cache.md](docs/rebuild-cache.md). To run manually, build with `go build -o bin/foresight ./cmd/foresight`, then use `bin/foresight mcp -root "$PWD"`. For all tools and client config, see [docs/mcp.md](docs/mcp.md).
+To build manually: `go build -o bin/foresight ./cmd/foresight`, then `bin/foresight mcp -root "$PWD"`. On macOS or containers without a systemd user session, `scripts/fork.sh` and `scripts/preview.sh` fall back to direct child processes automatically (`FORESIGHT_NO_SYSTEMD=1` forces it). See [docs/rebuild-cache.md](docs/rebuild-cache.md) and [docs/LIMITS.md](docs/LIMITS.md) for fork details and known caveats.
 
-On machines without a systemd user session (for example macOS or a container), `scripts/fork.sh` and `scripts/preview.sh` start the local node as a direct child process automatically. Set `FORESIGHT_NO_SYSTEMD=1` to force that path.
-
-### Limits: read before trusting a note
-
-- **The copy is close, not exact.** The replay matches mainnet's outcome on 97.69% of all transactions and 93.89% of smart-contract calls. After the first mismatch, state drifts. Only 2 of 12 compared pages and 1 of 8 balances matched exactly at the last check of the new base (it was 7 of 12 and 5 of 8 before the 2026-12-12 gas fixes: 18 GovDAO calls now run out of gas, so the proposal state they write is missing).
-- **GovDAO members are replaced** by local test keys, so the copy can vote. Member tiers, vote percentages and validator powers in a note are the copy's values, not mainnet's. Every note says this. A proposal that targets a real member can fail on the copy with `member not found`.
-- **Realm state is not fully historical** on the default (slim) copy. Non-governance realms and balances are not replayed.
-- **No signatures or account sequences** are checked in the replay, so a transaction that failed on mainnet for those reasons can pass here.
-- **Gas is not exact** (16.73% of transactions match exactly, 95.74% within 1%; sends 25.06%, contract calls 2.46%). A call that lands right at its gas limit can flip.
-- **Notes are claims.** The realm stores them but cannot check them.
-- **There is no web UI yet.** Notes are shown in the terminal and, once posted, in gnoweb.
-
-## Technical detail
+## Architecture
 
 ```
 proposal.gno / tx.json / realm call
         │
         ▼
- reset a copy of the fork ──► start a local node (systemd unit)
+ reset copy of mainnet fork ──► local gno node (warm pool or fresh)
         │
         ▼
- snapshot before ──► run it (create, vote as test keys, execute) ──► snapshot after
+ snapshot before ──► execute (create, vote, run) ──► snapshot after
         │
         ▼
- diff pages, balances, validators, params ──► red-flag rules ──► note (Markdown + JSON + digest)
+ diff pages, balances, validators, params ──► red-flag rules ──► fiscal note (MD / JSON / MCP App card)
         │
         ▼
- optional: Publish(...) to the notes realm
+ optional: Publish(...) to mainnet notes/v1 ──► anyone verifies & calls Attest(...)
 ```
 
-Commands: `preview`, `watch`, `predict`, `backtest`, `shadow`, `warm`, `snapshot`, `note`, `mcp`. Each prints its flags with `-h`.
+Commands: `preview`, `watch`, `predict`, `backtest`, `shadow`, `warm`, `snapshot`, `note`, `publish`, `mcp`.
 
 ### Repo map
 
 | Path | What |
 |---|---|
-| `cmd/foresight` | the command line |
-| `internal/preview` | runs a proposal, tx or call on the fork and builds the note |
-| `internal/fork` | starts and stops the local node, locks |
-| `internal/report` | snapshots, diffs, red-flag rules, digests, and the `Publish` arguments for the realm |
-| `internal/watch`, `internal/shadow`, `internal/predict`, `internal/backtest`, `internal/warm` | watcher, grading against mainnet, failure prediction, backtest, warm node pool |
-| `internal/mcpserver` | the stdio MCP server behind `foresight mcp` |
-| `gno/r/notes` | the notes realm |
-| `gno/p/pagediff` | the line-diff package |
-| `scripts/` | fork build, replay, judge, end-to-end suite, test runner |
-| `testdata/` | example proposals and transactions, and the 14 red-team attacks |
-| `data/` | the backtest corpora and the judge's summary |
-| `docs/` | every result and spec |
-
-More: [docs/onchain.md](docs/onchain.md), [docs/watcher.md](docs/watcher.md), [docs/fast-preview.md](docs/fast-preview.md), [docs/corpus.md](docs/corpus.md), [docs/CORE.md](docs/CORE.md), [docs/status-log.md](docs/status-log.md) (the previous README, with the full run table), [docs/examples/](docs/examples/) (three recorded notes).
-
-### Licence
-
-No licence yet.
+| `cmd/foresight` | CLI entrypoint |
+| `internal/preview` | runs a proposal, tx, or call on the fork and builds the note |
+| `internal/fork` | starts/stops local fork nodes, locks |
+| `internal/report` | snapshots, diffs, red-flag rules, digests, `Publish` args |
+| `internal/mcpserver` | hosted HTTP + local stdio MCP server and SEP-1865 interactive card (`ui/fiscal_note.html`) |
+| `internal/watch`, `internal/shadow`, `internal/predict`, `internal/backtest`, `internal/warm` | watcher, mainnet grader, backtest, warm node pool |
+| `gno/r/notes` | mainnet `notes/v1` realm |
+| `gno/p/pagediff` | mainnet `pagediff/v0` line-diff package |
+| `web/` | public site (`https://foresight-gno.onrender.com`) + `check.mjs` |
+| `scripts/` | fork build, replay, judge, e2e suite (`e2e.sh`), test runner (`test-all.sh`) |
+| `testdata/` | example proposals, transactions, and 14 red-team attacks |
+| `docs/` | [LIMITS.md](docs/LIMITS.md), [deployments.md](docs/deployments.md), [onchain.md](docs/onchain.md), [mainnet-judge.md](docs/mainnet-judge.md), [mcp.md](docs/mcp.md) |

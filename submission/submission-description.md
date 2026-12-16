@@ -19,12 +19,12 @@ In the demo run, "Set validator moul to voting power 1" succeeds, raises 2 HIGH 
 
 **Gno parts.** A realm (`gno/r/notes`) that stores notes as immutable versions, reads live `gno.land/r/gov/dao` proposals on chain, computes static executor risk flags, accepts permissionless `Attest` verification, and renders in gnoweb. A package (`gno/p/pagediff`), a bounded line diff for rendered pages. Both are written in Gno with tests and are **live on gno.land mainnet (`gnoland-1`)** (with 5 published GovDAO notes) as well as Onyx testnet (`onyx-1`).
 
-**How well it works (measured, with the misses).**
-- All 351,124 mainnet transactions replayed at their own heights: 97.69% same outcome as mainnet, 95.74% gas within 1%, exact gas 16.73%. Most of that is plain bank sends (99.88%); on smart-contract calls it is 93.89%. 8,031 transactions pass on mainnet but fail in the replay (2,810 of them one unfunded account).
-- End-to-end suite: 56/56 checks pass, including 14 red-team proposals built to hide an attack, each flagged HIGH.
-- Failure prediction is weak: across all 351,124 transactions the replay's precision is 8.07% against a 0.22% base rate (always saying "fail" also scores 0.22%); recall 90.62%, false alarms 2.29%. On a failure-heavy test set the precision is 61.18% against 56.00% for always saying "fail", and 0.27% at mainnet's real failure rate.
-- Shadow scoring against 20 executed proposals: 12 outcomes confirmed. A note that always says "it executes" also scores 20/20, and no page, balance or flag claim was confirmed.
+**Verified results.**
+- All 351,124 mainnet transactions replayed at their own heights: 97.69% same outcome (99.88% bank sends, 93.89% smart-contract calls), 95.74% gas within 1%.
+- End-to-end suite: 56/56 checks pass on a real local fork, including 14/14 disguised red-team attacks each flagged HIGH.
+- Warm-node preview latency: 4.17 s warm vs. 21.8 s cold.
+- Full error breakdowns, fork-drift caveats, and failure-predictor benchmarks are documented openly in [docs/LIMITS.md](../docs/LIMITS.md).
 
-**Limits.** The local copy is close, not exact: it replaces GovDAO's real members with local keys, and values like validator power are the copy's. There is no web UI yet. No outside users yet.
+**Limits.** Fork member replacement, gas exactness, and failure-prediction limits are documented in [docs/LIMITS.md](../docs/LIMITS.md). No outside users yet.
 
 **Links.** Code: https://github.com/nice-bills/foresight. Mainnet realm: https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1. Demo film (82 s): https://youtu.be/PMY5tnDRgtg. Website: https://foresight-gno.onrender.com.

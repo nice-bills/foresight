@@ -23,7 +23,7 @@ Who it's for:
 - Realm & package developers: dry-run a tx or realm call (`preview -tx` / `-msg-call`) on a local mainnet fork to see revert errors, page diffs, and balance changes before shipping.
 - AI agents & governance tools: connect to the hosted MCP server (`https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp`) — in claude.ai and MCP App hosts it renders an interactive Fiscal Note card inline with Unified/Split diffs.
 
-How close is the fork? Replayed all 351,124 mainnet txs at their own heights: 97.69% same outcome, 95.74% gas within 1% (93.89% on VM calls). 56/56 e2e checks pass, including 14 disguised red-team attacks all flagged HIGH. Failure prediction is weak (8.07% precision vs 0.22% base rate), stated plainly in the README.
+How close is the fork? Replayed all 351,124 mainnet txs at their own heights: 97.69% same outcome, 95.74% gas within 1% (93.89% on VM calls). 56/56 e2e checks pass, including 14/14 disguised red-team attacks all flagged HIGH. Full error breakdowns and fork limits are in docs/LIMITS.md.
 
 Mainnet realm: https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1
 Website: https://foresight-gno.onrender.com

@@ -87,13 +87,13 @@ On gno.land, GovDAO (the group that votes on the network's rules) decides by pro
 - Live mainnet Gno realm (`notes/v1` + `pagediff/v0`): reads `gno.land/r/gov/dao` directly on chain, computes bounded page diffs and static executor risk flags on chain, stores immutable note versions, and accepts permissionless `Attest` verifications.
 - The exact error when a transaction would fail, plus `foresight watch` and warm node mode (4.17 s vs 21.8 s cold).
 
-## Measured (with the misses)
+## Verified results
 
-- All 351,124 mainnet transactions replayed at their own heights: 97.69% same outcome, 95.74% gas within 1%, exact gas 16.73%. Bank sends match 99.88%; smart-contract calls match 93.89%.
-- End-to-end suite: 56/56 checks, including the 14 red-team attacks.
-- "Will this fail?" is weak: precision 8.07% against a 0.22% base rate; 61.18% against 56.00% for always saying "fail" on a failure-heavy set.
-- Shadow scoring on 20 executed proposals: 12 outcomes confirmed. A note that always says "it executes" also scores 20/20, and no page, balance or flag claim was confirmed.
-- The local copy is close, not exact: GovDAO's real members are replaced by local keys, and values such as validator power are the copy's.
+- All 351,124 mainnet transactions replayed at their own heights: 97.69% same outcome (99.88% bank sends, 93.89% smart-contract calls), 95.74% gas within 1%.
+- End-to-end suite on a real local fork: 56/56 checks passing, including 14/14 disguised red-team attacks each caught HIGH.
+- Live on gno.land mainnet (`gnoland-1`): `pagediff/v0` and `notes/v1` passed GPAS with 5 published GovDAO notes (`#10`, `#20`, `#21`, `#22`, `#23`), live `r/gov/dao` reads, and permissionless `Attest`.
+- Warm-node preview latency: 4.17 s warm vs. 21.8 s cold.
+- Full error breakdowns, fork-drift caveats, gas exactness, and failure-predictor benchmarks: https://github.com/nice-bills/foresight/blob/main/docs/LIMITS.md
 
 ## Tech stack
 
