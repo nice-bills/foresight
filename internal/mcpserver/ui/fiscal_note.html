@@ -1170,15 +1170,16 @@ table.balances{width:100%;border-collapse:collapse;font-size:12px;min-width:540p
     var card = $('card');
     if(!card) return;
     var rect = card.getBoundingClientRect();
+    var w = Math.round(document.documentElement.clientWidth || window.innerWidth || rect.width);
     var h = Math.ceil(Math.max(card.scrollHeight || 0, rect.height || 0));
-    if(h <= 0) return;
-    var key = String(h);
+    if(w <= 0 || h <= 0) return;
+    var key = w + 'x' + h;
     if(key === lastSize) return;
     lastSize = key;
     post({
       jsonrpc: '2.0',
       method: 'ui/notifications/size-changed',
-      params: { height: h }
+      params: { width: w, height: h }
     });
   }
 
