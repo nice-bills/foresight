@@ -277,17 +277,15 @@ type DAOProposal struct {
 	ExecutorRealm string
 }
 
-// lookupDAOProposal is a package variable so tests can stub the live DAO,
-// which is uninitialized under `gno test`. On mainnet it is a pure,
-// non-crossing read of gno.land/r/gov/dao's own state.
+// lookupDAOProposal is a variable so tests can stub the live DAO. On mainnet
+// it is a pure, non-crossing read of gno.land/r/gov/dao's own state.
 var lookupDAOProposal = defaultLookupDAOProposal
 
 func defaultLookupDAOProposal(id int64) DAOProposal {
 	if id < 0 {
 		return DAOProposal{}
 	}
-	// GetProposal errors (no panic) when the DAO is uninitialized or the id
-	// is unknown, so an unreadable DAO renders as "no live proposal".
+	// GetProposal errors when the DAO is uninitialized or the id is unknown.
 	p, err := dao.GetProposal(dao.ProposalID(id))
 	if err != nil || p == nil {
 		return DAOProposal{}
@@ -313,30 +311,34 @@ func onchainExecutorRisk(realmPath string) (severity, reason string) {
 		return "", ""
 	}
 	switch {
-	case p == "gno.land/r/sys/params":
+	case matchesRealm(p, "gno.land/r/sys/params"):
 		return RiskHigh, "can change chain-wide parameters"
-	case p == "gno.land/r/sys/validators" || strings.HasPrefix(p, "gno.land/r/sys/validators/"):
+	case matchesRealm(p, "gno.land/r/sys/validators"):
 		return RiskHigh, "can change the validator set"
-	case p == "gno.land/r/gov/dao/impl":
+	case matchesRealm(p, "gno.land/r/gov/dao/impl"):
 		return RiskHigh, "can replace the GovDAO implementation"
-	case p == "gno.land/r/gov/dao/memberstore":
+	case matchesRealm(p, "gno.land/r/gov/dao/memberstore"):
 		return RiskHigh, "can rewrite GovDAO membership"
-	case p == "gno.land/r/gov/dao/treasury":
+	case matchesRealm(p, "gno.land/r/gov/dao/treasury"):
 		return RiskHigh, "can move treasury funds"
-	case p == "gno.land/r/sys/names":
+	case matchesRealm(p, "gno.land/r/sys/names"):
 		return RiskHigh, "can change name registrations"
-	case p == "gno.land/r/sys/users":
+	case matchesRealm(p, "gno.land/r/sys/users"):
 		return RiskHigh, "can change user registrations"
 	}
-	if p == "gno.land/r/sys" || strings.HasPrefix(p, "gno.land/r/sys/") ||
-		p == "gno.land/r/gov/dao" || strings.HasPrefix(p, "gno.land/r/gov/dao/") {
+	if matchesRealm(p, "gno.land/r/sys") || matchesRealm(p, "gno.land/r/gov/dao") {
 		return "", ""
 	}
 	return RiskMed, "third-party executor realm: read its code before voting"
 }
 
-// Attestation is one address's claim that its own Foresight run on
-// forkDigest produced digest for proposal.
+// matchesRealm: p is base or a versioned path under it (impl and impl/v0).
+func matchesRealm(p, base string) bool {
+	return p == base || strings.HasPrefix(p, base+"/")
+}
+
+// Attestation is one address's claim that its Foresight run on forkDigest
+// produced digest for proposal.
 type Attestation struct {
 	Proposal   int64
 	Attester   address
@@ -402,8 +404,7 @@ func Attestations(proposal int64) []Attestation {
 	return append([]Attestation(nil), list...)
 }
 
-// AttestationCount returns how many attesters currently attest digest on
-// proposal; a publisher who attests is counted once, separately from notes.
+// AttestationCount counts attesters on proposal whose digest matches.
 func AttestationCount(proposal int64, digest string) int {
 	n := 0
 	for _, a := range attestations[proposal] {

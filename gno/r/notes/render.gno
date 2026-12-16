@@ -17,7 +17,7 @@ const self = "/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1"
 
 const (
 	homeLimit        = 30
-	maxDAOScan       = 200 // highest GovDAO proposal id probed when listing live proposals
+	maxDAOScan       = 1000 // highest GovDAO proposal id probed when listing live proposals
 	maxLiveRows      = 20  // live GovDAO rows shown on the home page
 	diffContextLines = 2
 	maxDiffRender    = 4     // max distinct publishers whose page diffs render on proposal/<id>
@@ -55,12 +55,12 @@ func Render(path string) string {
 			break
 		}
 		id, ok := parseID(idPart)
-		if !ok {
+		if !ok || id <= 0 {
 			break
 		}
 		ver := 0
 		if hasVer {
-			if ver, ok = parseID(verPart); !ok {
+			if ver, ok = parseID(verPart); !ok || ver <= 0 {
 				break
 			}
 		}
@@ -116,8 +116,7 @@ type liveRow struct {
 	Prop DAOProposal
 }
 
-// liveProposals probes GovDAO from #0 (mainnet starts there); two misses in a
-// row end the scan, and maxDAOScan bounds the work a Render may do.
+// liveProposals probes from #0; two misses in a row end the scan.
 func liveProposals() []liveRow {
 	var out []liveRow
 	misses := 0
@@ -304,8 +303,7 @@ func writeOnchainMeta(b *strings.Builder, id int64, live DAOProposal) {
 	b.WriteString("- GovDAO proposal: [/r/gov/dao:" + pid + "](/r/gov/dao:" + pid + ")\n\n")
 }
 
-// writeRedFlags shows on-chain executor risk plus every latest note flag
-// directly on the proposal page.
+// writeRedFlags shows on-chain executor risk plus every latest note flag.
 func writeRedFlags(b *strings.Builder, live DAOProposal, latest []Note) {
 	b.WriteString("## Red flags\n\n")
 	found := false

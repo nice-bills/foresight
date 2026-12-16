@@ -419,7 +419,7 @@ func TestRenderPathsAndEscaping(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(posters, "Poster allowlist"))
 	uassert.True(t, strings.Contains(posters, bob.String()))
 
-	for _, p := range []string{"proposal/999", "compare/999", "compare/x", "note/1/9", "note/0", "note/1/1/1", "nope/1", "proposal/x"} {
+	for _, p := range []string{"proposal/999", "compare/999", "compare/x", "note/1/9", "note/0", "note/1/0", "note/1/1/1", "nope/1", "proposal/x"} {
 		if got := Render(p); !strings.Contains(got, "Not found") {
 			t.Fatalf("%s: %q", p, got)
 		}
@@ -474,8 +474,9 @@ func TestOnchainExecutorRisk(cur realm, t *testing.T) {
 	for _, p := range []string{
 		"gno.land/r/sys/params", "gno.land/r/sys/params:v1",
 		"gno.land/r/sys/validators", "gno.land/r/sys/validators/v0", "gno.land/r/sys/validators/v2",
-		"gno.land/r/gov/dao/impl", "gno.land/r/gov/dao/memberstore", "gno.land/r/gov/dao/treasury",
-		"gno.land/r/sys/names", "gno.land/r/sys/users",
+		"gno.land/r/gov/dao/impl", "gno.land/r/gov/dao/impl/v0", "gno.land/r/gov/dao/memberstore",
+		"gno.land/r/gov/dao/memberstore/v0", "gno.land/r/gov/dao/treasury", "gno.land/r/gov/dao/treasury/v0",
+		"gno.land/r/sys/names", "gno.land/r/sys/names/v0", "gno.land/r/sys/users", "gno.land/r/sys/users/v1",
 	} {
 		if sev, why := onchainExecutorRisk(p); sev != RiskHigh || why == "" {
 			t.Fatalf("%s: got %q %q, want HIGH", p, sev, why)
@@ -553,7 +554,7 @@ func TestAttest(cur realm, t *testing.T) {
 	all[0].Digest = dig5
 	eqs(t, dig1, Attestations(7)[0].Digest) // defensive copy
 
-	// Disagreeing stranger; eve re-attests in place.
+	// Stranger disagrees; eve re-attests in place.
 	testing.SetRealm(testing.NewUserRealm(dave))
 	Attest(cross(cur), 7, fork1, dig2)
 	testing.SetRealm(testing.NewUserRealm(eve))
