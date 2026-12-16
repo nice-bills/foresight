@@ -76,6 +76,7 @@ func (s *Server) registerPublicTools(srv *mcp.Server) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "read_note", Title: "Read a published Foresight note", Description: "Read a fiscal note that someone published to the Foresight notes realm. Give note_id from a Foresight note page; version is optional (0 or omitted means latest). A note is a claim: re-run preview_proposal and compare digests before trusting it."}, s.publicReadNote)
 	mcp.AddTool(srv, &mcp.Tool{Name: "compare_notes", Title: "Compare published notes", Description: "Read the testnet proposal page and report whether publisher report digests agree."}, s.publicCompareNotes)
 	srv.AddTool(&mcp.Tool{
+		Meta:  fiscalNoteToolMeta(),
 		Name:  "preview_proposal",
 		Title: "Preview a GovDAO proposal or red-team test proposal",
 		Description: "See what a GovDAO proposal would change if it executed now, without voting or " +
@@ -545,9 +546,15 @@ func cachedPreviewResult(c *cachedNoteFile) *mcp.CallToolResult {
 	if md == "" {
 		md = cachedMarkdown(c)
 	}
+	sc := noteJSON{Note: c.Note, Digest: c.Digest}
+	if c.TestProposal != "" {
+		sc.TestProposal = c.TestProposal
+	} else {
+		sc.ProposalID = c.ProposalID
+	}
 	return &mcp.CallToolResult{
 		Content:           []mcp.Content{&mcp.TextContent{Text: md}},
-		StructuredContent: noteJSON{Note: c.Note, Digest: c.Digest},
+		StructuredContent: sc,
 	}
 }
 

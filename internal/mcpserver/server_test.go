@@ -536,3 +536,32 @@ func TestResolvePathContainment(t *testing.T) {
 		})
 	}
 }
+
+func TestLocalMCPAppFiscalNoteResourceAndToolMeta(t *testing.T) {
+	s := New(Options{Root: t.TempDir()})
+	cs := connectInMemory(t, s)
+	assertFiscalNoteResource(t, cs)
+
+	ctx := context.Background()
+	tr, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]*mcp.Tool{}
+	for _, tool := range tr.Tools {
+		got[tool.Name] = tool
+	}
+	for _, name := range []string{"preview_proposal", "preview_tx", "preview_call"} {
+		tool, ok := got[name]
+		if !ok {
+			t.Fatalf("local tool %q not listed", name)
+		}
+		assertFiscalToolMeta(t, tool)
+	}
+	if _, ok := got["list_recent_proposals"]; !ok {
+		t.Fatal("list_recent_proposals not listed in local mode")
+	}
+	if got["list_recent_proposals"].Meta != nil {
+		t.Fatalf("list_recent_proposals unexpectedly has _meta: %#v", got["list_recent_proposals"].Meta)
+	}
+}

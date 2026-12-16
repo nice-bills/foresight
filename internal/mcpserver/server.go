@@ -192,12 +192,16 @@ func (s *Server) newServer() *mcp.Server {
 		&mcp.Implementation{Name: "foresight", Version: "0.1.0"},
 		&mcp.ServerOptions{Instructions: instructions},
 	)
+	// The interactive Fiscal Note card is an MCP App resource in both hosted
+	// public mode and local stdio mode.
+	registerFiscalNoteUI(srv)
 	if s.public {
 		s.registerPublicTools(srv)
 		registerPublicPrompts(srv)
 		return srv
 	}
 	mcp.AddTool(srv, &mcp.Tool{
+		Meta:  fiscalNoteToolMeta(),
 		Name:  "preview_proposal",
 		Title: "Preview a GovDAO proposal",
 		Description: "See what a GovDAO proposal would change if it executed now, without voting or " +
@@ -211,6 +215,7 @@ func (s *Server) newServer() *mcp.Server {
 			"mainnet transaction.",
 	}, s.previewProposal)
 	mcp.AddTool(srv, &mcp.Tool{
+		Meta:  fiscalNoteToolMeta(),
 		Name:  "preview_call",
 		Title: "Preview one realm call",
 		Description: "See what calling one function on a realm would do, without signing or sending " +
@@ -221,6 +226,7 @@ func (s *Server) newServer() *mcp.Server {
 			"this?\" or \"what will this do?\". It never sends a mainnet transaction.",
 	}, s.previewCall)
 	mcp.AddTool(srv, &mcp.Tool{
+		Meta:  fiscalNoteToolMeta(),
 		Name:  "preview_tx",
 		Title: "Preview a transaction file",
 		Description: "See what a signed or unsigned gno transaction file would do, without broadcasting " +
@@ -303,10 +309,15 @@ type readNoteInput struct {
 }
 
 // noteJSON is the structured result of a preview: the CLI's -json shape, with
-// the report digest added.
+// the report digest added. For cached public results it also names the
+// GovDAO proposal or allowlisted test proposal the note belongs to, so the
+// interactive MCP App card can show which proposal a result is for without
+// re-parsing the title.
 type noteJSON struct {
 	*report.Note
-	Digest string `json:"digest"`
+	Digest       string `json:"digest"`
+	ProposalID   int    `json:"proposal_id,omitempty"`
+	TestProposal string `json:"test_proposal,omitempty"`
 }
 
 func newNoteJSON(n *report.Note) noteJSON {

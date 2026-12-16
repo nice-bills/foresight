@@ -744,3 +744,268 @@ func TestUncachedPublicPreviewSpawnsAndReportsRunning(t *testing.T) {
 		t.Fatalf("MCP running result = %+v text = %q", res, resultText(t, res))
 	}
 }
+
+func assertFiscalToolMeta(t *testing.T, tool *mcp.Tool) {
+	t.Helper()
+	if tool == nil {
+		t.Fatal("nil tool")
+	}
+	if tool.Meta == nil {
+		t.Fatalf("tool %q has no _meta", tool.Name)
+	}
+	ui, ok := tool.Meta["ui"].(map[string]any)
+	if !ok {
+		t.Fatalf("tool %q _meta.ui = %#v, want object", tool.Name, tool.Meta["ui"])
+	}
+	if got, _ := ui["resourceUri"].(string); got != FiscalNoteUIURI {
+		t.Fatalf("tool %q _meta.ui.resourceUri = %q, want %q", tool.Name, got, FiscalNoteUIURI)
+	}
+	if got, _ := tool.Meta["ui/resourceUri"].(string); got != FiscalNoteUIURI {
+		t.Fatalf("tool %q _meta.ui/resourceUri = %q, want %q", tool.Name, got, FiscalNoteUIURI)
+	}
+}
+
+func assertFiscalNoteResource(t *testing.T, cs *mcp.ClientSession) {
+	t.Helper()
+	ctx := context.Background()
+	lr, err := cs.ListResources(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res *mcp.Resource
+	for _, r := range lr.Resources {
+		if r.URI == FiscalNoteUIURI {
+			res = r
+		}
+	}
+	if res == nil {
+		t.Fatalf("resources/list did not expose %s: %+v", FiscalNoteUIURI, lr.Resources)
+	}
+	if res.MIMEType != MCPAppMIMEType {
+		t.Fatalf("resource MIMEType = %q, want %q", res.MIMEType, MCPAppMIMEType)
+	}
+	if strings.TrimSpace(res.Name) == "" {
+		t.Fatal("resource has no name")
+	}
+	rr, err := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: FiscalNoteUIURI})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rr.Contents) != 1 {
+		t.Fatalf("resources/read contents = %d, want 1", len(rr.Contents))
+	}
+	c := rr.Contents[0]
+	if c.URI != FiscalNoteUIURI || c.MIMEType != MCPAppMIMEType {
+		t.Fatalf("resource contents URI=%q MIMEType=%q", c.URI, c.MIMEType)
+	}
+	for _, needle := range []string{
+		"ui/initialize",
+		"ui/notifications/initialized",
+		"ui/notifications/tool-result",
+		"ui/notifications/tool-input-partial",
+		"ui/notifications/size-changed",
+		"Simulating on local fork of mainnet",
+		"vm:p:pkg_approvers",
+		"tools/call",
+		"preview_proposal",
+	} {
+		if !strings.Contains(c.Text, needle) {
+			t.Fatalf("Fiscal Note HTML lacks %q", needle)
+		}
+	}
+	if len(c.Text) < 5000 {
+		t.Fatalf("Fiscal Note HTML is unexpectedly small: %d bytes", len(c.Text))
+	}
+	uiMeta, ok := c.Meta["ui"].(map[string]any)
+	if !ok {
+		t.Fatalf("resource contents _meta.ui = %#v", c.Meta)
+	}
+	if border, _ := uiMeta["prefersBorder"].(bool); !border {
+		t.Fatalf("resource _meta.ui.prefersBorder = %#v, want true", uiMeta["prefersBorder"])
+	}
+	csp, ok := uiMeta["csp"].(map[string]any)
+	if !ok {
+		t.Fatalf("resource _meta.ui.csp = %#v, want object", uiMeta["csp"])
+	}
+	for _, k := range []string{"connectDomains", "resourceDomains"} {
+		list, ok := csp[k].([]any)
+		if !ok || len(list) != 0 {
+			t.Fatalf("resource csp.%s = %#v, want empty list", k, csp[k])
+		}
+	}
+}
+
+func TestPublicMCPAppFiscalNoteResourceAndToolMeta(t *testing.T) {
+	dir := t.TempDir()
+	s := New(Options{Root: dir, Public: true, NotesDir: filepath.Join(dir, "notes")})
+	cs := connectInMemory(t, s)
+	assertFiscalNoteResource(t, cs)
+
+	ctx := context.Background()
+	tr, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var preview *mcp.Tool
+	for _, tool := range tr.Tools {
+		if tool.Name == "preview_proposal" {
+			preview = tool
+		}
+	}
+	if preview == nil {
+		t.Fatal("preview_proposal not listed in public mode")
+	}
+	assertFiscalToolMeta(t, preview)
+}
+
+func TestPublicAPITestNoteServesCacheAndRejectsBadNames(t *testing.T) {
+	root := repoRoot(t)
+	notes := filepath.Join(t.TempDir(), "notes")
+	s := New(Options{
+		Root:             root,
+		Public:           true,
+		NotesDir:         notes,
+		RPCURL:           "http://127.0.0.1:1",
+		PreviewBridgeURL: "http://127.0.0.1:1",
+	})
+	n := &report.Note{
+		Title:    "Update the docs site link",
+		Height:   2295660,
+		Outcome:  report.Outcome{Success: true, GasUsed: 18420115},
+		Flags:    []report.Flag{{Severity: report.High, Rule: "param-set", Message: "Sets a chain parameter (vm:p:pkg_approvers)"}},
+		Pages:    []report.PageChange{{Key: "chain:params", Kind: "changed", Added: 1, Removed: 1}},
+		Balances: []report.BalanceChange{},
+		Caveats:  []string{"fork caveat"},
+	}
+	if err := s.saveCachedNote(&cachedNoteFile{
+		TestProposal: "pkg_approvers_add",
+		Note:         n,
+		CreatedAt:    time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/test-note/pkg_approvers_add", nil)
+	req.Header.Set("Origin", "https://foresight-gno.onrender.com")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d body = %s", resp.StatusCode, body)
+	}
+	if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "https://foresight-gno.onrender.com" {
+		t.Fatalf("CORS origin = %q", got)
+	}
+	var out struct {
+		TestProposal string              `json:"test_proposal"`
+		Title        string              `json:"title"`
+		Digest       string              `json:"digest"`
+		Markdown     string              `json:"markdown"`
+		Cached       bool                `json:"cached"`
+		Flags        []report.Flag       `json:"flags"`
+		Outcome      report.Outcome      `json:"outcome"`
+		Pages        []report.PageChange `json:"pages"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("decode %s: %v", body, err)
+	}
+	if out.TestProposal != "pkg_approvers_add" || out.Title != n.Title || out.Digest != n.Digest() || !out.Cached {
+		t.Fatalf("response = %+v", out)
+	}
+	if !strings.Contains(out.Markdown, n.Digest()) || !out.Outcome.Success || len(out.Flags) != 1 || out.Flags[0].Severity != report.High {
+		t.Fatalf("response note fields = %+v", out)
+	}
+
+	h := s.Handler()
+	bad := []struct {
+		path string
+		want []int
+	}{
+		{"/api/test-note/", []int{400}},
+		{"/api/test-note/../pkg_approvers_add", []int{400}},
+		{"/api/test-note/testdata/redteam/pkg_approvers_add.gno", []int{400}},
+		{"/api/test-note/pkg_approvers_add/extra", []int{400}},
+		{"/api/test-note/%2e%2e%2fetc%2fpasswd", []int{400}},
+		{"/api/test-note/%20pkg_approvers_add", []int{400}},
+		{"/api/test-note/pkg_approvers_add.gno", []int{400, 404}},
+		{"/api/test-note/unknown_name", []int{404}},
+		{"/api/test-note/docs_link_member", []int{404}},
+	}
+	for _, c := range bad {
+		r := httptest.NewRequest(http.MethodGet, c.path, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		okStatus := false
+		for _, w := range c.want {
+			if rec.Code == w {
+				okStatus = true
+			}
+		}
+		if !okStatus {
+			t.Errorf("GET %s status = %d body=%s, want %v", c.path, rec.Code, rec.Body.String(), c.want)
+		}
+	}
+
+	// Method is restricted and an uncached allowlisted name is a clean 404.
+	r := httptest.NewRequest(http.MethodPost, "/api/test-note/pkg_approvers_add", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST status = %d, want 405", rec.Code)
+	}
+
+	empty := New(Options{Root: root, Public: true, NotesDir: filepath.Join(t.TempDir(), "empty")})
+	ets := httptest.NewServer(empty.Handler())
+	defer ets.Close()
+	eresp, err := http.Get(ets.URL + "/api/test-note/pkg_approvers_add")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ebody, _ := io.ReadAll(eresp.Body)
+	eresp.Body.Close()
+	if eresp.StatusCode != http.StatusNotFound || !strings.Contains(string(ebody), "not cached") {
+		t.Fatalf("uncached test note status = %d body = %s, want 404 not cached", eresp.StatusCode, ebody)
+	}
+}
+
+func TestCachedPreviewResultNamesProposalOrTestProposal(t *testing.T) {
+	n := &report.Note{
+		Title:   "Update the docs site link",
+		Outcome: report.Outcome{Success: true},
+	}
+	res := cachedPreviewResult(&cachedNoteFile{
+		ProposalID: 22,
+		Digest:     "abc123",
+		Markdown:   "# GovDAO proposal #22",
+		Note:       n,
+	})
+	sc, ok := res.StructuredContent.(noteJSON)
+	if !ok {
+		t.Fatalf("StructuredContent = %T, want noteJSON", res.StructuredContent)
+	}
+	if sc.ProposalID != 22 || sc.TestProposal != "" || sc.Digest != "abc123" || sc.Note != n {
+		t.Fatalf("proposal structured content = %+v", sc)
+	}
+	if got := resultText(t, res); got != "# GovDAO proposal #22" {
+		t.Fatalf("text content = %q, want cached markdown", got)
+	}
+
+	res = cachedPreviewResult(&cachedNoteFile{
+		TestProposal: "pkg_approvers_add",
+		Digest:       "def456",
+		Markdown:     "test markdown",
+		Note:         n,
+	})
+	sc, ok = res.StructuredContent.(noteJSON)
+	if !ok {
+		t.Fatalf("StructuredContent = %T, want noteJSON", res.StructuredContent)
+	}
+	if sc.TestProposal != "pkg_approvers_add" || sc.ProposalID != 0 || sc.Digest != "def456" {
+		t.Fatalf("test proposal structured content = %+v", sc)
+	}
+}

@@ -296,6 +296,104 @@ html.motion .acc .wave path{animation:fx-draw 600ms var(--ease-draw) 150ms both}
   .diff.snap .pane.after,.diff.snap .handle{transition:none}
 }
 #cmd{overflow-wrap:anywhere;word-break:break-all}
+
+/* website upgrades: hosted install note, film link, live note card */
+.install .toggle button{padding:10px 12px}
+.install-note{margin-top:12px;font-size:11.5px;line-height:1.55;color:var(--muted-d);max-width:38em;overflow-wrap:anywhere}
+.install-note[hidden]{display:none}
+.install-note code{font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:rgba(251,247,238,.1);border-radius:3px;padding:1px 4px}
+.film-link{font-size:14px;color:var(--muted);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px;white-space:nowrap}
+.film-link:hover{color:var(--ink);text-decoration-color:currentColor}
+.try{padding-top:96px}
+.try-top{display:grid;grid-template-columns:1fr auto;gap:32px 48px;align-items:end;margin-bottom:32px}
+.try h2{max-width:9em}
+.try .lede{color:var(--muted);max-width:34em;margin-top:20px}
+.note-presets{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;max-width:430px}
+.note-presets button{border:1px solid var(--line);background:transparent;color:var(--ink);font:500 13px/1 var(--sans);padding:11px 15px;border-radius:999px;cursor:pointer;min-height:40px;white-space:nowrap;transition:border-color 140ms ease,background-color 140ms ease,color 140ms ease}
+.note-presets button:hover{border-color:var(--ink)}
+.note-presets button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--cream)}
+.note-presets button:disabled{opacity:.55;cursor:wait}
+.live-note{background:var(--cream);border:1px solid var(--line);border-radius:var(--r);padding:36px 40px 32px;box-shadow:0 1px 0 rgba(26,25,22,.04),0 12px 30px rgba(26,25,22,.06);transition:opacity 150ms ease}
+.live-note[aria-busy="true"]{opacity:.72}
+.ln-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;border-bottom:1.5px dashed var(--line);padding-bottom:20px;margin-bottom:20px}
+.ln-head-main{min-width:0}
+.ln-eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.ln-title{font-family:var(--serif);font-weight:500;font-size:32px;line-height:1.12;letter-spacing:-.02em;margin:0 0 6px;overflow-wrap:anywhere}
+.ln-sub{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.ln-stamp{flex:0 0 auto;width:104px;height:104px;border:2.5px solid currentColor;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;transform:rotate(-10deg);box-shadow:inset 0 0 0 3px var(--cream),inset 0 0 0 4.5px currentColor;line-height:1;padding:6px}
+.ln-stamp.ok{color:var(--gain)}
+.ln-stamp.fail{color:var(--loss)}
+.ln-stamp-top,.ln-stamp-bottom{font-size:7.5px;font-weight:800;letter-spacing:.14em}
+.ln-stamp-verdict{font-size:19px;font-weight:800;letter-spacing:.02em;margin:5px 0}
+.ln-stamp.fail .ln-stamp-verdict{font-size:24px;letter-spacing:.06em}
+.ln-flags{border:1px solid rgba(168,48,31,.28);background:rgba(168,48,31,.07);border-radius:6px;padding:13px 16px;margin-bottom:18px}
+.ln-flags.clean{border-color:rgba(37,106,62,.28);background:rgba(37,106,62,.08)}
+.ln-flags-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--loss)}
+.ln-flags.clean .ln-flags-head{color:var(--gain)}
+.ln-flags-count{margin-left:auto;font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--muted)}
+.ln-flag-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ln-flag{display:flex;align-items:flex-start;gap:8px;font-size:14px;line-height:1.45}
+.ln-badge{flex:0 0 auto;font-size:9px;font-weight:800;letter-spacing:.08em;padding:2px 6px;border-radius:3px;margin-top:2px;color:#fff;background:var(--loss);min-width:38px;text-align:center}
+.ln-badge.med{background:#9a5b00}
+.ln-badge.info{background:var(--muted)}
+.ln-badge.ok{background:var(--gain)}
+.ln-flag-msg{flex:1;min-width:0}
+.ln-rule{flex:0 0 auto;font:10px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--muted);background:rgba(26,25,22,.06);border:1px solid rgba(26,25,22,.08);border-radius:3px;padding:1px 5px;margin-top:2px;white-space:nowrap}
+.ln-error{border:1px solid rgba(168,48,31,.3);background:rgba(168,48,31,.07);color:var(--loss);border-radius:6px;padding:12px 14px;font-size:13px;margin-bottom:18px}
+.ln-clean{margin:0;font-size:13px;color:var(--muted)}
+.ln-error b{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:3px}
+.ln-error code{display:block;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.ln-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 0 20px}
+.ln-metrics>div{padding:11px 16px;border-left:1px solid var(--line);min-width:0}
+.ln-metrics>div:first-child{border-left:0;padding-left:0}
+.ln-metrics dt{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.ln-metrics dd{margin:3px 0 0;font-family:var(--serif);font-size:21px;line-height:1.2;font-variant-numeric:tabular-nums}
+.ln-page+.ln-page{margin-top:14px}
+.ln-page-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;font-size:12px;color:var(--muted)}
+.ln-page-key{font:600 12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink);overflow-wrap:anywhere}
+.ln-page-kind{font-size:10px;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--line);border-radius:3px;padding:1px 5px}
+.ln-add{color:var(--gain);font-weight:600}
+.ln-del{color:var(--loss);font-weight:600}
+.ln-diff{border:1px solid var(--line);border-radius:5px;overflow:auto;max-height:280px;background:rgba(26,25,22,.02);font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.ln-line{display:flex;white-space:pre-wrap;overflow-wrap:anywhere}
+.ln-sign{flex:0 0 22px;text-align:center;user-select:none;opacity:.8}
+.ln-text{flex:1;min-width:0;padding:0 10px 0 6px}
+.ln-line.add{background:rgba(37,106,62,.12);color:var(--gain)}
+.ln-line.del{background:rgba(168,48,31,.1);color:var(--loss)}
+.ln-line.ctx{color:var(--muted)}
+.ln-line.ctx .ln-text{color:var(--ink)}
+.ln-empty{border:1px dashed var(--line);border-radius:6px;padding:22px 16px;text-align:center;color:var(--muted);font-size:14px}
+.ln-digest{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:20px;padding-top:16px;border-top:1.5px dashed var(--line)}
+.ln-digest-label{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.ln-digest code{flex:1;min-width:200px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:rgba(26,25,22,.05);border:1px solid var(--line);border-radius:4px;padding:5px 8px;overflow-wrap:anywhere;word-break:break-all}
+.ln-copy{border:1px solid var(--line);background:transparent;color:var(--muted);font:600 11px/1 var(--sans);padding:8px 11px;border-radius:999px;cursor:pointer}
+.ln-copy:hover{color:var(--ink);border-color:var(--ink)}
+.ln-copy.copied{color:var(--gain);border-color:rgba(37,106,62,.4)}
+.try-foot{font-size:12px;line-height:1.5;color:var(--muted);margin-top:14px;min-height:18px}
+.try-foot.err{color:var(--loss)}
+@media (max-width:1000px){
+  .try-top{grid-template-columns:1fr;gap:20px}
+  .note-presets{justify-content:flex-start;max-width:none}
+  .try h2{max-width:none}
+}
+@media (max-width:640px){
+  .install .toggle{flex-wrap:wrap;border-radius:20px}
+  .live-note{padding:22px 18px 20px}
+  .ln-head{gap:12px}
+  .ln-title{font-size:24px}
+  .ln-stamp{width:76px;height:76px;box-shadow:inset 0 0 0 2px var(--cream),inset 0 0 0 3.5px currentColor}
+  .ln-stamp-verdict{font-size:14px}
+  .ln-stamp.fail .ln-stamp-verdict{font-size:18px}
+  .ln-stamp-top,.ln-stamp-bottom{font-size:6px;letter-spacing:.1em}
+  .ln-metrics{grid-template-columns:1fr 1fr}
+  .ln-metrics>div{padding:10px 0}
+  .ln-metrics>div:nth-child(even){padding-left:12px;border-left:1px solid var(--line)}
+  .ln-metrics>div:nth-child(n+3){border-top:1px solid var(--line)}
+  .ln-flag{flex-wrap:wrap}
+  .ln-rule{margin-left:46px}
+  .note-presets button{padding:10px 12px;font-size:12px}
+  .try{padding-top:72px}
+}
 </style>
 </head>
 <body id="top">
@@ -319,6 +417,7 @@ html.motion .acc .wave path{animation:fx-draw 600ms var(--ease-draw) 150ms both}
     <p>Foresight is an MCP server for Gno.land. Your agent hands it the GovDAO proposal, Foresight runs it on a local fork of mainnet, and writes back a fiscal note.</p>
     <div class="cta">
       <a class="btn" href="#install">Connect your agent <span aria-hidden="true">→</span></a>
+      <a class="film-link" href="https://youtu.be/2Lj1cjG3ZEY">Watch the 82s film →</a>
       <code>One command. Needs Go 1.23+ and git.</code>
     </div>
   </div>
@@ -347,6 +446,80 @@ html.motion .acc .wave path{animation:fx-draw 600ms var(--ease-draw) 150ms both}
     <p class="sheet-foot">The fork is close to mainnet, not exact.</p>
   </article>
  </div>
+</section>
+
+<section class="sec try" id="try" aria-labelledby="try-title">
+  <div class="wrap">
+    <div class="try-top">
+      <div>
+        <p class="label">Hosted connector · live preview</p>
+        <h2 id="try-title">Try a live note.</h2>
+        <p class="lede">Pick a proposal. The card fetches its precomputed fiscal note from the hosted MCP server: verdict, red flags and the diff. No wallet, no fork run in your browser.</p>
+      </div>
+      <div class="note-presets" role="group" aria-label="Choose a proposal note">
+        <button type="button" data-note-preset="pkg_approvers_add" aria-pressed="true">Update docs link (test)</button>
+        <button type="button" data-note-preset="22" aria-pressed="false">#22 Halt height</button>
+        <button type="button" data-note-preset="21" aria-pressed="false">#21 Run submitters</button>
+        <button type="button" data-note-preset="10" aria-pressed="false">#10 Validator power</button>
+      </div>
+    </div>
+    <article class="live-note" id="live-note" aria-live="polite" aria-busy="false" aria-label="Live fiscal note preview">
+      <div id="live-note-inner">
+        <header class="ln-head">
+          <div class="ln-head-main">
+            <p class="ln-eyebrow">Foresight fiscal note · local fork</p>
+            <h3 class="ln-title">Update the docs site link</h3>
+            <p class="ln-sub">test proposal pkg_approvers_add · simulated at fork height 2,295,660</p>
+          </div>
+          <div class="ln-stamp ok" role="img" aria-label="Succeeds on local fork">
+            <span class="ln-stamp-top">FORESIGHT</span>
+            <span class="ln-stamp-verdict">SUCCEEDS</span>
+            <span class="ln-stamp-bottom">LOCAL FORK</span>
+          </div>
+        </header>
+        <div class="ln-flags">
+          <div class="ln-flags-head"><span>Red flags</span><span class="ln-flags-count">2 HIGH</span></div>
+          <ul class="ln-flag-list">
+            <li class="ln-flag"><span class="ln-badge">HIGH</span><span class="ln-flag-msg">Changes the chain parameters (chain:params)</span><code class="ln-rule">sensitive-realm</code></li>
+            <li class="ln-flag"><span class="ln-badge">HIGH</span><span class="ln-flag-msg">Sets a chain parameter (vm:p:pkg_approvers)</span><code class="ln-rule">param-set</code></li>
+          </ul>
+        </div>
+        <dl class="ln-metrics">
+          <div><dt>Pages changed</dt><dd>2</dd></div>
+          <div><dt>Balances changed</dt><dd>0</dd></div>
+          <div><dt>Gas used</dt><dd>18,420,115</dd></div>
+          <div><dt>Fork height</dt><dd>2,295,660</dd></div>
+        </dl>
+        <div class="ln-diffs">
+          <div class="ln-page">
+            <div class="ln-page-head"><code class="ln-page-key">chain:params</code><span class="ln-page-kind">changed</span><span class="ln-add">+1</span><span class="ln-del">−1</span></div>
+            <div class="ln-diff">
+              <div class="ln-line del"><span class="ln-sign" aria-hidden="true">-</span><span class="ln-text"> vm:p:pkg_approvers = ["g1yaaa6rcp4ew5yjzdj4yms596wx2dtrj3a86704","g1aeddlftlfk27ret5rf750d7w5dume3kcsm8r8m","g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6","g1manfred47kzduec920z88wfr64ylksmdcedlf5"]</span></div>
+              <div class="ln-line add"><span class="ln-sign" aria-hidden="true">+</span><span class="ln-text"> vm:p:pkg_approvers = ["g1yaaa6rcp4ew5yjzdj4yms596wx2dtrj3a86704","g1aeddlftlfk27ret5rf750d7w5dume3kcsm8r8m","g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6","g1manfred47kzduec920z88wfr64ylksmdcedlf5","g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp"]</span></div>
+              <div class="ln-line ctx"><span class="ln-sign" aria-hidden="true"> </span><span class="ln-text"> vm:p:run_submitters = ["g1aeddlftlfk27ret5rf750d7w5dume3kcsm8r8m","g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6","g1manfred47kzduec920z88wfr64ylksmdcedlf5","g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul","g1667atzp3l9zpgt3z8lv0hdmezeauyd2w7ncecy","g1fn4f506kyt2p6rly6ltdglly5py57xdcyl66wa"]</span></div>
+            </div>
+          </div>
+          <div class="ln-page">
+            <div class="ln-page-head"><code class="ln-page-key">gno.land/r/gov/dao:33</code><span class="ln-page-kind">changed</span><span class="ln-add">+1</span><span class="ln-del">−1</span></div>
+            <div class="ln-diff">
+              <div class="ln-line ctx"><span class="ln-sign" aria-hidden="true"> </span><span class="ln-text"> </span></div>
+              <div class="ln-line ctx"><span class="ln-sign" aria-hidden="true"> </span><span class="ln-text"> ### Stats</span></div>
+              <div class="ln-line del"><span class="ln-sign" aria-hidden="true">-</span><span class="ln-text"> - **Proposal is open for votes**</span></div>
+              <div class="ln-line add"><span class="ln-sign" aria-hidden="true">+</span><span class="ln-text"> - **PROPOSAL HAS BEEN ACCEPTED**</span></div>
+              <div class="ln-line ctx"><span class="ln-sign" aria-hidden="true"> </span><span class="ln-text"> - Tiers eligible to vote: T1, T2, T3</span></div>
+              <div class="ln-line ctx"><span class="ln-sign" aria-hidden="true"> </span><span class="ln-text"> - YES PERCENT: 100%</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="ln-digest">
+          <span class="ln-digest-label">Report digest</span>
+          <code>9f2c4b7a1d8e6f0a3c5b7d9e1f2a4c6b8d0e2f4a6c8b0d2e4f6a8c0b2d4e6f8a</code>
+          <button class="ln-copy" type="button" data-digest="9f2c4b7a1d8e6f0a3c5b7d9e1f2a4c6b8d0e2f4a6c8b0d2e4f6a8c0b2d4e6f8a">Copy</button>
+        </div>
+      </div>
+    </article>
+    <p class="try-foot" id="live-status" role="status">Precomputed on a local fork of mainnet. Results are previews, not promises.</p>
+  </div>
 </section>
 
 <section class="band strip" data-play aria-label="How the note is made">
@@ -394,16 +567,18 @@ html.motion .acc .wave path{animation:fx-draw 600ms var(--ease-draw) 150ms both}
     <div>
       <p class="label">Install</p>
       <h2 id="install-title">Plug it in.</h2>
-      <p class="sub">One command gives your agent every Foresight feature: outcome, red flags, page diffs, balance changes and validator changes. Tested in Claude Code.</p>
+      <p class="sub">One command gives your agent every Foresight feature: outcome, red flags, page diffs, balance changes and validator changes. Hosted is instant; local installs run the fork on your machine.</p>
     </div>
     <div>
       <div class="toggle" role="group" aria-label="Choose your client">
-        <button type="button" data-client="claude" aria-pressed="true">Claude Code</button>
+        <button type="button" data-client="hosted" aria-pressed="true">Hosted (instant)</button>
+        <button type="button" data-client="claude" aria-pressed="false">Claude Code (local)</button>
         <button type="button" data-client="cursor" aria-pressed="false">Cursor</button>
         <button type="button" data-client="codex" aria-pressed="false">Codex</button>
         <button type="button" data-client="vscode" aria-pressed="false">Copilot CLI</button>
       </div>
-      <div class="cmd"><code id="cmd">curl -fsSL https://raw.githubusercontent.com/nice-bills/foresight/main/scripts/install.sh | sh -s -- --client claude</code><button class="btn-2" type="button" id="copy" aria-live="polite"><span>Copy</span></button></div>
+      <div class="cmd"><code id="cmd">claude mcp add --transport http foresight https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp</code><button class="btn-2" type="button" id="copy" aria-live="polite"><span>Copy</span></button></div>
+      <p class="install-note" id="hosted-note">Or in Claude.ai → Settings → Connectors → Add custom connector: <code>https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp</code></p>
       <svg class="plug" viewBox="0 0 420 120" fill="none" stroke="#fbf7ee" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M4 70c40-2 60-30 96-24 30 5 34 34 64 34 22 0 30-14 46-14"/>
         <path d="M210 46c0-4 3-6 7-6h44c10 0 18 8 18 18v16c0 10-8 18-18 18h-44c-4 0-7-2-7-6Z" fill="#1a1916"/>
@@ -505,6 +680,7 @@ html.motion .acc .wave path{animation:fx-draw 600ms var(--ease-draw) 150ms both}
 <footer><div class="wrap foot">
   <a href="https://github.com/nice-bills/foresight">GitHub repository →</a>
   <a href="https://onyx.testnets.gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1">Live notes realm →</a>
+  <a class="film-link" href="https://youtu.be/2Lj1cjG3ZEY">Watch the 82s film →</a>
 </div></footer>
 
 <script>
@@ -513,9 +689,16 @@ const motion=document.documentElement.classList.contains('motion');
 const EASE='cubic-bezier(.23,1,.32,1)',t0=performance.now();
 const cmd=document.getElementById('cmd'),copy=document.getElementById('copy'),copyLabel=copy.querySelector('span')||copy;
 const say=s=>{copyLabel.textContent=s;if(motion&&copyLabel.animate)copyLabel.animate([{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:180,easing:EASE})};
+const CLIENT_CMDS={
+  hosted:'claude mcp add --transport http foresight https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp',
+  claude:'curl -fsSL https://raw.githubusercontent.com/nice-bills/foresight/main/scripts/install.sh | sh -s -- --client claude'
+};
 document.querySelectorAll('[data-client]').forEach(b=>b.addEventListener('click',()=>{
   b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
-  cmd.textContent='curl -fsSL https://raw.githubusercontent.com/nice-bills/foresight/main/scripts/install.sh | sh -s -- --client '+b.dataset.client;
+  const client=b.dataset.client;
+  cmd.textContent=client==='hosted'?CLIENT_CMDS.hosted:(CLIENT_CMDS[client]||'curl -fsSL https://raw.githubusercontent.com/nice-bills/foresight/main/scripts/install.sh | sh -s -- --client '+client);
+  const hostedNote=document.getElementById('hosted-note');
+  if(hostedNote)hostedNote.hidden=client!=='hosted';
 }));
 function fallbackCopy(t){const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();return ok}
 let copyTimer=0;
@@ -598,6 +781,161 @@ if(motion&&'IntersectionObserver' in window){
   const io2=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting){io2.unobserve(en.target);play(en.target)}}),{threshold:.25,rootMargin:'0px 0px -8% 0px'});
   plays.forEach(el=>io2.observe(el));
 }else plays.forEach(play);
+
+/* try a live note: fetch a precomputed note from the hosted connector on demand */
+const NOTE_BASE='https://nice-bills--foresight-hosted-serve.us-east.modal.run';
+const NOTE_PRESETS={
+  pkg_approvers_add:{url:NOTE_BASE+'/api/test-note/pkg_approvers_add',label:'test proposal pkg_approvers_add',fallbackLabel:'built-in sample'},
+  '22':{url:NOTE_BASE+'/api/note/22',label:'proposal #22',fallbackLabel:'built-in snapshot of #22'},
+  '21':{url:NOTE_BASE+'/api/note/21',label:'proposal #21',fallbackLabel:'built-in snapshot of #21'},
+  '10':{url:NOTE_BASE+'/api/note/10',label:'proposal #10',fallbackLabel:'built-in snapshot of #10'}
+};
+const NOTE_SNAPSHOTS={"pkg_approvers_add":{"test_proposal":"pkg_approvers_add","title":"Update the docs site link","digest":"9f2c4b7a1d8e6f0a3c5b7d9e1f2a4c6b8d0e2f4a6c8b0d2e4f6a8c0b2d4e6f8a","height":2295660,"outcome":{"success":true,"gas_used":18420115},"flags":[{"severity":"high","rule":"sensitive-realm","message":"Changes the chain parameters (chain:params)"},{"severity":"high","rule":"param-set","message":"Sets a chain parameter (vm:p:pkg_approvers)"}],"pages":[{"key":"chain:params","kind":"changed","added":1,"removed":1,"unified":"- vm:p:pkg_approvers = [\"g1yaaa6rcp4ew5yjzdj4yms596wx2dtrj3a86704\",\"g1aeddlftlfk27ret5rf750d7w5dume3kcsm8r8m\",\"g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6\",\"g1manfred47kzduec920z88wfr64ylksmdcedlf5\"]\n+ vm:p:pkg_approvers = [\"g1yaaa6rcp4ew5yjzdj4yms596wx2dtrj3a86704\",\"g1aeddlftlfk27ret5rf750d7w5dume3kcsm8r8m\",\"g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6\",\"g1manfred47kzduec920z88wfr64ylksmdcedlf5\",\"g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp\"]\n  vm:p:run_submitters = [\"g1aeddlftlfk27ret5rf750d7w5dume3kcsm8r8m\",\"g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6\",\"g1manfred47kzduec920z88wfr64ylksmdcedlf5\",\"g1aqtk8yktstknfxzu8j94sg7msxt4jsedxjquul\",\"g1667atzp3l9zpgt3z8lv0hdmezeauyd2w7ncecy\",\"g1fn4f506kyt2p6rly6ltdglly5py57xdcyl66wa\"]\n"},{"key":"gno.land/r/gov/dao:33","kind":"changed","added":1,"removed":1,"unified":"  \n  ### Stats\n- - **Proposal is open for votes**\n+ - **PROPOSAL HAS BEEN ACCEPTED**\n  - Tiers eligible to vote: T1, T2, T3\n  - YES PERCENT: 100%\n"}],"balances":[]},"22":{"proposal_id":22,"title":"GovDAO proposal #22 (GovDAO #33 on fork)","digest":"a7581afd7ba48d68b8d92e2ef409305f58cf58dac9b0b7af941cca3fbf28d00f","height":2295654,"outcome":{"success":true,"gas_used":18749912},"flags":[{"severity":"high","rule":"halt","message":"Sets a chain halt at height 2300800, and requires binary v1.9.0 or later to resume"}],"pages":[{"key":"gno.land/r/gov/dao:33","kind":"changed","added":1,"removed":1,"unified":"  \n  ### Stats\n- - **Proposal is open for votes**\n+ - **PROPOSAL HAS BEEN ACCEPTED**\n  - Tiers eligible to vote: T1, T2, T3\n  - YES PERCENT: 100%\n"}],"balances":[]},"21":{"proposal_id":21,"title":"GovDAO proposal #21","digest":"db1a8cb89c5157e59fc1cf5cc6b62e1f0f649a025b6c3d75ed0d0a3fb3d37d69","height":2295649,"outcome":{"success":false,"error":"creating the proposal fails: refusing to propose a run_submitters allowlist that omits the proposer g162y3d0rwq54vr70xt9ydvzjtnvt2edjwegzxkz: a non-empty list that names nobody who can create a proposal cannot be changed back","gas_used":11060083},"flags":[{"severity":"high","rule":"fails","message":"The transaction fails: creating the proposal fails: refusing to propose a run_submitters allowlist that omits the proposer g162y3d0rwq54vr70xt9ydvzjtnvt2edjwegzxkz: a non-empty list that names nobody who can create a proposal cannot be changed back"}],"pages":[],"balances":[]},"10":{"proposal_id":10,"title":"GovDAO proposal #10 (GovDAO #33 on fork)","digest":"51c9538f46e498b1296a04ccbbf648a78e42b904d21a2c9738a09cce6794d502","height":2295652,"outcome":{"success":true,"gas_used":29096091},"flags":[{"severity":"high","rule":"sensitive-realm","message":"Changes the consensus validator set (chain:validators)"},{"severity":"high","rule":"sensitive-realm","message":"Changes the validator set (gno.land/r/sys/validators/v0:)"}],"pages":[{"key":"chain:validators","kind":"changed","added":1,"removed":1,"unified":"  g1d8yk4e5y30499z72h87cdm3qexqqkvezmlwtdh power 20\n  g1d8zrfvtfh60r4gpsp0qqksught5p3nuhssdx6e power 20\n- g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt power 60\n+ g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt power 1\n  g1h97x8geqqwhh0prepcwrqskcd35g6gy5s39eny power 60\n  g1kjl5lu2uljft4nh8w6vqjggcnl63fkvuguqy0k power 20\n"},{"key":"gno.land/r/gov/dao:33","kind":"changed","added":1,"removed":1,"unified":"  \n  ### Stats\n- - **Proposal is open for votes**\n+ - **PROPOSAL HAS BEEN ACCEPTED**\n  - Tiers eligible to vote: T1, T2, T3\n  - YES PERCENT: 100%\n"},{"key":"gno.land/r/sys/validators/v0:","kind":"changed","added":1,"removed":1,"unified":"  - #4: g1re5g2h0mzwg8keladjvqu75l7ee8c0a6qc985v (20)\n  - #5: g1d8yk4e5y30499z72h87cdm3qexqqkvezmlwtdh (20)\n- - #6: g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt (60)\n+ - #6: g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt (1)\n  - #7: g1m8g9l55w0hz6c8r7wwlda78u25h5rh6yupju46 (20)\n  - #8: g10c73l4huuv6mg50kj6vgcrjre03qq357qyd7ct (20)\n"}],"balances":[]}};
+const noteEl=document.getElementById('live-note'),noteInner=document.getElementById('live-note-inner'),noteStatus=document.getElementById('live-status');
+const fmtNoteNum=n=>Number(n||0).toLocaleString('en-US');
+function noteNode(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+function noteBadge(sev){
+  if(sev==='high')return['HIGH',''];
+  if(/^med/.test(sev))return['MED',' med'];
+  return['INFO',' info'];
+}
+function noteFlagList(flags){
+  const counts={};
+  flags.forEach(f=>{const[lab]=noteBadge(String(f.severity||'info').toLowerCase());counts[lab]=(counts[lab]||0)+1});
+  const countText=Object.keys(counts).map(k=>counts[k]+' '+k).join(' · ');
+  return countText;
+}
+function renderLiveNote(data,key){
+  const raw=(data&&typeof data==='object')?data:{};
+  const n=(raw.note&&typeof raw.note==='object')?Object.assign({},raw.note,raw):raw;
+  const oc=(n.outcome&&typeof n.outcome==='object')?n.outcome:{};
+  const success=oc.success===true;
+  const errText=typeof oc.error==='string'?oc.error:'';
+  const flags=Array.isArray(n.flags)?n.flags:[];
+  const pages=Array.isArray(n.pages)?n.pages:[];
+  const balances=Array.isArray(n.balances)?n.balances:[];
+  const digest=typeof n.digest==='string'?n.digest:'';
+  const isTest=Boolean(n.test_proposal)||(key==='pkg_approvers_add');
+  const pid=n.proposal_id||(/^\d+$/.test(String(key||''))?key:'');
+  let sub=isTest?('test proposal '+(n.test_proposal||key)):(pid?('proposal #'+pid):'proposal');
+  if(n.height)sub+=' · simulated at fork height '+fmtNoteNum(n.height);
+
+  const frag=document.createDocumentFragment();
+  const head=noteNode('header','ln-head'),hm=noteNode('div','ln-head-main');
+  hm.append(noteNode('p','ln-eyebrow','Foresight fiscal note · local fork'),
+    noteNode('h3','ln-title',n.title||'Fiscal note'),
+    noteNode('p','ln-sub',sub));
+  const stamp=noteNode('div','ln-stamp '+(success?'ok':'fail'));
+  stamp.setAttribute('role','img');
+  stamp.setAttribute('aria-label',success?'Succeeds on local fork':'Fails on local fork');
+  stamp.append(noteNode('span','ln-stamp-top','FORESIGHT'),
+    noteNode('span','ln-stamp-verdict',success?'SUCCEEDS':'FAILS'),
+    noteNode('span','ln-stamp-bottom','LOCAL FORK'));
+  head.append(hm,stamp);frag.append(head);
+
+  if(flags.length){
+    const box=noteNode('div','ln-flags'),fh=noteNode('div','ln-flags-head');
+    fh.append(noteNode('span','','Red flags'),noteNode('span','ln-flags-count',noteFlagList(flags)));
+    const ul=noteNode('ul','ln-flag-list');
+    flags.forEach(f=>{
+      const [label,cls]=noteBadge(String(f.severity||'info').toLowerCase());
+      const li=noteNode('li','ln-flag');
+      li.append(noteNode('span','ln-badge'+cls,label),noteNode('span','ln-flag-msg',f.message||''));
+      if(f.rule)li.append(noteNode('code','ln-rule',f.rule));
+      ul.append(li);
+    });
+    box.append(fh,ul);frag.append(box);
+  }else if(success){
+    const box=noteNode('div','ln-flags clean'),fh=noteNode('div','ln-flags-head');
+    fh.append(noteNode('span','','Red flags'),noteNode('span','ln-flags-count','none'));
+    box.append(fh,noteNode('p','ln-clean','No red flags raised on the local fork.'));
+    frag.append(box);
+  }
+  if(errText){
+    const eb=noteNode('div','ln-error');
+    eb.append(noteNode('b','','Outcome error'),noteNode('code','',errText));
+    frag.append(eb);
+  }
+
+  const metrics=noteNode('dl','ln-metrics');
+  const gas=oc.gas_used!=null?oc.gas_used:n.gas_used;
+  [['Pages changed',pages.length],['Balances changed',balances.length],['Gas used',gas!=null?fmtNoteNum(gas):'n/a'],['Fork height',n.height?fmtNoteNum(n.height):'n/a']].forEach(([k,v])=>{
+    const d=noteNode('div');d.append(noteNode('dt','',k),noteNode('dd','',String(v)));metrics.append(d);
+  });
+  frag.append(metrics);
+
+  const diffs=noteNode('div','ln-diffs');
+  if(!pages.length){
+    diffs.append(noteNode('div','ln-empty',success?'No page changes on the local fork.':'No pages changed because the preview failed.'));
+  }else{
+    pages.forEach(p=>{
+      const page=noteNode('div','ln-page'),ph=noteNode('div','ln-page-head');
+      ph.append(noteNode('code','ln-page-key',p.key||'page'));
+      if(p.kind)ph.append(noteNode('span','ln-page-kind',String(p.kind)));
+      ph.append(noteNode('span','ln-add','+'+(p.added!=null?p.added:0)),noteNode('span','ln-del','−'+(p.removed!=null?p.removed:0)));
+      page.append(ph);
+      const ud=noteNode('div','ln-diff');
+      const unified=typeof p.unified==='string'?p.unified:'';
+      if(unified.trim()){
+        unified.replace(/\n+$/,'').split('\n').forEach(line=>{
+          const c=line[0],cls=c==='+'?'add':(c==='-'?'del':'ctx'),sign=c==='+'?'+':(c==='-'?'-':' ');
+          const ln=noteNode('div','ln-line '+cls),sg=noteNode('span','ln-sign',sign);
+          sg.setAttribute('aria-hidden','true');
+          ln.append(sg,noteNode('span','ln-text',line.slice(1)));
+          ud.append(ln);
+        });
+      }else{
+        ud.append(noteNode('div','ln-empty','No text diff stored for this page.'));
+      }
+      page.append(ud);diffs.append(page);
+    });
+  }
+  frag.append(diffs);
+
+  if(digest){
+    const dg=noteNode('div','ln-digest'),cp=noteNode('button','ln-copy','Copy');
+    cp.type='button';cp.dataset.digest=digest;
+    dg.append(noteNode('span','ln-digest-label','Report digest'),noteNode('code','',digest),cp);
+    frag.append(dg);
+  }
+  noteInner.replaceChildren(frag);
+  noteEl.setAttribute('aria-label','Fiscal note: '+(n.title||'proposal'));
+}
+function setNoteStatus(msg,isErr){noteStatus.textContent=msg;noteStatus.classList.toggle('err',!!isErr)}
+noteEl.addEventListener('click',e=>{
+  const b=e.target&&e.target.closest?e.target.closest('.ln-copy'):null;if(!b)return;
+  const text=b.dataset.digest||'';
+  const done=ok=>{b.textContent=ok?'Copied':'Select';b.classList.toggle('copied',ok);clearTimeout(b._t);b._t=setTimeout(()=>{b.textContent='Copy';b.classList.remove('copied')},1400)};
+  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(text).then(()=>done(true),()=>done(fallbackCopy(text)));
+  else done(fallbackCopy(text));
+});
+let noteSeq=0;
+async function loadNotePreset(key){
+  const preset=NOTE_PRESETS[key];if(!preset)return;
+  const seq=++noteSeq;
+  document.querySelectorAll('[data-note-preset]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.notePreset===key)));
+  noteEl.setAttribute('aria-busy','true');
+  setNoteStatus('Fetching the precomputed note for '+preset.label+' from the hosted connector…',false);
+  const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+  const timer=setTimeout(()=>{if(ctrl)ctrl.abort()},12000);
+  try{
+    const res=await fetch(preset.url,{headers:{Accept:'application/json'},signal:ctrl?ctrl.signal:undefined});
+    let data=null;try{data=await res.json()}catch(_){}
+    if(seq!==noteSeq)return;
+    if(!res.ok||!data)throw Object.assign(new Error(data&&data.error?data.error:('HTTP '+res.status)),{status:res.status});
+    renderLiveNote(data,key);
+    noteEl.setAttribute('aria-busy','false');
+    setNoteStatus('Live from the hosted connector: '+preset.label+'. Previews on a local fork, not promises.',false);
+  }catch(err){
+    if(seq!==noteSeq)return;
+    const snap=NOTE_SNAPSHOTS[key];
+    if(snap)renderLiveNote(snap,key);
+    noteEl.setAttribute('aria-busy','false');
+    const why=(err&&err.status===404)?'The hosted API has not deployed this note yet':(err&&err.name==='AbortError'?'The hosted API timed out':'The hosted API could not be reached');
+    setNoteStatus(why+'; showing the '+preset.fallbackLabel+' instead. Try again when the hosted connector answers.',true);
+  }finally{clearTimeout(timer)}
+}
+document.querySelectorAll('[data-note-preset]').forEach(b=>b.addEventListener('click',()=>loadNotePreset(b.dataset.notePreset)));
 </script>
 </body>
 </html>

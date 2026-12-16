@@ -116,8 +116,8 @@ func clientIP(r *http.Request) string {
 }
 
 // Handler serves MCP over streamable HTTP at /mcp and the small JSON API at
-// /api/proposals and /api/note/{id}, with CORS, a per-IP rate limit and a
-// request body cap.
+// /api/proposals, /api/note/{id} and /api/test-note/{name}, with CORS, a
+// per-IP rate limit and a request body cap.
 func (s *Server) Handler() http.Handler {
 	srv := s.newServer()
 	mcpHandler := mcp.NewStreamableHTTPHandler(
@@ -186,6 +186,12 @@ func (s *Server) Handler() http.Handler {
 			}
 			r.Body = io.NopCloser(bytes.NewReader(buf))
 		}
+		// Route /api/test-note/ before ServeMux so literal ".." segments reach
+		// the handler and are rejected with 400 instead of a clean-path redirect.
+		if strings.HasPrefix(r.URL.Path, "/api/test-note/") {
+			s.handleAPITestNote(w, r)
+			return
+		}
 		mux.ServeHTTP(w, r)
 	})
 }
@@ -249,12 +255,13 @@ func (s *Server) handleAPIProposals(w http.ResponseWriter, r *http.Request) {
 }
 
 type apiNoteResponse struct {
-	ProposalID int       `json:"proposal_id"`
-	Title      string    `json:"title"`
-	Digest     string    `json:"digest"`
-	Markdown   string    `json:"markdown"`
-	Cached     bool      `json:"cached"`
-	CreatedAt  time.Time `json:"created_at"`
+	ProposalID   int       `json:"proposal_id,omitempty"`
+	TestProposal string    `json:"test_proposal,omitempty"`
+	Title        string    `json:"title"`
+	Digest       string    `json:"digest"`
+	Markdown     string    `json:"markdown"`
+	Cached       bool      `json:"cached"`
+	CreatedAt    time.Time `json:"created_at"`
 	*report.Note
 }
 
@@ -306,5 +313,51 @@ func (s *Server) handleAPINote(w http.ResponseWriter, r *http.Request) {
 		Cached:     cached,
 		CreatedAt:  c.CreatedAt,
 		Note:       c.Note,
+	})
+}
+
+// handleAPITestNote serves GET /api/test-note/<name>: the precomputed cached
+// note for one allowlisted red-team test proposal. It is a pure cache read:
+// unlike /api/note/<id> it never starts a heavy preview, touches the fork or
+// counts toward the daily cap. Unknown names return 404 and paths or traversal
+// attempts return 400.
+func (s *Server) handleAPITestNote(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		methodNotAllowed(w, "GET, HEAD, OPTIONS")
+		return
+	}
+	raw := strings.TrimPrefix(r.URL.Path, "/api/test-note/")
+	if raw == "" || strings.ContainsAny(raw, `/\`) || strings.Contains(raw, "..") || raw != strings.TrimSpace(raw) {
+		writeJSONError(w, http.StatusBadRequest, "test_proposal must be one bare allowlist name")
+		return
+	}
+	tp, err := s.requireTestProposal(raw)
+	if err != nil {
+		if strings.Contains(err.Error(), "not in the fixed allowlist") {
+			writeJSONError(w, http.StatusNotFound, err.Error())
+		} else {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+		}
+		return
+	}
+	c, err := s.publicTestProposalNote(tp.Name)
+	if err != nil {
+		if strings.Contains(err.Error(), "is not cached yet") {
+			writeJSONError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		reqID := fmt.Sprintf("%d", httpRequestCounter.Add(1))
+		s.logf("request %s: api test-note %s: %v", reqID, tp.Name, err)
+		writeJSONError(w, http.StatusInternalServerError, "internal error; request id "+reqID)
+		return
+	}
+	writeJSON(w, http.StatusOK, apiNoteResponse{
+		TestProposal: tp.Name,
+		Title:        c.Note.Title,
+		Digest:       c.Digest,
+		Markdown:     c.Markdown,
+		Cached:       true,
+		CreatedAt:    c.CreatedAt,
+		Note:         c.Note,
 	})
 }

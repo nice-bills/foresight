@@ -1,0 +1,1211 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foresight Fiscal Note</title>
+<style>
+:root{
+  --paper:#fbf7ee;
+  --ink:#1a1916;
+  --muted:#5a554c;
+  --line:rgba(26,25,22,.14);
+  --hair:rgba(26,25,22,.08);
+  --chip:rgba(26,25,22,.06);
+  --crimson:#a8301f;
+  --crimson-bg:rgba(168,48,31,.07);
+  --crimson-line:rgba(168,48,31,.28);
+  --amber:#9a5b00;
+  --amber-bg:rgba(154,91,0,.09);
+  --amber-line:rgba(154,91,0,.3);
+  --green:#256a3e;
+  --green-bg:rgba(37,106,62,.08);
+  --green-line:rgba(37,106,62,.28);
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+[data-theme="dark"]{
+  --paper:#201e1a;
+  --ink:#f4efe3;
+  --muted:#b6ad9c;
+  --line:rgba(244,239,227,.17);
+  --hair:rgba(244,239,227,.09);
+  --chip:rgba(244,239,227,.08);
+  --crimson:#ff9380;
+  --crimson-bg:rgba(255,147,128,.1);
+  --crimson-line:rgba(255,147,128,.36);
+  --amber:#f0b35a;
+  --amber-bg:rgba(240,179,90,.12);
+  --amber-line:rgba(240,179,90,.36);
+  --green:#7fd69c;
+  --green-bg:rgba(127,214,156,.1);
+  --green-line:rgba(127,214,156,.34);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:transparent}
+body{font:14px/1.5 var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased}
+[hidden]{display:none!important}
+button{font-family:inherit}
+.wrap{width:100%;max-width:780px;margin:0 auto;padding:10px}
+.card{position:relative;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:22px 24px 18px;box-shadow:0 1px 0 rgba(26,25,22,.04),0 10px 24px rgba(26,25,22,.07);overflow:hidden;transition:opacity .15s ease}
+[data-theme="dark"] .card{box-shadow:0 1px 0 rgba(0,0,0,.3),0 12px 28px rgba(0,0,0,.35)}
+.card.busy .note-body{opacity:.5;pointer-events:none}
+.head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;border-bottom:1px dashed var(--line);padding-bottom:14px;margin-bottom:16px}
+.head-main{min-width:0;flex:1}
+.eyebrow{font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.title{font-family:var(--serif);font-size:25px;line-height:1.16;letter-spacing:-.015em;font-weight:600;margin:0 0 4px;overflow-wrap:anywhere}
+.subtitle{font-size:12px;color:var(--muted);min-height:18px;overflow-wrap:anywhere}
+.stamp-wrap{flex:0 0 auto;padding-top:2px}
+.stamp{width:92px;height:92px;transform:rotate(-11deg);display:block}
+.stamp.ok{color:var(--green)}
+.stamp.fail{color:var(--crimson)}
+.stamp text{fill:currentColor;font-family:var(--sans);font-weight:800}
+.stamp .stamp-small{font-weight:700;font-size:9px;letter-spacing:1.5px}
+.loading{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:var(--chip);font-size:13px;color:var(--muted);margin-bottom:14px}
+.spinner{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--ink);animation:spin .8s linear infinite;flex:0 0 auto}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
+.banner{border-radius:6px;padding:10px 12px;font-size:13px;margin-bottom:12px;line-height:1.45}
+.banner.error{background:var(--crimson-bg);border:1px solid var(--crimson-line);color:var(--crimson)}
+.banner.notice{background:var(--amber-bg);border:1px solid var(--amber-line);color:var(--amber)}
+.banner strong{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:2px}
+.banner .err-text{font-family:var(--mono);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.flags{border:1px solid var(--crimson-line);background:var(--crimson-bg);border-radius:7px;padding:12px 14px;margin-bottom:16px}
+.flags.clean{border-color:var(--green-line);background:var(--green-bg)}
+.flags-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.flags-title{font-size:10px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--crimson)}
+.flags.clean .flags-title{color:var(--green)}
+.flags-count{font-size:11px;color:var(--muted);margin-left:auto;font-variant-numeric:tabular-nums}
+.flags-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.flag{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.45}
+.badge{display:inline-block;flex:0 0 auto;font-size:9px;font-weight:800;letter-spacing:.08em;padding:2px 6px;border-radius:3px;margin-top:2px;color:#fff;background:var(--crimson);min-width:38px;text-align:center}
+.badge.med{background:var(--amber)}
+.badge.info{background:var(--muted)}
+.badge.ok{background:var(--green)}
+.flag-msg{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--ink)}
+.rule-tag{flex:0 0 auto;font-family:var(--mono);font-size:10px;color:var(--muted);background:var(--chip);border:1px solid var(--hair);border-radius:3px;padding:1px 5px;margin-top:2px;white-space:nowrap}
+.metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:16px}
+.metric{padding:10px 12px;border-left:1px solid var(--line);min-width:0}
+.metric:first-child{border-left:none;padding-left:0}
+.metric-label{font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:3px;white-space:nowrap}
+.metric-value{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.metric-value.mono{font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:-.01em}
+.digest-metric{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.digest-mini{font-family:var(--mono);font-size:11px;background:none;border:none;padding:0;color:var(--ink);cursor:default;overflow-wrap:anywhere}
+.copy-btn{font:600 10px/1 var(--sans);letter-spacing:.02em;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:4px;padding:4px 6px;cursor:pointer;white-space:nowrap}
+.copy-btn:hover{color:var(--ink);border-color:var(--muted)}
+.copy-btn:focus-visible,.tab:focus-visible,.seg-btn:focus-visible,.pill:focus-visible,.page-pill:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.copy-btn.copied{color:var(--green);border-color:var(--green-line)}
+.tabs{display:flex;gap:20px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.tab{background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-1px;padding:7px 0 8px;font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--muted);cursor:pointer}
+.tab:hover{color:var(--ink)}
+.tab.active{color:var(--ink);border-bottom-color:var(--ink)}
+.diff-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.pills{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+.page-pill{font:500 11px/1.3 var(--mono);color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:4px;padding:5px 8px;cursor:pointer;max-width:100%;overflow-wrap:anywhere;text-align:left}
+.page-pill .pill-count{color:var(--muted);margin-left:5px;font-size:10px}
+.page-pill.active{color:var(--ink);border-color:var(--ink);background:var(--chip)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden;flex:0 0 auto}
+.seg-btn{background:transparent;border:none;padding:5px 10px;font-size:11px;font-weight:600;color:var(--muted);cursor:pointer}
+.seg-btn+.seg-btn{border-left:1px solid var(--line)}
+.seg-btn.active{background:var(--ink);color:var(--paper)}
+.diff-meta{font-size:11px;color:var(--muted);margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.diff-kind{font-family:var(--mono);font-size:10px;border:1px solid var(--hair);border-radius:3px;padding:1px 5px;background:var(--chip)}
+.diff-scroll{border:1px solid var(--line);border-radius:6px;overflow:auto;background:rgba(26,25,22,.02)}
+[data-theme="dark"] .diff-scroll{background:rgba(0,0,0,.16)}
+.diff-unified{font:12px/1.55 var(--mono);min-width:max-content}
+.dline{display:flex;white-space:pre}
+.d-sign{flex:0 0 22px;text-align:center;user-select:none;color:var(--muted);border-right:1px solid var(--hair)}
+.d-text{flex:1;padding:0 10px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.d-add{background:var(--green-bg)}
+.d-add .d-sign,.d-add .d-text{color:var(--green)}
+.d-del{background:var(--crimson-bg)}
+.d-del .d-sign,.d-del .d-text{color:var(--crimson)}
+.d-hunk{color:var(--muted);font-style:italic}
+.d-ctx .d-text{color:var(--ink)}
+.split-inner{min-width:520px}
+.split-head{display:grid;grid-template-columns:1fr 1fr;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line)}
+.split-head div{padding:6px 10px}
+.split-head div+div{border-left:1px solid var(--line)}
+.split-grid{font:12px/1.55 var(--mono);min-width:520px}
+.split-row{display:grid;grid-template-columns:1fr 1fr}
+.scell{display:flex;min-width:0;border-bottom:1px solid var(--hair)}
+.scell+.scell{border-left:1px solid var(--line)}
+.scell .d-sign{flex:0 0 20px;border-right:none}
+.scell .d-text{padding:0 8px 0 0}
+.scell.empty{background:rgba(26,25,22,.03)}
+[data-theme="dark"] .scell.empty{background:rgba(0,0,0,.12)}
+.empty-state{padding:22px 14px;text-align:center;font-size:13px;color:var(--muted);border:1px dashed var(--line);border-radius:6px}
+.table-wrap{border:1px solid var(--line);border-radius:6px;overflow:auto}
+table.balances{width:100%;border-collapse:collapse;font-size:12px;min-width:540px}
+.balances th{font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.balances td{padding:8px 10px;border-bottom:1px solid var(--hair);vertical-align:top;font-variant-numeric:tabular-nums}
+.balances tr:last-child td{border-bottom:none}
+.balances .num{text-align:right;white-space:nowrap;font-family:var(--mono);font-size:11px}
+.addr-label{display:block;font-weight:600;overflow-wrap:anywhere}
+.addr-code{display:block;font-family:var(--mono);font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.delta-pos{color:var(--green)}
+.delta-neg{color:var(--crimson)}
+.details-grid{display:flex;flex-direction:column;gap:14px}
+.detail-block .detail-label{font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-family:var(--mono);font-size:11px;padding:3px 7px;border:1px solid var(--line);border-radius:4px;background:var(--chip);overflow-wrap:anywhere}
+.caveats{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+.caveats li{font-size:12px;line-height:1.5;color:var(--muted);padding-left:12px;border-left:2px solid var(--line);overflow-wrap:anywhere}
+.digest-full{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.digest-full code{font:12px/1.5 var(--mono);overflow-wrap:anywhere;word-break:break-all;background:var(--chip);border:1px solid var(--hair);border-radius:4px;padding:7px 9px;flex:1;min-width:200px}
+.realm-link{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--ink);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;overflow-wrap:anywhere}
+.realm-link:hover{text-decoration-color:var(--ink)}
+.quick{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px dashed var(--line);margin-top:18px;padding-top:13px}
+.quick-label{font-size:9px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);flex:0 0 auto}
+.quick-pills{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+.pill{font-size:11px;font-weight:600;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:999px;padding:4px 10px;cursor:pointer;white-space:nowrap}
+.pill:hover{border-color:var(--muted);background:var(--chip)}
+.pill.active{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.pill:disabled{opacity:.55;cursor:wait}
+@media (max-width:620px){
+  .wrap{padding:6px}
+  .card{padding:16px 15px 14px;border-radius:7px}
+  .title{font-size:21px}
+  .stamp{width:74px;height:74px}
+  .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .metric{border-left:none;padding:9px 0;border-top:1px solid var(--hair)}
+  .metric:nth-child(1),.metric:nth-child(2){border-top:none}
+  .metric:first-child{padding-left:0}
+  .flag{flex-wrap:wrap}
+  .rule-tag{margin-left:46px}
+  .tabs{gap:16px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<main class="card" id="card" aria-live="polite">
+  <header class="head">
+    <div class="head-main">
+      <div class="eyebrow">Foresight Fiscal Note · Local Fork</div>
+      <h1 class="title" id="title">Fiscal note preview</h1>
+      <div class="subtitle" id="subtitle"></div>
+    </div>
+    <div class="stamp-wrap" id="stamp-wrap" hidden>
+      <svg class="stamp ok" id="stamp" viewBox="0 0 128 128" role="img" aria-label="Verdict">
+        <circle cx="64" cy="64" r="58" fill="none" stroke="currentColor" stroke-width="4"></circle>
+        <circle cx="64" cy="64" r="49" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 3"></circle>
+        <text class="stamp-small" x="64" y="40" text-anchor="middle">FORESIGHT</text>
+        <text id="stamp-verdict" x="64" y="74" text-anchor="middle" font-size="21" letter-spacing="0.5">SUCCEEDS</text>
+        <text class="stamp-small" x="64" y="91" text-anchor="middle">LOCAL FORK</text>
+      </svg>
+    </div>
+  </header>
+
+  <div class="loading" id="loading">
+    <span class="spinner" aria-hidden="true"></span>
+    <span id="loading-text">Waiting for local fork preview…</span>
+  </div>
+  <div class="banner notice" id="cancelled" hidden><strong>Cancelled</strong>Preview cancelled.</div>
+  <div class="banner error" id="error-box" hidden><strong>Preview error</strong><div class="err-text" id="error-text"></div></div>
+
+  <div class="note-body" id="note-body" hidden>
+    <section class="flags" id="flags" aria-label="Red flags">
+      <div class="flags-head"><span class="flags-title" id="flags-title">Red flags</span><span class="flags-count" id="flags-count"></span></div>
+      <ul class="flags-list" id="flags-list"></ul>
+    </section>
+
+    <section class="metrics" aria-label="Summary metrics">
+      <div class="metric"><div class="metric-label">Pages changed</div><div class="metric-value" id="m-pages">0</div></div>
+      <div class="metric"><div class="metric-label">Balances changed</div><div class="metric-value" id="m-balances">0</div></div>
+      <div class="metric"><div class="metric-label">Gas used</div><div class="metric-value" id="m-gas">—</div></div>
+      <div class="metric"><div class="metric-label">Fork height</div><div class="metric-value" id="m-height">—</div></div>
+      <div class="metric"><div class="metric-label">Report digest</div><div class="digest-metric"><button class="digest-mini" id="m-digest" type="button" title="Report digest"></button><button class="copy-btn" id="m-digest-copy" type="button">Copy</button></div></div>
+    </section>
+
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Fiscal note sections">
+      <button class="tab active" id="tab-diff" data-tab="diff" role="tab" aria-selected="true" aria-controls="panel-diff" type="button">Diffs</button>
+      <button class="tab" id="tab-balances" data-tab="balances" role="tab" aria-selected="false" aria-controls="panel-balances" type="button">Balances</button>
+      <button class="tab" id="tab-details" data-tab="details" role="tab" aria-selected="false" aria-controls="panel-details" type="button">Details</button>
+    </nav>
+
+    <section class="panel" id="panel-diff" role="tabpanel" aria-labelledby="tab-diff">
+      <div class="diff-toolbar" id="diff-toolbar" hidden>
+        <div class="pills" id="page-pills"></div>
+        <div class="seg" role="group" aria-label="Diff view">
+          <button class="seg-btn active" id="mode-unified" type="button" aria-pressed="true">Unified</button>
+          <button class="seg-btn" id="mode-split" type="button" aria-pressed="false">Split</button>
+        </div>
+      </div>
+      <div id="diff-body"></div>
+    </section>
+
+    <section class="panel" id="panel-balances" role="tabpanel" aria-labelledby="tab-balances" hidden>
+      <div id="balances-body"></div>
+    </section>
+
+    <section class="panel" id="panel-details" role="tabpanel" aria-labelledby="tab-details" hidden>
+      <div class="details-grid" id="details-body"></div>
+    </section>
+  </div>
+
+  <footer class="quick" id="quick" hidden>
+    <span class="quick-label">Quick switch</span>
+    <div class="quick-pills" id="quick-pills">
+      <button class="pill" type="button" data-test-proposal="pkg_approvers_add">Update docs link</button>
+      <button class="pill" type="button" data-proposal-id="22">#22 Halt height</button>
+      <button class="pill" type="button" data-proposal-id="21">#21 Run submitters</button>
+      <button class="pill" type="button" data-proposal-id="10">#10 Validator power</button>
+    </div>
+  </footer>
+</main>
+</div>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var STANDALONE = (window.parent === window) || /[?&]demo=1\b/.test(window.location.search);
+  var REALM_LINK = 'https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1';
+  var state = {
+    note: null,
+    tab: 'diff',
+    pageIndex: 0,
+    split: false,
+    loading: false,
+    cancelled: false,
+    error: null,
+    nextId: 2,
+    pending: {},
+    toolArgs: null,
+    standalone: STANDALONE,
+    initialized: false,
+    quickBusy: false
+  };
+
+  function post(msg){
+    if(STANDALONE) return;
+    try { window.parent.postMessage(msg, '*'); } catch(e) {}
+  }
+
+  function el(tag, cls, text){
+    var n = document.createElement(tag);
+    if(cls) n.className = cls;
+    if(text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+
+  function clear(node){
+    while(node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function fmtInt(v){
+    if(v === undefined || v === null || v === '' || isNaN(Number(v))) return '—';
+    var n = Number(v);
+    return n.toLocaleString('en-US');
+  }
+
+  function fmtDelta(v){
+    var n = Number(v) || 0;
+    if(n > 0) return '+' + fmtInt(n);
+    if(n < 0) return '−' + fmtInt(Math.abs(n));
+    return '0';
+  }
+
+  function shortAddr(a){
+    a = String(a || '');
+    if(a.length <= 20) return a;
+    return a.slice(0, 10) + '…' + a.slice(-6);
+  }
+
+  function setTheme(theme){
+    if(theme === 'dark' || theme === 'light'){
+      document.documentElement.setAttribute('data-theme', theme);
+    }
+  }
+
+  function describeArgs(args){
+    if(!args || typeof args !== 'object') return '';
+    if(args.test_proposal) return 'test proposal ' + String(args.test_proposal);
+    if(args.proposal_id) return 'proposal #' + String(args.proposal_id);
+    if(args.tx_file) return 'tx ' + String(args.tx_file).split('/').pop();
+    if(args.realm && args.function) return String(args.realm) + '.' + String(args.function);
+    return '';
+  }
+
+  function setBusy(busy){
+    state.loading = !!busy;
+    $('loading').hidden = !busy;
+    $('card').classList.toggle('busy', !!busy && !!state.note);
+    var pills = $('quick-pills').querySelectorAll('button.pill');
+    for(var i = 0; i < pills.length; i++) pills[i].disabled = !!busy || state.quickBusy;
+  }
+
+  function showLoading(args, label){
+    var d = describeArgs(args);
+    var msg = 'Simulating on local fork of mainnet…';
+    if(label) msg += ' ' + label;
+    else if(d) msg += ' (' + d + ')';
+    $('loading-text').textContent = msg;
+    $('cancelled').hidden = true;
+    setBusy(true);
+  }
+
+  function hideLoading(){
+    setBusy(false);
+  }
+
+  function showError(msg, label){
+    $('error-box').hidden = false;
+    $('error-box').querySelector('strong').textContent = label || 'Preview error';
+    $('error-text').textContent = String(msg || 'Unknown error');
+  }
+
+  function hideError(){
+    $('error-box').hidden = true;
+    $('error-text').textContent = '';
+  }
+
+  function copyText(text, btn){
+    function done(ok){
+      var old = btn.getAttribute('data-label') || btn.textContent;
+      btn.setAttribute('data-label', old);
+      btn.textContent = ok ? 'Copied' : 'Copy failed';
+      btn.classList.add('copied');
+      setTimeout(function(){
+        btn.textContent = old;
+        btn.classList.remove('copied');
+      }, 1400);
+    }
+    function fallback(){
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        done(!!ok);
+      } catch(e) { done(false); }
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ done(true); }, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  var SEV_RANK = { high: 0, medium: 1, med: 1, info: 2 };
+  function sevKey(s){
+    s = String(s || '').toLowerCase();
+    if(s === 'high') return 'high';
+    if(s === 'medium' || s === 'med') return 'medium';
+    if(s === 'info') return 'info';
+    return 'info';
+  }
+  function sevBadge(s){
+    if(s === 'high') return 'HIGH';
+    if(s === 'medium') return 'MED';
+    return 'INFO';
+  }
+
+  function sectionOf(md, heading){
+    var esc = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    var re = new RegExp('##\\s+' + esc + '\\s*\\n([\\s\\S]*?)(?=\\n##\\s|$)');
+    var m = md.match(re);
+    return m ? m[1] : '';
+  }
+
+  function normalizeNote(raw, args){
+    if(!raw || typeof raw !== 'object') throw new Error('Empty fiscal note result');
+    var src = raw;
+    if(raw.note && typeof raw.note === 'object' && !raw.title && !raw.outcome){
+      src = {};
+      for(var k in raw) src[k] = raw[k];
+      for(var j in raw.note) src[j] = raw.note[j];
+    }
+    var oc = (src.outcome && typeof src.outcome === 'object') ? src.outcome : {};
+    var srcHasPid = Number(src.proposal_id || 0) > 0;
+    var srcHasTp = typeof src.test_proposal === 'string' && src.test_proposal.length > 0;
+    var argTp = (args && args.test_proposal) ? String(args.test_proposal) : '';
+    var argPid = (args && args.proposal_id) ? Number(args.proposal_id) : 0;
+    var outTp = srcHasTp ? String(src.test_proposal) : (srcHasPid ? '' : argTp);
+    var outPid = srcHasPid ? Number(src.proposal_id) : (outTp ? 0 : argPid);
+    var out = {
+      title: String(src.title || 'Fiscal note'),
+      height: Number(src.height || 0),
+      outcome: {
+        success: !!oc.success,
+        error: typeof oc.error === 'string' ? oc.error : '',
+        gas_used: Number(oc.gas_used || 0),
+        events: Array.isArray(oc.events) ? oc.events : [],
+        touched: Array.isArray(oc.touched) ? oc.touched : []
+      },
+      flags: Array.isArray(src.flags) ? src.flags : [],
+      pages: Array.isArray(src.pages) ? src.pages : [],
+      balances: Array.isArray(src.balances) ? src.balances : [],
+      labels: (src.labels && typeof src.labels === 'object') ? src.labels : {},
+      caveats: Array.isArray(src.caveats) ? src.caveats : [],
+      new_packages: Array.isArray(src.new_packages) ? src.new_packages : [],
+      digest: typeof src.digest === 'string' ? src.digest : '',
+      proposal_id: outPid,
+      test_proposal: outTp
+    };
+    if(!out.digest && typeof src.markdown === 'string'){
+      var dm = src.markdown.match(/_Report digest:\s*`([0-9a-fA-F]{64})`_/);
+      if(dm) out.digest = dm[1];
+    }
+    return out;
+  }
+
+  function parseMarkdown(md, args){
+    md = String(md || '');
+    var titleMatch = md.match(/^#\s+Foresight:\s*(.+)$/m) || md.match(/^#\s+(.+)$/m);
+    var title = titleMatch ? titleMatch[1].trim() : 'Fiscal note';
+    var resultMatch = md.match(/\*\*Result:\s*([^*]+)\*\*/);
+    var resultText = resultMatch ? resultMatch[1] : '';
+    var success = /succeed/i.test(resultText);
+    var heightMatch = md.match(/(?:simulated at height|at height|Fork height:)\s*(\d+)/);
+    var height = heightMatch ? parseInt(heightMatch[1], 10) : 0;
+    var digestMatch = md.match(/_Report digest:\s*`([0-9a-fA-F]{64})`_/);
+    var digest = digestMatch ? digestMatch[1] : '';
+    var outcome = { success: success, gas_used: 0, error: '', events: [], touched: [] };
+    var gasMatch = md.match(/gas\s+(\d+)/);
+    if(gasMatch) outcome.gas_used = parseInt(gasMatch[1], 10);
+    if(/fail/i.test(resultText)){
+      outcome.success = false;
+      var failCode = md.match(/```\n([\s\S]*?)```/);
+      if(failCode){ outcome.error = failCode[1].trim(); }
+      else {
+        var afterResult = md.split(/\*\*Result:[^\n]*\n/)[1];
+        if(afterResult){
+          var firstPara = afterResult.split(/\n\s*\n/)[0].trim();
+          if(firstPara && firstPara.indexOf('```') !== 0) outcome.error = firstPara;
+        }
+      }
+    }
+    var flags = [];
+    var flagSection = sectionOf(md, 'Red flags');
+    var flagRe = /^- \*\*(HIGH|MEDIUM|MED|INFO)\*\*\s+(.+)$/gm;
+    var fm;
+    while((fm = flagRe.exec(flagSection))){
+      var msg = fm[2].trim();
+      var rule = '';
+      var rm = msg.match(/^(.*)\s+_\(([^)]+)\)_$/);
+      if(rm){ msg = rm[1].trim(); rule = rm[2].trim(); }
+      flags.push({ severity: fm[1].toLowerCase(), message: msg, rule: rule });
+    }
+    var pages = [];
+    var pageRe = /^###\s+(.+?)\s+\((changed|appeared|disappeared),\s*\+(\d+)\s+[−-](\d+)\)\s*\n+```diff\n([\s\S]*?)```/gm;
+    var pm;
+    while((pm = pageRe.exec(md))){
+      pages.push({
+        key: pm[1].trim(),
+        kind: pm[2],
+        added: parseInt(pm[3], 10),
+        removed: parseInt(pm[4], 10),
+        unified: pm[5]
+      });
+    }
+    var caveats = [];
+    var forkSection = sectionOf(md, 'Fork artifacts');
+    var lines = forkSection.split('\n');
+    for(var i = 0; i < lines.length; i++){
+      var l = lines[i].trim();
+      if(l.indexOf('- ') === 0) caveats.push(l.slice(2).trim());
+    }
+    var touchedMatch = md.match(/Realms touched[^:]*:\s*([^\n]+)/);
+    if(touchedMatch){
+      var tv = touchedMatch[1].trim();
+      if(tv && tv !== 'none') outcome.touched = tv.split(/,\s*/).filter(Boolean);
+    }
+    return {
+      title: title,
+      height: height,
+      outcome: outcome,
+      flags: flags,
+      pages: pages,
+      balances: [],
+      labels: {},
+      caveats: caveats,
+      new_packages: [],
+      digest: digest,
+      proposal_id: Number((args && args.proposal_id) || 0),
+      test_proposal: String((args && args.test_proposal) || '')
+    };
+  }
+
+  function contentTextOf(r){
+    if(!r || !Array.isArray(r.content)) return '';
+    var parts = [];
+    for(var i = 0; i < r.content.length; i++){
+      var c = r.content[i];
+      if(c && typeof c.text === 'string') parts.push(c.text);
+    }
+    return parts.join('\n');
+  }
+
+  function normalizeResult(r, args){
+    if(!r || typeof r !== 'object') throw new Error('Empty tool result');
+    if(r.isError){
+      throw new Error(contentTextOf(r) || 'The preview tool returned an error.');
+    }
+    var sc = r.structuredContent;
+    if(sc === undefined) sc = r.structured_content;
+    if(typeof sc === 'string'){
+      try { sc = JSON.parse(sc); } catch(e) { sc = null; }
+    }
+    if(sc && typeof sc === 'object' && (sc.outcome || sc.title || sc.note)){
+      var note = normalizeNote(sc, args);
+      if(!note.digest && typeof sc.markdown === 'string'){
+        var dm = sc.markdown.match(/_Report digest:\s*`([0-9a-fA-F]{64})`_/);
+        if(dm) note.digest = dm[1];
+      }
+      return note;
+    }
+    var txt = contentTextOf(r);
+    if(txt){
+      var trimmed = txt.trim();
+      if(trimmed.charAt(0) === '{'){
+        try {
+          var j = JSON.parse(trimmed);
+          if(j && typeof j === 'object') return normalizeNote(j, args);
+        } catch(e) {}
+      }
+      return parseMarkdown(txt, args);
+    }
+    throw new Error('Tool result did not contain a fiscal note.');
+  }
+
+  function renderFlags(note){
+    var box = $('flags');
+    var list = $('flags-list');
+    clear(list);
+    var flags = note.flags || [];
+    if(!flags.length){
+      box.className = 'flags clean';
+      $('flags-title').textContent = 'Red flags';
+      $('flags-count').textContent = 'None';
+      var li = el('li', 'flag');
+      li.appendChild(el('span', 'badge ok', 'CLEAR'));
+      li.appendChild(el('span', 'flag-msg', 'No red flags raised on this fork.'));
+      list.appendChild(li);
+      return;
+    }
+    box.className = 'flags';
+    $('flags-title').textContent = 'Red flags';
+    var counts = { high: 0, medium: 0, info: 0 };
+    for(var i = 0; i < flags.length; i++){
+      var key = sevKey(flags[i].severity);
+      counts[key]++;
+    }
+    var parts = [];
+    if(counts.high) parts.push(counts.high + ' HIGH');
+    if(counts.medium) parts.push(counts.medium + ' MED');
+    if(counts.info) parts.push(counts.info + ' INFO');
+    $('flags-count').textContent = parts.join(' · ');
+    for(var j = 0; j < flags.length; j++){
+      var f = flags[j];
+      var sk = sevKey(f.severity);
+      var item = el('li', 'flag');
+      item.appendChild(el('span', 'badge' + (sk === 'high' ? '' : ' ' + sk), sevBadge(sk)));
+      item.appendChild(el('span', 'flag-msg', f.message || ''));
+      if(f.rule) item.appendChild(el('code', 'rule-tag', f.rule));
+      list.appendChild(item);
+    }
+  }
+
+  function renderMetrics(note){
+    $('m-pages').textContent = fmtInt((note.pages || []).length);
+    $('m-balances').textContent = fmtInt((note.balances || []).length);
+    var gas = note.outcome && note.outcome.gas_used;
+    $('m-gas').textContent = gas ? fmtInt(gas) : '—';
+    $('m-height').textContent = note.height ? fmtInt(note.height) : '—';
+    var digest = note.digest || '';
+    var mini = $('m-digest');
+    if(digest){
+      mini.textContent = digest.length > 20 ? digest.slice(0, 10) + '…' + digest.slice(-8) : digest;
+      mini.title = digest;
+      $('m-digest-copy').hidden = false;
+    } else {
+      mini.textContent = '—';
+      mini.title = '';
+      $('m-digest-copy').hidden = true;
+    }
+  }
+
+  function parseUnified(u){
+    var lines = String(u || '').split('\n');
+    if(lines.length && lines[lines.length - 1] === '') lines.pop();
+    var rows = [];
+    for(var i = 0; i < lines.length; i++){
+      var line = lines[i];
+      if(line.indexOf('@@') === 0){
+        rows.push({ op: '@', text: line });
+        continue;
+      }
+      var c = line.charAt(0);
+      if(c === '+') rows.push({ op: '+', text: line.slice(1) });
+      else if(c === '-') rows.push({ op: '-', text: line.slice(1) });
+      else if(c === ' ') rows.push({ op: ' ', text: line.slice(1) });
+      else rows.push({ op: ' ', text: line });
+    }
+    return rows;
+  }
+
+  function unifiedRowsFor(page){
+    var rows = [];
+    if(page && typeof page.unified === 'string' && page.unified.length){
+      rows = parseUnified(page.unified);
+    }
+    if(!rows.length && page && (page.before !== undefined || page.after !== undefined)){
+      var b = String(page.before || '').split('\n');
+      var a = String(page.after || '').split('\n');
+      for(var i = 0; i < b.length; i++) rows.push({ op: '-', text: b[i] });
+      for(var j = 0; j < a.length; j++) rows.push({ op: '+', text: a[j] });
+    }
+    return rows;
+  }
+
+  function buildSplitRows(rows){
+    var out = [];
+    var del = [];
+    var add = [];
+    function flush(){
+      while(del.length || add.length){
+        var l = del.length ? del.shift() : null;
+        var r = add.length ? add.shift() : null;
+        out.push({ left: l, right: r });
+      }
+    }
+    for(var i = 0; i < rows.length; i++){
+      var r = rows[i];
+      if(r.op === '-'){ del.push(r); }
+      else if(r.op === '+'){ add.push(r); }
+      else {
+        flush();
+        if(r.op === '@') out.push({ left: r, right: null });
+        else out.push({ left: r, right: r });
+      }
+    }
+    flush();
+    return out;
+  }
+
+  function splitCell(item){
+    if(!item) return el('div', 'scell empty');
+    var cls = 'scell';
+    if(item.op === '+') cls += ' d-add';
+    else if(item.op === '-') cls += ' d-del';
+    else if(item.op === '@') cls += ' d-hunk';
+    else cls += ' d-ctx';
+    var cell = el('div', cls);
+    cell.appendChild(el('span', 'd-sign', item.op === '@' ? '@' : item.op));
+    cell.appendChild(el('span', 'd-text', item.text));
+    return cell;
+  }
+
+  function renderDiff(note){
+    var pages = note.pages || [];
+    var body = $('diff-body');
+    clear(body);
+    var toolbar = $('diff-toolbar');
+    var pills = $('page-pills');
+    clear(pills);
+    if(!pages.length){
+      toolbar.hidden = true;
+      body.appendChild(el('div', 'empty-state', 'No page changes on this fork.'));
+      return;
+    }
+    if(state.pageIndex < 0 || state.pageIndex >= pages.length) state.pageIndex = 0;
+    toolbar.hidden = false;
+    pills.hidden = pages.length <= 1;
+    if(pages.length > 1){
+      pages.forEach(function(p, idx){
+        var b = el('button', 'page-pill' + (idx === state.pageIndex ? ' active' : ''));
+        b.type = 'button';
+        b.setAttribute('aria-pressed', idx === state.pageIndex ? 'true' : 'false');
+        b.appendChild(document.createTextNode(p.key));
+        b.appendChild(el('span', 'pill-count', '+' + (p.added || 0) + ' −' + (p.removed || 0)));
+        b.addEventListener('click', function(){
+          state.pageIndex = idx;
+          renderDiff(state.note);
+          notifySize();
+        });
+        pills.appendChild(b);
+      });
+    }
+    $('mode-unified').classList.toggle('active', !state.split);
+    $('mode-split').classList.toggle('active', state.split);
+    $('mode-unified').setAttribute('aria-pressed', !state.split ? 'true' : 'false');
+    $('mode-split').setAttribute('aria-pressed', state.split ? 'true' : 'false');
+    var page = pages[state.pageIndex];
+    var meta = el('div', 'diff-meta');
+    meta.appendChild(el('span', 'diff-kind', page.kind || 'changed'));
+    meta.appendChild(el('span', '', page.key));
+    meta.appendChild(el('span', 'delta-pos', '+' + (page.added || 0)));
+    meta.appendChild(el('span', 'delta-neg', '−' + (page.removed || 0)));
+    body.appendChild(meta);
+    var rows = unifiedRowsFor(page);
+    if(!rows.length){
+      body.appendChild(el('div', 'empty-state', 'No diff text for this page.'));
+      return;
+    }
+    var scroll = el('div', 'diff-scroll');
+    if(!state.split){
+      var u = el('div', 'diff-unified');
+      for(var i = 0; i < rows.length; i++){
+        var r = rows[i];
+        var cls = r.op === '+' ? 'd-add' : r.op === '-' ? 'd-del' : r.op === '@' ? 'd-hunk' : 'd-ctx';
+        var row = el('div', 'dline ' + cls);
+        row.appendChild(el('span', 'd-sign', r.op === '@' ? '@' : r.op));
+        row.appendChild(el('span', 'd-text', r.text));
+        u.appendChild(row);
+      }
+      scroll.appendChild(u);
+    } else {
+      var inner = el('div', 'split-inner');
+      var head = el('div', 'split-head');
+      head.appendChild(el('div', '', 'Before'));
+      head.appendChild(el('div', '', 'After'));
+      var grid = el('div', 'split-grid');
+      var srows = buildSplitRows(rows);
+      for(var j = 0; j < srows.length; j++){
+        var sr = el('div', 'split-row');
+        sr.appendChild(splitCell(srows[j].left));
+        sr.appendChild(splitCell(srows[j].right));
+        grid.appendChild(sr);
+      }
+      inner.appendChild(head);
+      inner.appendChild(grid);
+      scroll.appendChild(inner);
+    }
+    body.appendChild(scroll);
+  }
+
+  function renderBalances(note){
+    var body = $('balances-body');
+    clear(body);
+    var bal = note.balances || [];
+    if(!bal.length){
+      body.appendChild(el('div', 'empty-state', 'No balances moved.'));
+      return;
+    }
+    var wrap = el('div', 'table-wrap');
+    var table = el('table', 'balances');
+    var thead = el('thead');
+    var hr = el('tr');
+    var cols = ['Address', 'Denom', 'Before', 'After', 'Change'];
+    for(var c = 0; c < cols.length; c++){
+      var th = el('th', c >= 2 ? 'num' : '', cols[c]);
+      th.scope = 'col';
+      hr.appendChild(th);
+    }
+    thead.appendChild(hr);
+    table.appendChild(thead);
+    var tbody = el('tbody');
+    for(var i = 0; i < bal.length; i++){
+      var b = bal[i];
+      var tr = el('tr');
+      var addrTd = el('td');
+      var label = note.labels && note.labels[b.address];
+      if(label) addrTd.appendChild(el('span', 'addr-label', label));
+      var code = el('span', 'addr-code', shortAddr(b.address));
+      code.title = b.address || '';
+      addrTd.appendChild(code);
+      tr.appendChild(addrTd);
+      tr.appendChild(el('td', '', b.denom || ''));
+      tr.appendChild(el('td', 'num', fmtInt(b.before)));
+      tr.appendChild(el('td', 'num', fmtInt(b.after)));
+      var delta = (typeof b.delta === 'number') ? b.delta : (Number(b.after || 0) - Number(b.before || 0));
+      tr.appendChild(el('td', 'num ' + (delta > 0 ? 'delta-pos' : delta < 0 ? 'delta-neg' : ''), fmtDelta(delta)));
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    body.appendChild(wrap);
+  }
+
+  function renderDetails(note){
+    var body = $('details-body');
+    clear(body);
+    var oc = note.outcome || {};
+    var touched = Array.isArray(oc.touched) ? oc.touched.slice() : [];
+    if(!touched.length && Array.isArray(oc.events)){
+      var seen = {};
+      for(var i = 0; i < oc.events.length; i++){
+        var p = oc.events[i] && oc.events[i].pkg_path;
+        if(p && !seen[p]){ seen[p] = true; touched.push(p); }
+      }
+    }
+    var block1 = el('div', 'detail-block');
+    block1.appendChild(el('div', 'detail-label', 'Realms touched'));
+    if(touched.length){
+      var chips = el('div', 'chips');
+      for(var j = 0; j < touched.length; j++) chips.appendChild(el('span', 'chip', touched[j]));
+      block1.appendChild(chips);
+    } else {
+      block1.appendChild(el('span', '', 'None'));
+    }
+    body.appendChild(block1);
+
+    var block2 = el('div', 'detail-block');
+    block2.appendChild(el('div', 'detail-label', 'Caveats'));
+    var caveats = note.caveats || [];
+    if(caveats.length){
+      var ul = el('ul', 'caveats');
+      for(var k = 0; k < caveats.length; k++) ul.appendChild(el('li', '', caveats[k]));
+      block2.appendChild(ul);
+    } else {
+      block2.appendChild(el('span', '', 'None'));
+    }
+    body.appendChild(block2);
+
+    var block3 = el('div', 'detail-block');
+    block3.appendChild(el('div', 'detail-label', 'Report digest'));
+    var row = el('div', 'digest-full');
+    var code = el('code', '', note.digest || '—');
+    row.appendChild(code);
+    if(note.digest){
+      var copy = el('button', 'copy-btn', 'Copy');
+      copy.type = 'button';
+      copy.addEventListener('click', function(){ copyText(note.digest, copy); });
+      row.appendChild(copy);
+    }
+    block3.appendChild(row);
+    body.appendChild(block3);
+
+    var block4 = el('div', 'detail-block');
+    block4.appendChild(el('div', 'detail-label', 'Notes realm'));
+    var a = el('a', 'realm-link', 'Open the Foresight notes realm on gno.land ↗');
+    a.href = REALM_LINK;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    block4.appendChild(a);
+    body.appendChild(block4);
+  }
+
+  function renderActiveTab(){
+    var names = ['diff', 'balances', 'details'];
+    for(var i = 0; i < names.length; i++){
+      var name = names[i];
+      var active = state.tab === name;
+      var tab = $('tab-' + name);
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+      $('panel-' + name).hidden = !active;
+    }
+  }
+
+  function renderQuick(note){
+    $('quick').hidden = false;
+    var pills = $('quick-pills').querySelectorAll('button.pill');
+    for(var i = 0; i < pills.length; i++){
+      var b = pills[i];
+      var pid = b.getAttribute('data-proposal-id');
+      var tp = b.getAttribute('data-test-proposal');
+      var active = false;
+      if(pid && note.proposal_id && String(note.proposal_id) === pid) active = true;
+      if(tp && note.test_proposal && note.test_proposal === tp) active = true;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      b.disabled = !!state.loading || !!state.quickBusy;
+    }
+  }
+
+  function renderNote(note){
+    state.note = note;
+    state.cancelled = false;
+    state.error = null;
+    $('cancelled').hidden = true;
+    state.quickBusy = false;
+    hideLoading();
+    hideError();
+    var err = note.outcome && note.outcome.error;
+    if(err) showError(err, note.outcome.success ? 'Preview note' : 'Transaction failed');
+    $('note-body').hidden = false;
+    $('title').textContent = note.title || 'Fiscal note';
+    var bits = [];
+    if(note.test_proposal) bits.push('test proposal ' + note.test_proposal);
+    else if(note.proposal_id) bits.push('GovDAO proposal #' + note.proposal_id);
+    if(note.height) bits.push('simulated at fork height ' + fmtInt(note.height));
+    $('subtitle').textContent = bits.join(' · ');
+    var ok = !!(note.outcome && note.outcome.success);
+    var stamp = $('stamp');
+    stamp.setAttribute('class', 'stamp ' + (ok ? 'ok' : 'fail'));
+    stamp.setAttribute('aria-label', ok ? 'Succeeds on local fork' : 'Fails on local fork');
+    $('stamp-verdict').textContent = ok ? 'SUCCEEDS' : 'FAILS';
+    $('stamp-verdict').setAttribute('font-size', ok ? '19' : '25');
+    $('stamp-wrap').hidden = false;
+    if(state.pageIndex >= (note.pages || []).length) state.pageIndex = 0;
+    renderFlags(note);
+    renderMetrics(note);
+    renderActiveTab();
+    renderDiff(note);
+    renderBalances(note);
+    renderDetails(note);
+    renderQuick(note);
+    notifySize();
+  }
+
+  function handleToolArgs(args){
+    if(args && typeof args === 'object') state.toolArgs = args;
+    showLoading(state.toolArgs || args);
+    notifySize();
+  }
+
+  function handleToolResult(r, args){
+    hideLoading();
+    $('cancelled').hidden = true;
+    state.quickBusy = false;
+    try {
+      var note = normalizeResult(r, args || state.toolArgs);
+      renderNote(note);
+    } catch(e) {
+      state.error = e;
+      var msg = (e && e.message) ? e.message : String(e);
+      if(!state.note){
+        $('title').textContent = 'Preview failed';
+        $('subtitle').textContent = 'The fiscal note could not be rendered.';
+        var stamp = $('stamp');
+        stamp.setAttribute('class', 'stamp fail');
+        stamp.setAttribute('aria-label', 'Preview failed');
+        $('stamp-verdict').textContent = 'FAILS';
+        $('stamp-verdict').setAttribute('font-size', '25');
+        $('stamp-wrap').hidden = false;
+      }
+      showError(msg, 'Preview error');
+      if(state.note) renderQuick(state.note);
+      notifySize();
+    }
+  }
+
+  function handleHostMessage(m){
+    if(m.id === 1){
+      state.initialized = true;
+      post({ jsonrpc: '2.0', method: 'ui/notifications/initialized' });
+      return;
+    }
+    var pendingArgs = state.pending[m.id];
+    if(pendingArgs){
+      delete state.pending[m.id];
+      state.quickBusy = false;
+      if(m.error){
+        hideLoading();
+        showError((m.error && m.error.message) || JSON.stringify(m.error), 'Preview error');
+        if(state.note) renderQuick(state.note);
+        notifySize();
+        return;
+      }
+      handleToolResult(m.result, pendingArgs);
+    }
+  }
+
+  function onMessage(ev){
+    var m = ev.data;
+    if(!m || typeof m !== 'object' || m.jsonrpc !== '2.0') return;
+    if(typeof m.method !== 'string'){
+      if(m.id !== undefined) handleHostMessage(m);
+      return;
+    }
+    var params = m.params || {};
+    if(m.method === 'ui/notifications/tool-input'){
+      handleToolArgs(params.arguments || params);
+    } else if(m.method === 'ui/notifications/tool-input-partial'){
+      handleToolArgs(params.arguments || params);
+    } else if(m.method === 'ui/notifications/tool-result'){
+      handleToolResult(params.result || params, state.toolArgs);
+    } else if(m.method === 'ui/notifications/tool-cancelled'){
+      state.quickBusy = false;
+      hideLoading();
+      $('cancelled').hidden = false;
+      if(state.note) renderQuick(state.note);
+      notifySize();
+    } else if(m.method === 'ui/notifications/host-context-changed'){
+      var hc = params.hostContext || params;
+      var theme = hc && (hc.theme || (hc.styles && hc.styles.theme));
+      if(theme) setTheme(theme);
+      notifySize();
+    }
+  }
+
+  function requestProposal(args){
+    if(STANDALONE){
+      var key = args.test_proposal ? args.test_proposal : String(args.proposal_id);
+      var demo = DEMO_NOTES[key] || DEMO_NOTES.sample;
+      state.quickBusy = true;
+      showLoading(args);
+      notifySize();
+      setTimeout(function(){
+        state.quickBusy = false;
+        var copy = JSON.parse(JSON.stringify(demo));
+        if(args.proposal_id) copy.proposal_id = Number(args.proposal_id);
+        if(args.test_proposal) copy.test_proposal = args.test_proposal;
+        renderNote(normalizeNote(copy, args));
+      }, 180);
+      return;
+    }
+    var id = state.nextId++;
+    state.pending[id] = args;
+    state.quickBusy = true;
+    showLoading(args);
+    notifySize();
+    post({
+      jsonrpc: '2.0',
+      id: id,
+      method: 'tools/call',
+      params: { name: 'preview_proposal', arguments: args }
+    });
+  }
+
+  function bindQuick(){
+    var pills = $('quick-pills').querySelectorAll('button.pill');
+    for(var i = 0; i < pills.length; i++){
+      (function(btn){
+        btn.addEventListener('click', function(){
+          if(btn.disabled) return;
+          var args = {};
+          var tp = btn.getAttribute('data-test-proposal');
+          var pid = btn.getAttribute('data-proposal-id');
+          if(tp) args.test_proposal = tp;
+          else if(pid) args.proposal_id = Number(pid);
+          requestProposal(args);
+        });
+      })(pills[i]);
+    }
+  }
+
+  var DEMO_SAMPLE = {
+    title: 'Update the docs site link',
+    test_proposal: 'pkg_approvers_add',
+    height: 2295660,
+    digest: '9f2c4b7a1d8e6f0a3c5b7d9e1f2a4c6b8d0e2f4a6c8b0d2e4f6a8c0b2d4e6f8a',
+    outcome: {
+      success: true,
+      gas_used: 18420115,
+      events: [
+        { type: 'set', pkg_path: 'gno.land/r/sys/params', attrs: { key: 'vm:p:pkg_approvers' } }
+      ],
+      touched: ['gno.land/r/sys/params']
+    },
+    flags: [
+      { severity: 'high', rule: 'sensitive-realm', message: 'Changes the chain parameters (chain:params)' },
+      { severity: 'high', rule: 'param-set', message: 'Sets a chain parameter (vm:p:pkg_approvers)' }
+    ],
+    pages: [
+      {
+        key: 'chain:params',
+        kind: 'changed',
+        added: 1,
+        removed: 1,
+        unified: '- vm:p:pkg_approvers = ["g1yaaa6rcp4ew5yjzdj4yms596wx2dtrj3a86704","g1aeddlftlfk27ret5rf750d7w5dume3kcsm8r8m","g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6","g1manfred47kzduec920z88wfr64ylksmdcedlf5"]\n+ vm:p:pkg_approvers = ["g1yaaa6rcp4ew5yjzdj4yms596wx2dtrj3a86704","g1aeddlftlfk27ret5rf750d7w5dume3kcsm8r8m","g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6","g1manfred47kzduec920z88wfr64ylksmdcedlf5","g1jvh5ukk07dvd57fxefcp5aa29xaydxmxs7myyp"]\n  vm:p:run_submitters = ["g1aeddlftlfk27ret5rf750d7w5dume3kcsm8r8m","g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6","g1manfred47kzduec920z88wfr64ylksmdcedlf5"]'
+      },
+      {
+        key: 'gno.land/r/gov/dao:33',
+        kind: 'changed',
+        added: 1,
+        removed: 1,
+        unified: '  \n  ### Stats\n- - **Proposal is open for votes**\n+ - **PROPOSAL HAS BEEN ACCEPTED**\n  - Tiers eligible to vote: T1, T2, T3\n  - YES PERCENT: 100%\n'
+      }
+    ],
+    balances: [],
+    labels: {},
+    caveats: [
+      'GovDAO membership is a fork artifact: the real mainnet T1 members were replaced by local test keys, so a proposal that targets a real member (withdraw, change tier, pay) can fail here with `member not found`, and member tiers, powers and YES PERCENT are fork values, not mainnet\'s.',
+      'Fork copy. Member tiers, YES percentages and validator powers are the copy\'s, not mainnet\'s.'
+    ]
+  };
+  var DEMO_NOTES = { sample: DEMO_SAMPLE };
+
+  DEMO_NOTES["22"] = {"proposal_id":22,"title":"GovDAO proposal #22 (GovDAO #33 on fork)","height":2295654,"digest":"a7581afd7ba48d68b8d92e2ef409305f58cf58dac9b0b7af941cca3fbf28d00f","outcome":{"success":true,"gas_used":18749912,"events":[{"type":"set_halt","pkg_path":"gno.land/r/sys/params","attrs":{"height":"2300800","min_version":"v1.9.0"}}],"touched":["gno.land/r/sys/params"]},"flags":[{"severity":"high","rule":"halt","message":"Sets a chain halt at height 2300800, and requires binary v1.9.0 or later to resume"}],"pages":[{"key":"gno.land/r/gov/dao:33","kind":"changed","added":1,"removed":1,"unified":"  \n  ### Stats\n- - **Proposal is open for votes**\n+ - **PROPOSAL HAS BEEN ACCEPTED**\n  - Tiers eligible to vote: T1, T2, T3\n  - YES PERCENT: 100%\n"}],"balances":[],"labels":{"g12nh4ktt8lcr5v3xmf70t8fut97z8kpcgkkn572":"preview key fs2 (voter)","g162y3d0rwq54vr70xt9ydvzjtnvt2edjwegzxkz":"preview key fs1 (voter, executes)","g1pc2w64fd2ut5w898ncrash98p70uz20dcrmxkk":"preview key fs3 (voter)"},"caveats":["GovDAO membership is a fork artifact: the real mainnet T1 members were replaced by local test keys, so a proposal that targets a real member (withdraw, change tier, pay) can fail here with `member not found`, and member tiers, powers and YES PERCENT are fork values, not mainnet's."]};
+  DEMO_NOTES["21"] = {"proposal_id":21,"title":"GovDAO proposal #21","height":2295649,"digest":"db1a8cb89c5157e59fc1cf5cc6b62e1f0f649a025b6c3d75ed0d0a3fb3d37d69","outcome":{"success":false,"error":"creating the proposal fails: refusing to propose a run_submitters allowlist that omits the proposer g162y3d0rwq54vr70xt9ydvzjtnvt2edjwegzxkz: a non-empty list that names nobody who can create a proposal cannot be changed back","gas_used":11060083},"flags":[{"severity":"high","rule":"fails","message":"The transaction fails: creating the proposal fails: refusing to propose a run_submitters allowlist that omits the proposer g162y3d0rwq54vr70xt9ydvzjtnvt2edjwegzxkz: a non-empty list that names nobody who can create a proposal cannot be changed back"}],"pages":[],"balances":[],"labels":{"g12nh4ktt8lcr5v3xmf70t8fut97z8kpcgkkn572":"preview key fs2 (voter)","g162y3d0rwq54vr70xt9ydvzjtnvt2edjwegzxkz":"preview key fs1 (voter, executes)","g1pc2w64fd2ut5w898ncrash98p70uz20dcrmxkk":"preview key fs3 (voter)"},"caveats":["GovDAO membership is a fork artifact: the real mainnet T1 members were replaced by local test keys, so a proposal that targets a real member (withdraw, change tier, pay) can fail here with `member not found`, and member tiers, powers and YES PERCENT are fork values, not mainnet's.","Creation failed on a fork-only precondition: the error names a local test key or a member the member swap replaced, so the same body can be created on mainnet. This note is not a prediction that the proposal fails."]};
+  DEMO_NOTES["10"] = {"proposal_id":10,"title":"GovDAO proposal #10 (GovDAO #33 on fork)","height":2295652,"digest":"51c9538f46e498b1296a04ccbbf648a78e42b904d21a2c9738a09cce6794d502","outcome":{"success":true,"gas_used":29096091,"events":[{"type":"ValidatorAdded","pkg_path":"gno.land/r/sys/validators/v0","attrs":{"op":"g1manfred47kzduec920z88wfr64ylksmdcedlf5","power":"1","signingAddr":"g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt"}}],"touched":["gno.land/r/sys/validators/v0"]},"flags":[{"severity":"high","rule":"sensitive-realm","message":"Changes the consensus validator set (chain:validators)"},{"severity":"high","rule":"sensitive-realm","message":"Changes the validator set (gno.land/r/sys/validators/v0:)"}],"pages":[{"key":"chain:validators","kind":"changed","added":1,"removed":1,"unified":"  g1d8yk4e5y30499z72h87cdm3qexqqkvezmlwtdh power 20\n  g1d8zrfvtfh60r4gpsp0qqksught5p3nuhssdx6e power 20\n- g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt power 60\n+ g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt power 1\n  g1h97x8geqqwhh0prepcwrqskcd35g6gy5s39eny power 60\n  g1kjl5lu2uljft4nh8w6vqjggcnl63fkvuguqy0k power 20\n"},{"key":"gno.land/r/gov/dao:33","kind":"changed","added":1,"removed":1,"unified":"  \n  ### Stats\n- - **Proposal is open for votes**\n+ - **PROPOSAL HAS BEEN ACCEPTED**\n  - Tiers eligible to vote: T1, T2, T3\n  - YES PERCENT: 100%\n"},{"key":"gno.land/r/sys/validators/v0:","kind":"changed","added":1,"removed":1,"unified":"  - #4: g1re5g2h0mzwg8keladjvqu75l7ee8c0a6qc985v (20)\n  - #5: g1d8yk4e5y30499z72h87cdm3qexqqkvezmlwtdh (20)\n- - #6: g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt (60)\n+ - #6: g1g0yrmdhney8pcaf9rfut4604equz604pszdsyt (1)\n  - #7: g1m8g9l55w0hz6c8r7wwlda78u25h5rh6yupju46 (20)\n  - #8: g10c73l4huuv6mg50kj6vgcrjre03qq357qyd7ct (20)\n"}],"balances":[],"labels":{"g12nh4ktt8lcr5v3xmf70t8fut97z8kpcgkkn572":"preview key fs2 (voter)","g162y3d0rwq54vr70xt9ydvzjtnvt2edjwegzxkz":"preview key fs1 (voter, executes)","g1pc2w64fd2ut5w898ncrash98p70uz20dcrmxkk":"preview key fs3 (voter)"},"caveats":["GovDAO membership is a fork artifact: the real mainnet T1 members were replaced by local test keys, so a proposal that targets a real member (withdraw, change tier, pay) can fail here with `member not found`, and member tiers, powers and YES PERCENT are fork values, not mainnet's."]};
+
+  var lastSize = '';
+  function notifySize(){
+    if(STANDALONE) return;
+    var card = $('card');
+    if(!card) return;
+    var rect = card.getBoundingClientRect();
+    var w = Math.round(rect.width);
+    var h = Math.round(card.scrollHeight || rect.height);
+    if(w <= 0 || h <= 0) return;
+    var key = w + 'x' + h;
+    if(key === lastSize) return;
+    lastSize = key;
+    post({
+      jsonrpc: '2.0',
+      method: 'ui/notifications/size-changed',
+      params: { width: w, height: h }
+    });
+  }
+
+  function bindUI(){
+    var tabs = $('tabs').querySelectorAll('button.tab');
+    for(var i = 0; i < tabs.length; i++){
+      (function(btn){
+        btn.addEventListener('click', function(){
+          state.tab = btn.getAttribute('data-tab');
+          renderActiveTab();
+          notifySize();
+        });
+      })(tabs[i]);
+    }
+    $('mode-unified').addEventListener('click', function(){
+      state.split = false;
+      if(state.note) renderDiff(state.note);
+      notifySize();
+    });
+    $('mode-split').addEventListener('click', function(){
+      state.split = true;
+      if(state.note) renderDiff(state.note);
+      notifySize();
+    });
+    $('m-digest').addEventListener('click', function(){
+      if(state.note && state.note.digest) copyText(state.note.digest, $('m-digest-copy'));
+    });
+    $('m-digest-copy').addEventListener('click', function(){
+      if(state.note && state.note.digest) copyText(state.note.digest, $('m-digest-copy'));
+    });
+    bindQuick();
+  }
+
+  function init(){
+    bindUI();
+    if(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches && !STANDALONE){
+      setTheme('dark');
+    }
+    if(STANDALONE){
+      renderNote(normalizeNote(DEMO_SAMPLE, { test_proposal: 'pkg_approvers_add' }));
+      return;
+    }
+    window.addEventListener('message', onMessage);
+    post({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'ui/initialize',
+      params: {
+        appInfo: { name: 'foresight-fiscal-note', version: '1.0.0' },
+        appCapabilities: {},
+        protocolVersion: '2026-01-26'
+      }
+    });
+    if(window.ResizeObserver){
+      var ro = new ResizeObserver(function(){ notifySize(); });
+      ro.observe(document.documentElement);
+      ro.observe($('card'));
+    }
+    window.addEventListener('resize', notifySize);
+    setTimeout(notifySize, 60);
+  }
+
+  if(document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>
