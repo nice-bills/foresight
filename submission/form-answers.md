@@ -59,6 +59,12 @@ Foresight helps people who vote on changes to the Gno network see what a change 
 
 On gno.land, GovDAO (the group that votes on the network's rules) decides by proposal. A proposal is a small program. Its page shows the title, the description and a line of text from the executor. The code that runs is in the transaction that created it. The built-in check, `gnokey -simulate`, reports gas and errors, not what changed.
 
+## Who it's for
+
+- **GovDAO voters and members:** Read a one-page fiscal note in gnoweb (`notes/v1`) or ask Claude/any MCP agent before voting, instead of trusting a proposal title or auditing raw Gno source. Anyone can independently re-run Foresight and call `Attest` on chain to verify a note's digest.
+- **Realm and package developers:** Dry-run an upgrade, transaction, or realm call (`preview -tx`, `preview -msg-call`) on a local copy of mainnet before shipping — see exact revert errors, rendered page diffs, and balance deltas.
+- **AI agents, wallets, and governance tools:** Connect with zero install to the hosted MCP server (`https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp`) or run locally (`foresight mcp serve`) for structured Markdown/JSON notes and an inline interactive MCP App card (`ui://foresight/fiscal-note.html`) with Unified/Split diffs.
+
 ## How it works
 
 1. You give Foresight a proposal file, a transaction file, or one realm call.
@@ -77,10 +83,9 @@ On gno.land, GovDAO (the group that votes on the network's rules) decides by pro
 
 - Effects, not words: page diffs, balance changes, permission, member and validator changes.
 - HIGH and MED red flags, built from what changed, even when the proposal hides it. 14 disguised red-team proposals are each flagged HIGH.
-- The exact error when a transaction would fail.
-- A watcher that previews each new GovDAO proposal.
-- A warm node mode: 4.17 s against 21.8 s cold.
-- Notes on chain: a realm stores each note as an immutable version, so voters can read it in gnoweb.
+- Zero-install hosted MCP + interactive MCP App card (`ui://foresight/fiscal-note.html`): renders inline inside `claude.ai` and MCP App hosts with live Unified/Split diff toggle.
+- Live mainnet Gno realm (`notes/v1` + `pagediff/v0`): reads `gno.land/r/gov/dao` directly on chain, computes bounded page diffs and static executor risk flags on chain, stores immutable note versions, and accepts permissionless `Attest` verifications.
+- The exact error when a transaction would fail, plus `foresight watch` and warm node mode (4.17 s vs 21.8 s cold).
 
 ## Measured (with the misses)
 

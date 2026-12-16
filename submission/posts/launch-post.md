@@ -1,31 +1,34 @@
 # Launch post (draft, not posted)
 
-For the day the submission goes in. One post, with the film. Fill the TODOs; delete any line that is not true that day.
+Ready to post from the owner's account. All links below were checked live (HTTP 200) on 2026-12-16.
 
 ```
-Foresight is live for the Gnome Tavern hackathon.
+Foresight is live on Gno.land mainnet for the Gnome Tavern hackathon.
 
-It shows what a Gno GovDAO proposal changes before anyone votes: red flags, page diffs, balance and validator changes. Run on a local copy of mainnet.
+See what a GovDAO proposal actually changes before voting: red flags, on-chain page diffs, and an inline interactive card in Claude via hosted MCP.
 
-Code + 87 s film: https://github.com/nice-bills/foresight
-TODO: YouTube link
+82s film: https://youtu.be/PMY5tnDRgtg
+Mainnet: https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1
 ```
 
-Length: 279 characters (under the 280 limit; links count as 23).
+Attach: `video/v2/out/thumbnail.png` (no Gno.land logo or official branding).
 
-Notes:
-- Say "live" only if the realm loads. If it does not, change the first line to "Foresight is submitted to the Gnome Tavern hackathon."
-- No Gno.land logo or official-looking image. Use the film's thumbnail (`video/out/thumbnail.png`).
-- Do not add mainnet or testnet links until they load.
-
-## Longer version (for a forum or Discord post)
+## Longer version (for Gno Discord / forum)
 
 ```
-I built Foresight for the Gnome Tavern hackathon. It is a command-line tool that runs a GovDAO proposal on a local copy of gno.land mainnet and prints a one-page "fiscal note": the outcome, HIGH and MED red flags, realm page diffs, balance changes, and permission, member and validator changes. Nothing is sent to mainnet.
+I built Foresight for the Gnome Tavern hackathon — live on Gno.land mainnet with 5 published GovDAO fiscal notes and a zero-install hosted MCP server.
 
-How close is the copy? I replayed all 351,124 mainnet transactions and graded each against mainnet: 97.69% same outcome, 95.74% gas within 1%. Smart-contract calls match 93.89%. It is close, not exact. A suite of 56 end-to-end checks passes, including 14 disguised attack proposals that each raise a HIGH flag.
+Who it's for:
+- GovDAO voters: read a one-page fiscal note in gnoweb or ask Claude before voting instead of trusting a proposal title. Anyone can verify a note locally and call `Attest` on chain.
+- Realm & package developers: dry-run a tx or realm call (`preview -tx` / `-msg-call`) on a local mainnet fork to see revert errors, page diffs, and balance changes before shipping.
+- AI agents & governance tools: connect to the hosted MCP server (`https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp`) — in claude.ai and MCP App hosts it renders an interactive Fiscal Note card inline with Unified/Split diffs.
 
-What does not work well: guessing which transactions will fail (8.07% precision against a 0.22% base rate across all of mainnet; 61.18% against 56.00% for always saying "fail" on a failure-heavy test set). There is no web UI and no outside user yet. If you vote on GovDAO proposals, I would like to hear what you would want in a note: https://github.com/nice-bills/foresight
+How close is the fork? Replayed all 351,124 mainnet txs at their own heights: 97.69% same outcome, 95.74% gas within 1% (93.89% on VM calls). 56/56 e2e checks pass, including 14 disguised red-team attacks all flagged HIGH. Failure prediction is weak (8.07% precision vs 0.22% base rate), stated plainly in the README.
+
+Mainnet realm: https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1
+Website: https://foresight-gno.onrender.com
+82s film: https://youtu.be/PMY5tnDRgtg
+Code: https://github.com/nice-bills/foresight
+
+If you vote on GovDAO proposals or build Gno realms, I'd love feedback on what's missing or wrong in the notes.
 ```
-
-Length: 1010 characters.

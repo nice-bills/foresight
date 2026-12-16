@@ -52,8 +52,24 @@ Everything below comes from the git history and the docs in this repo.
 - Demo film made (87 s): `video/out/foresight-demo.mp4`, copy in `video/YOUTUBE.md`, thumbnail `video/out/thumbnail.png`. A fresh run of the film's command the same day printed the same two HIGH flags and power 60 → 1.
 - Submission pack written (this folder).
 
-## Not done
-- Mainnet deploy: not started as of 2026-12-12.
-- No notes posted to the realm on any network.
-- No outside users, feedback or sign-ups. See [traction.md](traction.md).
-- 2026-12-14: both testnet packages passed the checker (2026-12-13); posted two real notes on testnet (heights 1856272, 1856273); real gnoweb screenshots added.
+## 2026-12-14: testnet v1 live, MCP, landing page
+- Testnet `pagediff/v0` and `notes/v0` passed GPAS (2026-12-13); two real notes posted on testnet [1d995b1].
+- `notes/v1` imports `pagediff` and computes page diffs + publisher comparisons on chain [ffbb62a, 2a7fe15]; passed testnet GPAS and went live with 2 notes.
+- Complete local MCP server + `mcp install` setup for Claude Code, Cursor, and Copilot CLI [9c14e93, 5d2cce6].
+- Public landing page (`web/index.html`) built with interactive diff slider and automated browser checks [80d6c2a].
+- Fresh-install fixes and `e2e` 56/56 verification [5ba030c, 904e6a5].
+
+## 2026-12-15: hosted Modal MCP & Render website
+- Hosted Foresight on Modal with public HTTP MCP endpoint (`.../mcp`) and JSON API [f43edf8].
+- Hardened hosted server with light/heavy split, cached failures, daily cap, and cached red-team test proposals [f8236a4, 2901c60, e0e4dbc]; e2e 56/56 [5b9b350].
+- Live website deployed on Render (`https://foresight-gno.onrender.com`) [e42e525].
+
+## 2026-12-16: mainnet live, MCP App card, v2 film
+- Upgraded `notes/v1` with direct `gno.land/r/gov/dao` on-chain reads, versioned static executor risk flags, permissionless `Attest(proposal, forkDigest, digest)`, clickable addresses, and direct GovDAO Vote links [1de9cdf, 7ce9507].
+- Deployed `pagediff/v0` (height 2326441) and `notes/v1` (height 2331675) to **gno.land mainnet (`gnoland-1`)** from the exact testnet deploy key; both passed GPAS and enabled. Published 5 real mainnet GovDAO fiscal notes (#10, #20, #21 ACTIVE, #22, #23) [f341b53].
+- Built SEP-1865 interactive MCP App Fiscal Note card (`ui://foresight/fiscal-note.html`) with live Unified/Split diff toggle, deployed to Modal, and verified inline in `claude.ai` [7db98dd, b813c68, a054788, d1905b4].
+- Re-recorded Beat 4 live in `claude.ai` showing the interactive card + Beat 6 showing live mainnet `notes/v1`; rendered 82 s film (`https://youtu.be/PMY5tnDRgtg`) and updated website, README, and DoraHacks [2bfdfdd].
+
+## Remaining gaps (honest)
+- No outside users, external feedback, or external `Attest` transactions yet. See [traction.md](traction.md).
+- Watcher auto-publishing to mainnet on a schedule is not running yet (the 5 mainnet notes were published manually via `foresight publish`).

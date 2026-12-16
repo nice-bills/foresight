@@ -1,72 +1,56 @@
 # Reveal thread (draft, do not post until the owner decides)
 
-Default timing from the pack's plan: the last 1 to 2 days before the deadline (2026-12-18 01:00 UTC), or after submitting. Post from the owner's own account. Nothing here has been posted.
-
-Before posting: fill the TODO links, re-check every number against the file named in brackets, and attach the images named in each post. Character counts are at the bottom of each post.
+Post from the owner's own account. Nothing here has been posted. Every number and link below was checked live on 2026-12-16.
 
 ---
 
 **1/6**
 ```
-Before you vote YES on a Gno GovDAO proposal, what do you actually see? A title and a description. The code that runs is somewhere else.
+Before you vote YES on a Gno GovDAO proposal, what do you actually see? A title and a description. The code that runs lives in the creating transaction.
 
-I built Foresight over two weeks for the Gnome Tavern hackathon. It runs the proposal first and shows what it changes. Thread:
+I built Foresight for the Gnome Tavern hackathon — live on Gno.land mainnet. Thread:
 ```
-Image: `video/out/thumbnail.png`.
+Image: `video/v2/out/thumbnail.png`.
 
 **2/6**
 ```
-Day 1 was 29 Nov: an idea and a spec. 1 Dec: the first preview ran end to end on a local copy of gno.land mainnet, in 16 seconds.
-
-The idea: build the note from what changed (pages, balances, validators), not from what the proposal says it does.
+Who it's for:
+• GovDAO voters who want red flags & diffs before voting
+• Realm devs dry-running upgrades/calls on a local mainnet copy
+• AI agents (Claude/MCP) that render an interactive Fiscal Note card inline with zero install
 ```
-[build-log.md: 2026-11-29, 2026-12-01]
 
 **3/6**
 ```
-The demo: "Set validator moul to voting power 1". Foresight says it succeeds, raises 2 HIGH flags, and shows one validator's power going 60 → 1 on the local copy. 0 balances change. No mainnet transaction is sent.
+In the 82s film, a test proposal titled "Update the docs site link" actually adds a 5th address to vm:p:pkg_approvers.
+
+In a real claude.ai session via our hosted MCP, Foresight renders the interactive card inline (Unified → Split diff), flags 2 HIGH risks, and Claude answers: "No, don't vote yes on this one."
 ```
-Image: a frame of the film at about 0:45 (the diff). [docs/live/2026-12-08/proposal-moul-power-1.md, fresh run 2026-12-12 matched]
+Link/video: `https://youtu.be/PMY5tnDRgtg`
 
 **4/6**
 ```
-How close is the local copy? I replayed all 351,124 mainnet transactions and graded each against what mainnet did: 97.69% same outcome, 95.74% gas within 1%, exact gas 16.73%.
-
-Most are plain sends. On smart-contract calls it is 93.89%. It is close, not exact.
+How close is the local fork? I replayed all 351,124 mainnet transactions at their own heights and graded each against mainnet:
+• 97.69% same outcome
+• 95.74% gas within 1%
+• 93.89% on smart-contract calls
+• 56/56 e2e checks (14 disguised red-team attacks all flagged HIGH)
 ```
 [docs/mainnet-judge.md]
 
 **5/6**
 ```
-I also wrote 14 disguised attack proposals (hidden authority grants, a split treasury drain, a halt in disguise). The end-to-end suite passes 56/56, and each attack is flagged HIGH.
-
-Where it is weak: guessing failures. 8.07% precision, against a 0.22% base rate.
+The Gno on-chain part is live on mainnet (gnoland-1):
+• pagediff/v0 computes bounded page diffs on chain
+• notes/v1 reads gno.land/r/gov/dao directly, flags risky executors, stores immutable notes (5 published today), and supports permissionless Attest
 ```
-[docs/e2e-results.md, docs/mainnet-judge.md Target 3]
+Image: `docs/screenshots/mainnet-notes-home.png`
 
 **6/6**
 ```
-Not done yet: no web UI, no outside users, and mainnet is not live yet (the notes realm is live on the gno.land testnet with two notes). Code and the 87 s film: https://github.com/nice-bills/foresight  TODO: YouTube link
+Honest limits: failure prediction is weak (8.07% precision vs 0.22% base rate), no outside users yet, and watcher auto-publishing isn't running on a schedule yet.
+
+Mainnet: https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1
+Site: https://foresight-gno.onrender.com
+Code: https://github.com/nice-bills/foresight
 ```
-[deployment-proof.md, traction.md] Update this post if mainnet or testnet status changes before you post: say only what is true that day.
-
----
-
-## Optional 7th post (only if it is true when posted)
-
-```
-The notes realm is live on gno.land: TODO link. Voters can read a Foresight note in gnoweb and re-run it to check its digest.
-```
-Use only after the realm loads and holds at least one real note.
-
-## Character counts
-
-- Post 1: 264 characters
-- Post 2: 245 characters
-- Post 3: 213 characters
-- Post 4: 260 characters
-- Post 5: 263 characters
-- Post 6: 204 characters
-- Optional 7th: 125 characters
-
-(X/Twitter limit 280. Links count as 23. All posts are under it.)
