@@ -86,14 +86,15 @@ button{font-family:inherit}
 .badge.ok{background:var(--green)}
 .flag-msg{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--ink)}
 .rule-tag{flex:0 0 auto;font-family:var(--mono);font-size:10px;color:var(--muted);background:var(--chip);border:1px solid var(--hair);border-radius:3px;padding:1px 5px;margin-top:2px;white-space:nowrap}
-.metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:16px}
-.metric{padding:10px 12px;border-left:1px solid var(--line);min-width:0}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);margin-bottom:0}
+.metric{padding:9px 12px;border-left:1px solid var(--line);min-width:0}
 .metric:first-child{border-left:none;padding-left:0}
-.metric-label{font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:3px;white-space:nowrap}
+.metric-label{font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .metric-value{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.metric-value.mono{font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:-.01em}
-.digest-metric{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
-.digest-mini{font-family:var(--mono);font-size:11px;background:none;border:none;padding:0;color:var(--ink);cursor:default;overflow-wrap:anywhere}
+.digest-bar{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 0;margin-bottom:16px;min-width:0}
+.digest-bar[hidden]{display:none}
+.digest-bar-label{flex:0 0 auto;font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.digest-mini{flex:1;min-width:0;font-family:var(--mono);font-size:11px;background:none;border:none;padding:0;color:var(--ink);cursor:default;overflow-wrap:anywhere;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .copy-btn{font:600 10px/1 var(--sans);letter-spacing:.02em;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:4px;padding:4px 6px;cursor:pointer;white-space:nowrap}
 .copy-btn:hover{color:var(--ink);border-color:var(--muted)}
 .copy-btn:focus-visible,.tab:focus-visible,.seg-btn:focus-visible,.pill:focus-visible,.page-pill:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
@@ -115,10 +116,10 @@ button{font-family:inherit}
 .diff-kind{font-family:var(--mono);font-size:10px;border:1px solid var(--hair);border-radius:3px;padding:1px 5px;background:var(--chip)}
 .diff-scroll{border:1px solid var(--line);border-radius:6px;overflow:auto;background:rgba(26,25,22,.02)}
 [data-theme="dark"] .diff-scroll{background:rgba(0,0,0,.16)}
-.diff-unified{font:12px/1.55 var(--mono);min-width:max-content}
-.dline{display:flex;white-space:pre}
+.diff-unified{font:12px/1.55 var(--mono);min-width:0}
+.dline{display:flex;white-space:pre-wrap}
 .d-sign{flex:0 0 22px;text-align:center;user-select:none;color:var(--muted);border-right:1px solid var(--hair)}
-.d-text{flex:1;padding:0 10px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.d-text{flex:1;min-width:0;padding:0 10px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
 .d-add{background:var(--green-bg)}
 .d-add .d-sign,.d-add .d-text{color:var(--green)}
 .d-del{background:var(--crimson-bg)}
@@ -154,6 +155,7 @@ table.balances{width:100%;border-collapse:collapse;font-size:12px;min-width:540p
 .chip{font-family:var(--mono);font-size:11px;padding:3px 7px;border:1px solid var(--line);border-radius:4px;background:var(--chip);overflow-wrap:anywhere}
 .caveats{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
 .caveats li{font-size:12px;line-height:1.5;color:var(--muted);padding-left:12px;border-left:2px solid var(--line);overflow-wrap:anywhere}
+.caveats code.inline-code{font-family:var(--mono);font-size:11px;background:var(--chip);border:1px solid var(--hair);border-radius:3px;padding:1px 4px;color:var(--ink);overflow-wrap:anywhere}
 .digest-full{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}
 .digest-full code{font:12px/1.5 var(--mono);overflow-wrap:anywhere;word-break:break-all;background:var(--chip);border:1px solid var(--hair);border-radius:4px;padding:7px 9px;flex:1;min-width:200px}
 .realm-link{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--ink);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;overflow-wrap:anywhere}
@@ -177,6 +179,8 @@ table.balances{width:100%;border-collapse:collapse;font-size:12px;min-width:540p
   .flag{flex-wrap:wrap}
   .rule-tag{margin-left:46px}
   .tabs{gap:16px}
+  .digest-bar{gap:8px}
+  .digest-mini{font-size:10px}
 }
 </style>
 </head>
@@ -194,7 +198,7 @@ table.balances{width:100%;border-collapse:collapse;font-size:12px;min-width:540p
         <circle cx="64" cy="64" r="58" fill="none" stroke="currentColor" stroke-width="4"></circle>
         <circle cx="64" cy="64" r="49" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 3"></circle>
         <text class="stamp-small" x="64" y="40" text-anchor="middle">FORESIGHT</text>
-        <text id="stamp-verdict" x="64" y="74" text-anchor="middle" font-size="21" letter-spacing="0.5">SUCCEEDS</text>
+        <text id="stamp-verdict" x="64" y="74" text-anchor="middle" font-size="13" letter-spacing="1.2">SUCCEEDS</text>
         <text class="stamp-small" x="64" y="91" text-anchor="middle">LOCAL FORK</text>
       </svg>
     </div>
@@ -214,12 +218,16 @@ table.balances{width:100%;border-collapse:collapse;font-size:12px;min-width:540p
     </section>
 
     <section class="metrics" aria-label="Summary metrics">
-      <div class="metric"><div class="metric-label">Pages changed</div><div class="metric-value" id="m-pages">0</div></div>
-      <div class="metric"><div class="metric-label">Balances changed</div><div class="metric-value" id="m-balances">0</div></div>
+      <div class="metric"><div class="metric-label">Pages</div><div class="metric-value" id="m-pages">0</div></div>
+      <div class="metric"><div class="metric-label">Balances</div><div class="metric-value" id="m-balances">0</div></div>
       <div class="metric"><div class="metric-label">Gas used</div><div class="metric-value" id="m-gas">—</div></div>
       <div class="metric"><div class="metric-label">Fork height</div><div class="metric-value" id="m-height">—</div></div>
-      <div class="metric"><div class="metric-label">Report digest</div><div class="digest-metric"><button class="digest-mini" id="m-digest" type="button" title="Report digest"></button><button class="copy-btn" id="m-digest-copy" type="button">Copy</button></div></div>
     </section>
+    <div class="digest-bar" id="digest-bar" aria-label="Report digest">
+      <span class="digest-bar-label">Report digest</span>
+      <button class="digest-mini" id="m-digest" type="button" title="Report digest"></button>
+      <button class="copy-btn" id="m-digest-copy" type="button">Copy</button>
+    </div>
 
     <nav class="tabs" id="tabs" role="tablist" aria-label="Fiscal note sections">
       <button class="tab active" id="tab-diff" data-tab="diff" role="tab" aria-selected="true" aria-controls="panel-diff" type="button">Diffs</button>
@@ -294,6 +302,20 @@ table.balances{width:100%;border-collapse:collapse;font-size:12px;min-width:540p
 
   function clear(node){
     while(node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function appendInlineText(parent, text){
+    var s = String(text || '');
+    var re = /`([^`]+)`/g;
+    var last = 0;
+    var m;
+    while((m = re.exec(s))){
+      if(m.index > last) parent.appendChild(document.createTextNode(s.slice(last, m.index)));
+      var code = el('code', 'inline-code', m[1]);
+      parent.appendChild(code);
+      last = re.lastIndex;
+    }
+    if(last < s.length) parent.appendChild(document.createTextNode(s.slice(last)));
   }
 
   function fmtInt(v){
@@ -624,6 +646,7 @@ table.balances{width:100%;border-collapse:collapse;font-size:12px;min-width:540p
     $('m-height').textContent = note.height ? fmtInt(note.height) : '—';
     var digest = note.digest || '';
     var mini = $('m-digest');
+    $('digest-bar').hidden = !digest;
     if(digest){
       mini.textContent = digest.length > 20 ? digest.slice(0, 10) + '…' + digest.slice(-8) : digest;
       mini.title = digest;
@@ -855,7 +878,11 @@ table.balances{width:100%;border-collapse:collapse;font-size:12px;min-width:540p
     var caveats = note.caveats || [];
     if(caveats.length){
       var ul = el('ul', 'caveats');
-      for(var k = 0; k < caveats.length; k++) ul.appendChild(el('li', '', caveats[k]));
+      for(var k = 0; k < caveats.length; k++){
+        var caveat = el('li');
+        appendInlineText(caveat, caveats[k]);
+        ul.appendChild(caveat);
+      }
       block2.appendChild(ul);
     } else {
       block2.appendChild(el('span', '', 'None'));
@@ -882,6 +909,17 @@ table.balances{width:100%;border-collapse:collapse;font-size:12px;min-width:540p
     a.href = REALM_LINK;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
+    a.addEventListener('click', function(ev){
+      if(window.parent === window) return;
+      ev.preventDefault();
+      var id = state.nextId++;
+      post({
+        jsonrpc: '2.0',
+        id: id,
+        method: 'ui/open-link',
+        params: { url: a.href }
+      });
+    });
     block4.appendChild(a);
     body.appendChild(block4);
   }
@@ -936,7 +974,8 @@ table.balances{width:100%;border-collapse:collapse;font-size:12px;min-width:540p
     stamp.setAttribute('class', 'stamp ' + (ok ? 'ok' : 'fail'));
     stamp.setAttribute('aria-label', ok ? 'Succeeds on local fork' : 'Fails on local fork');
     $('stamp-verdict').textContent = ok ? 'SUCCEEDS' : 'FAILS';
-    $('stamp-verdict').setAttribute('font-size', ok ? '19' : '25');
+    $('stamp-verdict').setAttribute('font-size', ok ? '13' : '18');
+    $('stamp-verdict').setAttribute('letter-spacing', ok ? '1.2' : '1.4');
     $('stamp-wrap').hidden = false;
     if(state.pageIndex >= (note.pages || []).length) state.pageIndex = 0;
     renderFlags(note);
@@ -972,7 +1011,8 @@ table.balances{width:100%;border-collapse:collapse;font-size:12px;min-width:540p
         stamp.setAttribute('class', 'stamp fail');
         stamp.setAttribute('aria-label', 'Preview failed');
         $('stamp-verdict').textContent = 'FAILS';
-        $('stamp-verdict').setAttribute('font-size', '25');
+        $('stamp-verdict').setAttribute('font-size', '18');
+        $('stamp-verdict').setAttribute('letter-spacing', '1.4');
         $('stamp-wrap').hidden = false;
       }
       showError(msg, 'Preview error');
