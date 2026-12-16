@@ -17,7 +17,7 @@ Draft for the DoraHacks form. Not submitted. Reads without the video.
 
 In the demo run, "Set validator moul to voting power 1" succeeds, raises 2 HIGH flags, and shows validator power 60 → 1 on the local copy, with 0 balances changed.
 
-**Gno parts.** A realm (`gno/r/notes`) that stores notes as immutable versions and renders them in gnoweb, so anyone can read a note and re-run Foresight to check its digest. A package (`gno/p/pagediff`), a bounded line diff for rendered pages. Both are written in Gno with tests. Both are live on the onyx-1 testnet: they passed the package check on 2026-12-13, and two real notes are posted there. Mainnet deploy: not done yet.
+**Gno parts.** A realm (`gno/r/notes`) that stores notes as immutable versions, reads live `gno.land/r/gov/dao` proposals on chain, computes static executor risk flags, accepts permissionless `Attest` verification, and renders in gnoweb. A package (`gno/p/pagediff`), a bounded line diff for rendered pages. Both are written in Gno with tests and are **live on gno.land mainnet (`gnoland-1`)** (with 5 published GovDAO notes) as well as Onyx testnet (`onyx-1`).
 
 **How well it works (measured, with the misses).**
 - All 351,124 mainnet transactions replayed at their own heights: 97.69% same outcome as mainnet, 95.74% gas within 1%, exact gas 16.73%. Most of that is plain bank sends (99.88%); on smart-contract calls it is 93.89%. 8,031 transactions pass on mainnet but fail in the replay (2,810 of them one unfunded account).
@@ -27,4 +27,4 @@ In the demo run, "Set validator moul to voting power 1" succeeds, raises 2 HIGH 
 
 **Limits.** The local copy is close, not exact: it replaces GovDAO's real members with local keys, and values like validator power are the copy's. There is no web UI yet. No outside users yet.
 
-**Links.** Code: https://github.com/nice-bills/foresight. Demo film (82 s): https://youtu.be/2Lj1cjG3ZEY. Website: https://foresight-gno.onrender.com.
+**Links.** Code: https://github.com/nice-bills/foresight. Mainnet realm: https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1. Demo film (82 s): https://youtu.be/PMY5tnDRgtg. Website: https://foresight-gno.onrender.com.

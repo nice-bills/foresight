@@ -1,6 +1,13 @@
 # Deployment proof
 
-## Current state (checked 2026-12-14)
+## Current state (checked 2026-12-16)
+
+**Live on gno.land mainnet (`gnoland-1`)** — deployed from the same key `g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh`:
+- `pagediff/v0`: `addpkg` at height 2326441, tx `hHSzsrSEcCDoxPWqB8Yms5dQGcdvrDCrnBaSZwe5D8c=`. Passed GPAS 2026-12-16T13:14:46Z, enabled 14:14:46Z.
+- `notes/v1` (live `r/gov/dao` reads, on-chain executor risk checks, permissionless `Attest`, on-chain `pagediff`): `addpkg` at height 2331675, tx `LCbCN2NEhECCbPZfko/Bz+FYMOPR3nVCy1ezYvJ6WP4=`. Passed GPAS 2026-12-16T18:57:07Z, enabled 19:57:07Z.
+- 5 real mainnet GovDAO notes posted on 2026-12-16: #10 (height 2332626), #21 ACTIVE (2332628), #20 (2332638), #22 (2332639), #23 (2332640). Full tx hashes in [docs/deployments.md](../docs/deployments.md).
+- Live: https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1 and https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:proposal/10
+- Screenshots: [mainnet-notes-home.png](../docs/screenshots/mainnet-notes-home.png), [mainnet-note-10.png](../docs/screenshots/mainnet-note-10.png).
 
 **Live on testnet (onyx-1).**
 - `notes/v1` (imports `pagediff`, computes page diffs on chain): `addpkg` at height 1860809, tx `qkpyCAc/xYMcCYmrOzOJxPvctAbMVx+Xzs7WYXYPeNk=`. The package checker passed it at 2026-12-14T18:34:48Z.
@@ -50,22 +57,22 @@ In plain words:
 
 ## Mainnet (gno.land)
 
-**TODO. Not deployed.** The mainnet wallet is empty as of 2026-12-12 (`docs/rejection-checklist.md`). The plan is to deploy the same two paths with the same key once it is funded and the owner approves. Nothing was sent to mainnet for this pack.
+**Live as of 2026-12-16.** Deployed from `g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh` (`gnoland-1`, `https://rpc.gno.land:443`).
 
-| Piece | Path | Tx hash | Height | Check |
+| Piece | Path | Tx hash (base64) | Height | Check |
 |---|---|---|---|---|
-| `pagediff` | TODO (expected `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0`) | TODO | TODO | TODO |
-| `notes` | TODO (expected `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1`) | TODO | TODO | TODO |
+| `pagediff` | `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` | `hHSzsrSEcCDoxPWqB8Yms5dQGcdvrDCrnBaSZwe5D8c=` | 2326441 | **Live** (GPAS passed 13:14:46Z, enabled 14:14:46Z) |
+| `notes` | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1` | `LCbCN2NEhECCbPZfko/Bz+FYMOPR3nVCy1ezYvJ6WP4=` | 2331675 | **Live** (GPAS passed 18:57:07Z, enabled 19:57:07Z; HTTP 200; 5 notes published) |
 
-The two lines the hackathon wants at the top of Details (fill in after the deploy; check that the page loads first):
-- Mainnet deployment link: TODO (expected `https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1`)
-- Mainnet realm or package path: TODO (expected `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1`)
+The two lines at the top of DoraHacks Details:
+- Mainnet deployment link: https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1
+- Mainnet realm or package path: gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1
 
 ## What the Gno code does
 - `notes` realm: stores fiscal notes as immutable versions and renders pages. Only an admin and an allowlist can publish. It does not re-run a preview; it stores what was claimed. See `docs/onchain.md`.
 - `pagediff` package: a bounded line diff of two rendered pages that prints a fence-safe Markdown block.
 - Both pass `gno test` locally (v1.8.0 toolchain). The v1 notes realm imports `pagediff` and computes the page diffs on chain when a page renders.
-- Two notes are posted on the testnet realm (2026-12-14). None on mainnet yet.
+- Five real mainnet GovDAO notes are posted on mainnet (`gnoland-1`, 2026-12-16), and two notes on testnet (`onyx-1`, 2026-12-14).
 
 ## Later submissions (2026-12-12)
 While waiting for approval, the publish helper re-submitted both packages from the same key: `pagediff` at height 1813780, and `notes` at heights 1813784, 1814120 and 1815076. All are parked under the inert policy. The full list with tx hashes is in [docs/deployments.md](../docs/deployments.md). The latest `notes` submission (1815076) is the one an approver would enable.

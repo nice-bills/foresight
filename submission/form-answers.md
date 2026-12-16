@@ -33,26 +33,23 @@ Length: 39 characters. Public as of 2026-12-12. **Push the README first** (3 loc
 ## 5. Demo video
 
 ```
-https://youtu.be/2Lj1cjG3ZEY
+https://youtu.be/PMY5tnDRgtg
 ```
-File: `video/v2/out/foresight-v2.mp4` (82 s). Copy: `video/YOUTUBE.md`. Thumbnail: `video/out/thumbnail.png`. The owner uploads it.
+File: `video/v2/out/foresight-v2.mp4` (82 s). Copy: `video/v2/YOUTUBE.md`. Thumbnail: `video/v2/out/thumbnail.png`.
 
 ## 6. Details (markdown body)
 
-Fill the two TODO lines after the mainnet deploy, then delete this note. **Do not submit with "TODO" in them.** If mainnet is not deployed, the submission is missing a required item; say so to the owner rather than faking the lines.
-
 ```
-Mainnet deployment link: pending. Will be https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1, deployed with the same key once mainnet GNOT arrives (before Dec 18).
-
-Mainnet realm or package path: gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1 (pending mainnet deploy)
+Mainnet deployment link: https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1
+Mainnet realm or package path: gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1
 
 Prize payout address (Gno): g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh
 
 Website: https://foresight-gno.onrender.com
 
-Demo video: https://youtu.be/2Lj1cjG3ZEY
+Demo video: https://youtu.be/PMY5tnDRgtg
 
-Try it with no install: add the hosted MCP server https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp to your agent (Claude Code: `claude mcp add --transport http foresight <that URL>`), then ask "Should I vote yes on GovDAO proposal 22?"
+Try it with no install: add the hosted MCP server https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp to your agent (Claude Code: `claude mcp add --transport http foresight https://nice-bills--foresight-hosted-serve.us-east.modal.run/mcp`), then ask "Should I vote yes on GovDAO proposal 22?" (In claude.ai and MCP App hosts, Foresight renders an interactive Fiscal Note card inline with Unified/Split diffs.)
 
 ## In plain words
 
@@ -104,9 +101,9 @@ On gno.land, GovDAO (the group that votes on the network's rules) decides by pro
 
 - Genuine Gno component: the `notes` realm and the `pagediff` package (source: `gno/r/notes`, `gno/p/pagediff`).
 - Testnet (onyx-1): `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` (height 1813780) and `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1` (height 1860809). Both passed the testnet package check and are live. The v1 realm imports pagediff and computes page diffs on chain; two notes were posted on 2026-12-14.
-- Mainnet: pending GNOT; same key, same paths, before Dec 18.
+- Mainnet (gnoland-1): **Live.** `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` (height 2326441) and `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1` (height 2331675), deployed from the same key `g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh`, passed GPAS on 2026-12-16, reading `gno.land/r/gov/dao` directly on chain with 5 published fiscal notes (#10, #20, #21, #22, #23), on-chain executor risk flags, and permissionless `Attest`.
 - Public repo: https://github.com/nice-bills/foresight
-- README, demo video: https://youtu.be/2Lj1cjG3ZEY
+- README, demo video: https://youtu.be/PMY5tnDRgtg
 
 ## Limits, said plainly
 
