@@ -44,12 +44,14 @@
   color-scheme:dark;
 }
 *{box-sizing:border-box}
-html,body{margin:0;padding:0;background:transparent}
+html,body{margin:0;padding:0;width:100%;overflow-x:hidden;background:transparent}
 body{font:14px/1.5 var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased}
 [hidden]{display:none!important}
 button{font-family:inherit}
 .wrap{width:100%;max-width:780px;margin:0 auto;padding:10px}
-.card{position:relative;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:22px 24px 18px;box-shadow:0 1px 0 rgba(26,25,22,.04),0 10px 24px rgba(26,25,22,.07);overflow:hidden;transition:opacity .15s ease}
+[data-embed="1"] .wrap{max-width:none;margin:0;padding:0}
+.card{position:relative;width:100%;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:22px 24px 18px;box-shadow:0 1px 0 rgba(26,25,22,.04),0 10px 24px rgba(26,25,22,.07);overflow:hidden;transition:opacity .15s ease}
+[data-embed="1"] .card{border:none;border-radius:0;box-shadow:none;padding:18px 20px 16px}
 [data-theme="dark"] .card{box-shadow:0 1px 0 rgba(0,0,0,.3),0 12px 28px rgba(0,0,0,.35)}
 .card.busy .note-body{opacity:.5;pointer-events:none}
 .head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;border-bottom:1px dashed var(--line);padding-bottom:14px;margin-bottom:16px}
@@ -1168,16 +1170,15 @@ table.balances{width:100%;border-collapse:collapse;font-size:12px;min-width:540p
     var card = $('card');
     if(!card) return;
     var rect = card.getBoundingClientRect();
-    var w = Math.round(rect.width);
-    var h = Math.round(card.scrollHeight || rect.height);
-    if(w <= 0 || h <= 0) return;
-    var key = w + 'x' + h;
+    var h = Math.ceil(Math.max(card.scrollHeight || 0, rect.height || 0));
+    if(h <= 0) return;
+    var key = String(h);
     if(key === lastSize) return;
     lastSize = key;
     post({
       jsonrpc: '2.0',
       method: 'ui/notifications/size-changed',
-      params: { width: w, height: h }
+      params: { height: h }
     });
   }
 
@@ -1212,6 +1213,9 @@ table.balances{width:100%;border-collapse:collapse;font-size:12px;min-width:540p
   }
 
   function init(){
+    if(!STANDALONE){
+      document.documentElement.setAttribute('data-embed', '1');
+    }
     bindUI();
     if(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches && !STANDALONE){
       setTheme('dark');
