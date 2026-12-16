@@ -1,8 +1,40 @@
 # Deployments
 
-Everything here is **testnet only**. No transaction in this repository has
-been sent to mainnet (`gnoland-1` / `rpc.gno.land`); mainnet needs the user's
-approval first.
+Both packages and the upgraded `notes/v1` realm are **live on gno.land mainnet (`gnoland-1`)** as well as Onyx testnet (`onyx-1`), deployed from the same key `g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh`.
+
+## Mainnet (`gnoland-1`)
+
+| What | Value |
+|---|---|
+| Chain | `gnoland-1` |
+| RPC | `https://rpc.gno.land:443` |
+| Gnoweb | `https://gno.land` |
+| Deploy key (public address) | `g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh` |
+| Notes realm (v1, live) | `gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1` |
+| `pagediff` package (live) | `gno.land/p/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/pagediff/v0` |
+
+### Mainnet package deployments (2026-12-16)
+
+| Package | `addpkg` height | Tx hash (base64) | State |
+|---|---|---|---|
+| `pagediff/v0` | 2326441 | `hHSzsrSEcCDoxPWqB8Yms5dQGcdvrDCrnBaSZwe5D8c=` | **live** (passed GPAS 13:14:46Z, enabled 14:14:46Z) |
+| `notes/v1` | 2331675 | `LCbCN2NEhECCbPZfko/Bz+FYMOPR3nVCy1ezYvJ6WP4=` | **live** (passed GPAS 18:57:07Z, enabled 19:57:07Z) |
+
+### Mainnet published notes (2026-12-16)
+
+| Proposal | Height | Tx hash (hex) | Note |
+|---|---|---|---|
+| #10 (`Set validator moul to voting power 1`) | 2332626 | `9134c68a38193de16da6e478856acd5e4403a9df03c285c61854a861484ac1eb` | id 1, v1 (3 pages diffed on chain, 2 HIGH flags) |
+| #21 (`Set the run_submitters allowlist`, ACTIVE) | 2332628 | `8d96390d0561eb234480c16b258b06fcdd8b2c470fdfb2e204eded3cd9d67d7f` | id 2, v1 (1 HIGH flag) |
+| #20 (`Add 10 validators to the valset`) | 2332638 | `41d260a184b155c1956e98d829620d7475014a992a8f7181b1c95a8e1ab5f3ed` | id 3, v1 (1 page diffed on chain) |
+| #22 (`Set node halt height`) | 2332639 | `75f915405b696d9b39ea3308629562bdf01feadd7ea92f04f2704aefb2bfe373` | id 4, v1 (1 HIGH flag, 1 page diffed on chain) |
+| #23 (`Set new sys/params key`) | 2332640 | `a37aa092778d94673365f87601da430657e8d248f7fac7017fa1ea4d622ce054` | id 5, v1 (1 HIGH flag) |
+
+Live mainnet pages:
+- Home (live `r/gov/dao` dashboard): https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1
+- Proposal #10 (on-chain `pagediff` + `Attest` + Vote links): https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:proposal/10
+- Proposal #22: https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:proposal/22
+- Proposal #21 (ACTIVE): https://gno.land/r/g15fy6ukj6ywd5vgam05gcq94w7jw8az3lujsvvh/foresight/notes/v1:proposal/21
 
 ## Onyx testnet (`onyx-1`)
 
